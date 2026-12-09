@@ -204,6 +204,25 @@ class NanoTest extends DriverTestCase
         $driver->verify();
     }
 
+    public function testVerifyDoesNotFollowARedirectOfTheNode(): void
+    {
+        $driver = $this->verifyingDriver();
+        $this->fakeHttp($driver, [
+            $this->response('', 302, ['Location' => 'http://127.0.0.1:7076/']),
+            $this->jsonResponse($this->block()),
+        ]);
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        try {
+            $driver->verify();
+            $this->fail('A redirect of the node was followed.');
+        } catch (InvalidPaymentException $e) {
+            $this->assertStringContainsString('did not return the block', $e->getMessage());
+        }
+
+        $this->assertCount(1, $this->httpHistory);
+    }
+
     public function testVerifyRefusesTheSameBlockTwiceAlsoAfterARestart(): void
     {
         $first = $this->verifyingDriver();

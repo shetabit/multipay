@@ -256,6 +256,8 @@ class Nano extends Driver
                 RequestOptions::JSON => ['action' => 'block_info', 'json_block' => 'true', 'hash' => $hash],
                 RequestOptions::HEADERS => ['Accept' => 'application/json'],
                 RequestOptions::HTTP_ERRORS => false,
+                // The node is the merchant's own choice: a redirect is never followed to another host.
+                RequestOptions::ALLOW_REDIRECTS => false,
             ]);
         } catch (GuzzleException $e) {
             throw new InvalidPaymentException('The Nano node could not be reached.', 0, $e);

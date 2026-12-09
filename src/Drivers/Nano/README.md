@@ -60,3 +60,7 @@ The block counts as the payment when it is a confirmed send of exactly the amoun
 representative of this invoice, seen by the node within `maxAge` seconds. The accepted block is then written to
 `claimsFile` before the receipt is returned. A block already in that file is refused for another invoice, and a
 second verification of the same payment throws `PreviouslyVerifiedException`, also after a restart.
+
+A send of less or more than the amount is refused, not kept as a partial or full payment: the coins are already in
+the `payTo` account, so a refund of such a send is the merchant's to make by hand. The node request does not follow
+redirects; point `nodeUrl` at the node itself.
