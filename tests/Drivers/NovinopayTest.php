@@ -183,7 +183,7 @@ class NovinopayTest extends DriverTestCase
     {
         $this->fakeRequest(['PaymentStatus' => 'OK', 'Authority' => 'the-authority']);
 
-        $invoice = (new Invoice())->amount(1000)->transactionId('the-authority');
+        $invoice = new Invoice()->amount(1000)->transactionId('the-authority');
         $driver = $this->driver(['merchantId' => 'the-merchant', 'currency' => IranCurrency::TOMAN], $invoice);
         $this->fakeHttp($driver, [$this->verificationResponse()]);
 
@@ -203,7 +203,7 @@ class NovinopayTest extends DriverTestCase
     {
         $this->fakeRequest(['PaymentStatus' => 'OK', 'Authority' => 'the-callback-authority']);
 
-        $driver = $this->driver([], (new Invoice())->amount(1000));
+        $driver = $this->driver([], new Invoice()->amount(1000));
         $this->fakeHttp($driver, [$this->verificationResponse()]);
 
         $driver->verify();
@@ -215,7 +215,7 @@ class NovinopayTest extends DriverTestCase
     {
         $this->fakeRequest(['PaymentStatus' => 'NOK', 'Authority' => 'the-authority']);
 
-        $driver = $this->driver([], (new Invoice())->amount(1000)->transactionId('the-authority'));
+        $driver = $this->driver([], new Invoice()->amount(1000)->transactionId('the-authority'));
         $this->fakeHttp($driver, []);
 
         try {
@@ -231,7 +231,7 @@ class NovinopayTest extends DriverTestCase
     {
         $this->fakeRequest(['PaymentStatus' => 'OK', 'Authority' => 'the-authority']);
 
-        $driver = $this->driver([], (new Invoice())->amount(1000)->transactionId('the-authority'));
+        $driver = $this->driver([], new Invoice()->amount(1000)->transactionId('the-authority'));
         $this->fakeHttp($driver, [
             $this->jsonResponse(['status' => '100', 'message' => 'عمليات موفق', 'data' => null, 'errors' => null]),
         ]);
@@ -246,7 +246,7 @@ class NovinopayTest extends DriverTestCase
     {
         $this->fakeRequest(['PaymentStatus' => 'OK', 'Authority' => 'the-authority']);
 
-        $driver = $this->driver([], (new Invoice())->amount(1000)->transactionId('the-authority'));
+        $driver = $this->driver([], new Invoice()->amount(1000)->transactionId('the-authority'));
         $this->fakeHttp($driver, [
             $this->jsonResponse(['status' => '101', 'message' => 'verified before', 'data' => null, 'errors' => null]),
         ]);
@@ -261,7 +261,7 @@ class NovinopayTest extends DriverTestCase
     {
         $this->fakeRequest(['PaymentStatus' => 'OK', 'Authority' => 'the-authority']);
 
-        $driver = $this->driver([], (new Invoice())->amount(1000)->transactionId('the-authority'));
+        $driver = $this->driver([], new Invoice()->amount(1000)->transactionId('the-authority'));
         $this->fakeHttp($driver, [
             $this->jsonResponse(['status' => '-110', 'message' => 'error', 'data' => null, 'errors' => null]),
         ]);

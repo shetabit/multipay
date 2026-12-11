@@ -176,7 +176,7 @@ class FanavacardTest extends DriverTestCase
         try {
             $driver->amount(1000)->verify();
             $this->fail('A payment of another amount was verified.');
-        } catch (InvalidPaymentException $exception) {
+        } catch (InvalidPaymentException) {
             $this->assertSame(0, $this->requestCount());
         }
     }

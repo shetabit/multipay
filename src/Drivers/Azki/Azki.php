@@ -162,7 +162,7 @@ class Azki extends Driver
          */
 
         $new_items = array_map(
-            function (array $item) {
+            function (array $item): array {
                 $item['amount'] = $this->convertAmountToRial($item['amount']) ;
 
                 return $item;
