@@ -112,7 +112,7 @@ class Bajet extends Driver
                 throw new RuntimeException('Bajet paid amount does not match the invoice.');
             }
 
-            return (new Receipt('bajet', $referenceId))->detail([
+            return new Receipt('bajet', $referenceId)->detail([
                 'orderId' => $result['orderId'],
                 'creditAmount' => $credit,
                 'cashAmount' => $cash,
@@ -181,7 +181,7 @@ class Bajet extends Driver
                 RequestOptions::CONNECT_TIMEOUT => 10,
                 RequestOptions::TIMEOUT => 30,
             ]);
-        } catch (GuzzleException $exception) {
+        } catch (GuzzleException) {
             // Do not expose credentials, tokens, or request bodies in exception messages.
             throw new RuntimeException('Unable to contact Bajet. Check transaction status before retrying.');
         }

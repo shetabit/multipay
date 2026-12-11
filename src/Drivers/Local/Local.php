@@ -50,7 +50,7 @@ class Local extends Driver
      */
     public function pay(): RedirectionForm
     {
-        RedirectionForm::setViewPath(dirname(__DIR__).'/../../resources/views/local-form.php');
+        RedirectionForm::setViewPath(__DIR__.'/../../../resources/views/local-form.php');
 
         return new RedirectionForm('', $this->getFormData(), 'POST');
     }

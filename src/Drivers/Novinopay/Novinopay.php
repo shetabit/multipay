@@ -63,7 +63,7 @@ class Novinopay extends Driver
             'card_pan' => $this->invoice->getDetail('cardPan'),
         ];
 
-        $data += array_filter($optional, fn ($value) => $value !== null);
+        $data += array_filter($optional, fn ($value): bool => $value !== null);
 
         $body = $this->send($this->settings->apiPurchaseUrl, $data);
 

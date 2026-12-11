@@ -32,9 +32,6 @@ class Pasargad extends Driver
     /**
      * Pasargad(PEP) constructor.
      * Construct the class with the relevant settings.
-     *
-     * @param Invoice $invoice
-     * @param array|object $settings
      */
     public function __construct(Invoice $invoice, array|object $settings)
     {
@@ -146,9 +143,6 @@ class Pasargad extends Driver
 
     /**
      * Generate the payment's receipt
-     *
-     * @param array $verifyResult
-     * @param array $invoiceDetails
      */
     protected function createReceipt(array $verifyResult, array $invoiceDetails): Receipt
     {
@@ -177,10 +171,6 @@ class Pasargad extends Driver
 
     /**
      * Return response status message
-     *
-     * @param int|string|null $status
-     * @param string|null $fallbackMessage
-     * @return string
      */
     protected function translateStatus(int|string|null $status, ?string $fallbackMessage = null): string
     {

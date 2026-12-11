@@ -181,7 +181,7 @@ class CryptomusTest extends DriverTestCase
     #[DataProvider('paidStatuses')]
     public function testVerifyReturnsAReceiptForAPaidInvoice(string $status): void
     {
-        $driver = $this->driver([], (new Invoice())->transactionId('invoice-uuid'));
+        $driver = $this->driver([], new Invoice()->transactionId('invoice-uuid'));
         $this->fakeHttp($driver, [
             $this->jsonResponse([
                 'state' => 0,
@@ -206,7 +206,7 @@ class CryptomusTest extends DriverTestCase
     #[DataProvider('unpaidStatuses')]
     public function testVerifyFailsForAnInvoiceThatIsNotPaid(string $status): void
     {
-        $driver = $this->driver([], (new Invoice())->transactionId('invoice-uuid'));
+        $driver = $this->driver([], new Invoice()->transactionId('invoice-uuid'));
         $this->fakeHttp($driver, [
             $this->jsonResponse(['state' => 0, 'result' => ['uuid' => 'invoice-uuid', 'payment_status' => $status]]),
         ]);
@@ -238,7 +238,7 @@ class CryptomusTest extends DriverTestCase
 
     public function testVerifyFailsWhenTheGatewayRefusesTheRequest(): void
     {
-        $driver = $this->driver([], (new Invoice())->transactionId('invoice-uuid'));
+        $driver = $this->driver([], new Invoice()->transactionId('invoice-uuid'));
         $this->fakeHttp($driver, [
             $this->jsonResponse(['state' => 1, 'errors' => ['uuid' => ['validation.exists']]], 422),
         ]);

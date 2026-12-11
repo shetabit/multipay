@@ -144,7 +144,7 @@ class BajetTest extends DriverTestCase
         try {
             $driver->purchase();
             $this->fail('Invalid amount accepted.');
-        } catch (PurchaseFailedException $exception) {
+        } catch (PurchaseFailedException) {
             $this->assertSame(0, $this->requestCount());
         }
     }
@@ -166,7 +166,7 @@ class BajetTest extends DriverTestCase
         try {
             $driver->purchase();
             $this->fail('Invalid purchase accepted.');
-        } catch (PurchaseFailedException $exception) {
+        } catch (PurchaseFailedException) {
             $this->assertSame(0, $this->requestCount());
         }
     }
@@ -223,7 +223,7 @@ class BajetTest extends DriverTestCase
         try {
             $driver->purchase();
             $this->fail('Malformed order accepted.');
-        } catch (PurchaseFailedException $exception) {
+        } catch (PurchaseFailedException) {
             $this->assertNull($driver->getInvoice()->getTransactionId());
         }
     }
@@ -281,7 +281,7 @@ class BajetTest extends DriverTestCase
         try {
             $driver->verify();
             $this->fail('Invalid inquiry accepted.');
-        } catch (InvalidPaymentException $exception) {
+        } catch (InvalidPaymentException) {
             $this->assertSame(2, $this->requestCount());
         }
     }
