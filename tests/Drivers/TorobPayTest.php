@@ -67,6 +67,33 @@ class TorobPayTest extends DriverTestCase
         $this->assertSame(['username' => 'the-user', 'password' => 'the-pass'], $body);
     }
 
+    #[DataProvider('failedJwtTokenProvider')]
+    public function testItFailsWhenTheJwtTokenCannotBeFetched(array $response, int $status, string $message): void
+    {
+        $this->server->queue([$this->stubResponse($response, $status)]);
+
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->driver();
+    }
+
+    /**
+     * @return array<string, array{0: array, 1: int, 2: string}>
+     */
+    public static function failedJwtTokenProvider(): array
+    {
+        return [
+            'wrong credentials' => [[], 401, 'خطا نام کاربری یا رمز عبور شما اشتباه می‌باشد.'],
+            'gateway error' => [
+                ['successful' => false, 'error' => ['code' => 1099, 'message' => 'merchant inactive']],
+                403,
+                'merchant inactive',
+            ],
+            'no access token' => [[], 200, 'خطا در هنگام احراز هویت.'],
+        ];
+    }
+
     public function testEligibleReturnsEligibilityDetails(): void
     {
         $this->server->queue([
