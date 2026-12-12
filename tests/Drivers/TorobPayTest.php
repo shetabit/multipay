@@ -157,13 +157,19 @@ class TorobPayTest extends DriverTestCase
         $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
 
         $transactionId = $driver
-            ->detail($this->requiredDetails([
+            ->detail([
                 'mobile' => '09120000000',
                 'optionalField' => [
                     'discountAmount' => 500,
                     'externalSourceAmount' => 200,
+                    'address' => 'Tehran, Valiasr St',
+                    'postalCode' => '1234567890',
+                    'customer_full_name' => 'Ali Rezaei',
+                    'city' => 'Tehran',
+                    'province' => 'Tehran',
+                    'registration_phone_number' => '09120000000',
                 ],
-            ]))
+            ])
             ->amount(1000)
             ->purchase();
 
@@ -208,44 +214,13 @@ class TorobPayTest extends DriverTestCase
             ]),
         ]);
 
-        $this->driver()->detail($this->requiredDetails(['phone' => '09121111111']))->amount(1000)->purchase();
-        $this->driver()->detail($this->requiredDetails(['cellphone' => '09122222222']))->amount(1000)->purchase();
+        $this->driver()->detail(['phone' => '09121111111'])->amount(1000)->purchase();
+        $this->driver()->detail(['cellphone' => '09122222222'])->amount(1000)->purchase();
 
         $requests = $this->server->requests();
 
         $this->assertSame('09121111111', json_decode($requests[1]['body'], true)['mobile']);
         $this->assertSame('09122222222', json_decode($requests[3]['body'], true)['mobile']);
-    }
-
-    #[DataProvider('requiredPurchaseFieldsProvider')]
-    public function testPurchaseRequiresBuyerAndShippingDetails(string $missingField): void
-    {
-        $this->server->queue([$this->stubResponse(['access_token' => 'jwt-token'])]);
-
-        $details = $this->requiredDetails();
-        unset($details[$missingField]);
-
-        $driver = $this->driver();
-
-        $this->expectException(PurchaseFailedException::class);
-        $this->expectExceptionMessage('"'.$missingField.'" is required for this driver');
-
-        $driver->detail($details)->amount(1000)->purchase();
-    }
-
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function requiredPurchaseFieldsProvider(): array
-    {
-        return [
-            'address' => ['address'],
-            'postalCode' => ['postalCode'],
-            'customer_full_name' => ['customer_full_name'],
-            'city' => ['city'],
-            'province' => ['province'],
-            'registration_phone_number' => ['registration_phone_number'],
-        ];
     }
 
     public function testPurchaseSendsTheCartOfTheInvoice(): void
@@ -259,7 +234,7 @@ class TorobPayTest extends DriverTestCase
         ]);
 
         $this->driver(['currency' => IranCurrency::TOMAN])
-            ->detail($this->requiredDetails([
+            ->detail([
                 'taxAmount' => 90,
                 'shippingAmount' => 50,
                 'isTaxIncluded' => true,
@@ -274,7 +249,7 @@ class TorobPayTest extends DriverTestCase
                         'commissionType' => 0,
                     ],
                 ],
-            ]))
+            ])
             ->amount(1000)
             ->purchase();
 
@@ -313,7 +288,7 @@ class TorobPayTest extends DriverTestCase
         $this->expectException(PurchaseFailedException::class);
         $this->expectExceptionMessage('the amount is not valid');
 
-        $driver->detail($this->requiredDetails())->amount(1000)->purchase();
+        $driver->amount(1000)->purchase();
     }
 
     public function testPayRedirectsToThePaymentPageOfThePurchase(): void
@@ -330,7 +305,7 @@ class TorobPayTest extends DriverTestCase
         ]);
 
         $driver = $this->driver();
-        $driver->detail($this->requiredDetails())->amount(1000)->purchase();
+        $driver->amount(1000)->purchase();
 
         $form = $driver->pay();
 
@@ -559,19 +534,6 @@ class TorobPayTest extends DriverTestCase
         return [
             'revert' => ['revert', '/api/online/payment/v1/revert'],
             'cancel' => ['cancel', '/api/online/payment/v1/cancel'],
-        ];
-    }
-
-    private function requiredDetails(array $overrides = []): array
-    {
-        return [
-            'address' => 'Tehran, Valiasr St',
-            'postalCode' => '1234567890',
-            'customer_full_name' => 'Ali Rezaei',
-            'city' => 'Tehran',
-            'province' => 'Tehran',
-            'registration_phone_number' => '09120000000',
-            ...$overrides,
         ];
     }
 }

@@ -35,18 +35,6 @@ class TorobPay extends Driver
     private const int TIMEOUT = 10;
 
     /**
-     * Invoice details the gateway requires on purchase.
-     */
-    private const array REQUIRED_FIELDS = [
-        'address',
-        'postalCode',
-        'customer_full_name',
-        'city',
-        'province',
-        'registration_phone_number',
-    ];
-
-    /**
      * Optional cart fields: amounts are converted to rial, the others are cast to bool.
      *
      * @var array<string, bool> field => is an amount
@@ -103,7 +91,6 @@ class TorobPay extends Driver
                     'returnURL' => $this->settings->callbackUrl,
                     'transactionId' => (string) $this->invoice->getUuid(),
                     'cartList' => $this->generateCartList(),
-                    ...$this->requiredFields(),
                     ...($phone !== null ? ['mobile' => $phone] : []),
                     ...$this->optionalFields(),
                 ],
@@ -288,40 +275,18 @@ class TorobPay extends Driver
     }
 
     /**
-     * Extract required buyer and shipping fields for purchase.
-     *
-     * @throws PurchaseFailedException
-     */
-    protected function requiredFields(): array
-    {
-        $required = [];
-
-        foreach (self::REQUIRED_FIELDS as $field) {
-            $value = $this->invoice->getDetail($field);
-
-            if ($value === null) {
-                throw new PurchaseFailedException('"'.$field.'" is required for this driver');
-            }
-
-            $required[$field] = $value;
-        }
-
-        return $required;
-    }
-
-    /**
      * can pass optionalField in the invoice's details,
      * and it will be merged with the data
      *
      * supported optionalFields:
      * - discountAmount
      * - externalSourceAmount
-     * - address (update only)
-     * - postalCode (update only)
-     * - customer_full_name (update only)
-     * - city (update only)
-     * - province (update only)
-     * - registration_phone_number (update only)
+     * - address
+     * - postalCode
+     * - customer_full_name
+     * - city
+     * - province
+     * - registration_phone_number
      */
     protected function optionalFields(): array
     {
