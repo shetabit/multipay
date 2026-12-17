@@ -67,6 +67,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   coverage badge.
 
 ### Fixed
+- **SEP:** terminals on SEP's neo-pg gateway get their payment page in the `X-IPG-Url` header of the token response,
+  and expect the token there. The driver now sends the payer to that page, and keeps using `apiPaymentUrl` when the
+  header is missing, so existing configurations keep working. The messages of the verification result codes `2`,
+  `5`, `-104`, `-105` and `-106` and of the token error code `21` now follow SEP's documentation (v3.6).
 - **Fanavacard:** a callback whose `transactionAmount` is missing or differs from the amount of the invoice throws
   `InvalidPaymentException` instead of returning a receipt without asking the gateway.
 - **Fanavacard:** the reverse request sends `Token` and `RefNum` beside `WSContext`, as the verification request does,

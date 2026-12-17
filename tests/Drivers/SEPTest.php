@@ -2,6 +2,7 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\SEP\SEP;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -77,6 +78,28 @@ class SEPTest extends DriverTestCase
         $driver->amount(1000)->purchase();
     }
 
+    #[DataProvider('tokenErrors')]
+    public function testPurchaseFailsWithTheMessageOfTheErrorCode(int|string $errorCode, string $message): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->jsonResponse(['status' => -1, 'errorCode' => $errorCode, 'errorDesc' => 'description']),
+        ]);
+
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage($message);
+
+        $driver->amount(1000)->purchase();
+    }
+
+    public static function tokenErrors(): array
+    {
+        return [
+            'code as a string' => ['5', 'پارامترهای ارسالی نامعتبر است.'],
+            'multi-settle policy' => [21, 'محدودیت های مدل چند حسابی رعایت نشده است.'],
+        ];
+    }
+
     public function testPayPostsTheTokenToTheGateway(): void
     {
         $invoice = (new Invoice)->transactionId('token-1');
@@ -85,6 +108,49 @@ class SEPTest extends DriverTestCase
         $this->assertSame($this->settings()['apiPaymentUrl'], $form->getAction());
         $this->assertSame('POST', $form->getMethod());
         $this->assertSame(['Token' => 'token-1', 'GetMethod' => false], $form->getInputs());
+    }
+
+    public function testPayPostsTheTokenToThePaymentPageOfTheTokenResponse(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->jsonResponse(['status' => 1, 'token' => 'token-1'])
+                ->withHeader('X-IPG-Url', 'https://neo-pg.sep.ir/transaction/init'),
+        ]);
+
+        $driver->amount(1000)->purchase();
+        $form = $driver->pay();
+
+        $this->assertSame('https://neo-pg.sep.ir/transaction/init', $form->getAction());
+        $this->assertSame('POST', $form->getMethod());
+        $this->assertSame(['Token' => 'token-1', 'GetMethod' => false], $form->getInputs());
+    }
+
+    #[DataProvider('unusablePaymentPages')]
+    public function testPayPostsTheTokenToTheConfiguredPaymentUrlWithoutAUsablePaymentPage(string|null $page): void
+    {
+        $response = $this->jsonResponse(['status' => 1, 'token' => 'token-1']);
+        if ($page !== null) {
+            $response = $response->withHeader('X-IPG-Url', $page);
+        }
+
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [$response]);
+
+        $driver->amount(1000)->purchase();
+
+        $this->assertSame($this->settings()['apiPaymentUrl'], $driver->pay()->getAction());
+    }
+
+    public static function unusablePaymentPages(): array
+    {
+        return [
+            'no header' => [null],
+            'empty header' => [''],
+            'plain http' => ['http://neo-pg.sep.ir/transaction/init'],
+            'no scheme' => ['neo-pg.sep.ir/transaction/init'],
+            'not a web url' => ['javascript:alert(1)'],
+        ];
     }
 
     public function testVerifyReturnsAReceipt(): void
@@ -178,5 +244,32 @@ class SEPTest extends DriverTestCase
         $this->expectException(InvalidPaymentException::class);
 
         $driver->amount(1000)->verify();
+    }
+
+    #[DataProvider('verificationResults')]
+    public function testVerifyFailsWithTheMessageOfTheResultCode(int $resultCode, string $message): void
+    {
+        $this->fakeRequest(['Status' => 2, 'Token' => 'token-1', 'RefNum' => 'reference-1']);
+
+        $driver = $this->driver([], (new Invoice)->transactionId('token-1'));
+        $this->fakeHttp($driver, [$this->jsonResponse(['ResultCode' => $resultCode, 'Success' => false])]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage($message);
+        $this->expectExceptionCode($resultCode);
+
+        $driver->amount(1000)->verify();
+    }
+
+    public static function verificationResults(): array
+    {
+        return [
+            'not found' => [-2, 'تراکنش یافت نشد.'],
+            'duplicate request' => [2, 'درخواست تکراری می باشد.'],
+            'reversed' => [5, 'تراکنش برگشت خورده می باشد.'],
+            'terminal disabled' => [-104, 'ترمینال ارسالی غیرفعال می باشد.'],
+            'terminal not found' => [-105, 'ترمینال ارسالی در سیستم موجود نمی باشد.'],
+            'ip address not allowed' => [-106, 'آدرس آی پی درخواستی غیر مجاز می باشد.'],
+        ];
     }
 }
