@@ -513,7 +513,8 @@ makbuz (receipt) döndürür.
   ödeme talebi oluşturulurken olduğu gibi fatura tutarını ve `cartItems` ayrıntısını gönderir. Ödeme talebi,
   `optionalField` ayrıntısında `address`, `postalCode`, `customer_full_name`, `city`, `province` ve
   `registration_phone_number` anahtarlarını gerektirir; bu ayrıntı isteğe bağlı `discountAmount` ve
-  `externalSourceAmount` anahtarlarını da alır.
+  `externalSourceAmount` anahtarlarını da alır. `inquiry()`, TorobPay'in `REVERT` durumunu `PaymentStatus::FAILED`
+  olarak bildirir, çünkü TorobPay başarısız, geri alınmış ve iptal edilmiş bir siparişi aynı şekilde bildirir.
 - **xendit**: özellikler işlem kimliğini kullanır.
 - **zarinpal**: `inquiry()` ve `reverse()`, her modda işlem kimliğini (ödemenin authority değeri) kullanır.
   Zarinpal bir ödemeyi yalnızca ödemeden sonraki 30 dakika içinde ve yalnızca sunucunuzun IP adresi Zarinpal

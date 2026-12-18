@@ -550,7 +550,8 @@ if ($payment->supports(Feature::INQUIRY)) {
   `cancel()`. لا تستطيع `update()` إلا تخفيض المبلغ، ولا تقبل طلبًا عليه خصم: ترسل مبلغ الفاتورة وقيمة `cartItems` من
   تفاصيلها، كما يحدث عند إنشاء طلب الدفع. يحتاج إنشاء طلب الدفع إلى المفاتيح `address`، `postalCode`،
   `customer_full_name`، `city`، `province` و`registration_phone_number` في قيمة `optionalField` من التفاصيل، والتي
-  تقبل أيضًا المفتاحين الاختياريين `discountAmount` و`externalSourceAmount`.
+  تقبل أيضًا المفتاحين الاختياريين `discountAmount` و`externalSourceAmount`. وتُبلغ `inquiry()` عن الحالة `REVERT` في
+  TorobPay بوصفها `PaymentStatus::FAILED`، لأن TorobPay تُبلغ عن الطلب الفاشل والمعكوس والملغى بالحالة نفسها.
 - **xendit**: تستخدم الميزات مُعرّف المعاملة.
 - **zarinpal**: تستخدم `inquiry()` و`reverse()` مُعرّف المعاملة (قيمة authority الخاصة بالدفعة)، في جميع الأوضاع.
   ولا تعكس Zarinpal الدفعة إلا خلال 30 دقيقة من إجرائها، وبشرط أن يكون عنوان IP الخاص بخادمك مُعيَّنًا على الطرفية

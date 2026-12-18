@@ -532,7 +532,8 @@ if ($payment->supports(Feature::INQUIRY)) {
   را با `cancel()` لغو کنید. `update()` فقط می‌تواند مبلغ را کم کند و سفارشی را که تخفیف دارد نمی‌پذیرد: مانند ثبت درخواست
   پرداخت، مبلغ صورتحساب و جزئیات `cartItems` آن را می‌فرستد. ثبت درخواست پرداخت به کلیدهای `address`، `postalCode`،
   `customer_full_name`، `city`، `province` و `registration_phone_number` در جزئیات `optionalField` نیاز دارد؛ این
-  جزئیات، کلیدهای اختیاری `discountAmount` و `externalSourceAmount` را هم می‌پذیرد.
+  جزئیات، کلیدهای اختیاری `discountAmount` و `externalSourceAmount` را هم می‌پذیرد. `inquiry()` وضعیت `REVERT` ترب‌پی را
+  `PaymentStatus::FAILED` گزارش می‌کند، چون ترب‌پی سفارش ناموفق، برگشت‌خورده و لغوشده را یکسان گزارش می‌کند.
 - **xendit**: قابلیت‌ها از شناسه تراکنش استفاده می‌کنند.
 - **zarinpal**: `inquiry()` و `reverse()` در همه‌ی حالت‌ها (mode) از شناسه تراکنش (همان authority پرداخت) استفاده می‌کنند.
   Zarinpal یک پرداخت را فقط تا ۳۰ دقیقه بعد از پرداخت برگشت می‌دهد، آن هم فقط وقتی که آدرس IP سرور شما روی ترمینال در پنل Zarinpal

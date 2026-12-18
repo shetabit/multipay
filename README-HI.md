@@ -507,7 +507,8 @@ if ($payment->supports(Feature::INQUIRY)) {
   को `cancel()` से कैंसल करें। `update()` सिर्फ़ राशि घटा सकता है और डिस्काउंट वाले ऑर्डर को स्वीकार नहीं करता: वह पर्चेज़
   की तरह ही इनवॉइस की राशि और उसकी `cartItems` डिटेल भेजता है। पर्चेज़ के लिए `optionalField` डिटेल में `address`,
   `postalCode`, `customer_full_name`, `city`, `province` और `registration_phone_number` keys ज़रूरी हैं; यह डिटेल
-  वैकल्पिक `discountAmount` और `externalSourceAmount` भी लेती है।
+  वैकल्पिक `discountAmount` और `externalSourceAmount` भी लेती है। `inquiry()` TorobPay के `REVERT` स्टेटस को
+  `PaymentStatus::FAILED` बताता है, क्योंकि TorobPay फ़ेल, रिवर्स और कैंसल हुए ऑर्डर को एक जैसा बताता है।
 - **xendit**: फ़ीचर्स ट्रांज़ैक्शन आईडी इस्तेमाल करते हैं।
 - **zarinpal**: `inquiry()` और `reverse()` हर मोड में ट्रांज़ैक्शन आईडी (पेमेंट की authority) इस्तेमाल करते हैं। Zarinpal किसी
   पेमेंट को, पेमेंट होने के 30 मिनट के अंदर ही रिवर्स करता है, और वह भी तभी, जब आपके सर्वर का IP एड्रेस Zarinpal पैनल में

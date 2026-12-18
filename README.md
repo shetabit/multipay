@@ -497,7 +497,9 @@ in its details.
   `cancel()` the payment. `update()` can only lower the amount, and refuses an order with a discount: it sends the
   amount of the invoice and its `cartItems` detail, like the purchase does. The purchase needs the `address`,
   `postalCode`, `customer_full_name`, `city`, `province` and `registration_phone_number` keys of the `optionalField`
-  detail, which also takes the optional `discountAmount` and `externalSourceAmount`.
+  detail, which also takes the optional `discountAmount` and `externalSourceAmount`. `inquiry()` reports the
+  `REVERT` status of TorobPay as `PaymentStatus::FAILED`, because TorobPay reports a failed, a reverted and a
+  canceled order alike.
 - **xendit**: the features use the transaction id.
 - **zarinpal**: `inquiry()` and `reverse()` use the transaction id (the authority of the payment), in every mode.
   Zarinpal reverses a payment only within 30 minutes of the payment, and only when the IP address of your server is

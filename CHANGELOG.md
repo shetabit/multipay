@@ -90,6 +90,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   - TorobPay: `revert(string $paymentToken)` is `reverse()`, `status(string $paymentToken)` is `inquiry()` and
     `cancel(string $paymentToken)` is `cancel()`. They read the payment token from the transaction id of the invoice,
     return a receipt or an `Inquiry`, and throw `InvalidPaymentException` instead of returning `false` or `'UNKNOWN'`.
+    The `Inquiry` maps the statuses of the documentation: `PENDING` to `PaymentStatus::PENDING`, `VERIFY` to
+    `VERIFIED`, `SETTLE` to `SETTLED` and `REVERT` to `FAILED`, because TorobPay reports a failed, a reverted and a
+    canceled order alike. Any other status is `UNKNOWN`.
   - Digipay: `refundTransaction()` is `refund(int|float|null $amount = null)`. `reverse()`, `refund()` and `deliver()`
     read the tracking code from the reference id of the invoice instead of the `trackingCode` and `saleTrackingCode`
     details, and return a receipt.
