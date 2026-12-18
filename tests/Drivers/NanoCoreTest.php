@@ -62,6 +62,16 @@ class NanoCoreTest extends TestCase
         $this->assertTrue(Address::isValid(self::PAYER));
     }
 
+    public function testAnAddressMatchesThePublicKeyOfTheNanoDocs(): void
+    {
+        // The example of the account_key action: https://docs.nano.org/commands/rpc-protocol/#account_key
+        $account = 'nano_1e5aqegc1jb7qe964u4adzmcezyo6o146zb8hm6dft8tkp79za3sxwjym5rx';
+        $key = '3068BB1CA04525BB0E416C485FE6A67FD52540227D267CC8B6E8DA958A7FA039';
+
+        $this->assertSame($key, Address::publicKey($account));
+        $this->assertSame($account, Address::fromPublicKey($key));
+    }
+
     public function testAnAddressWithAWrongChecksumIsRefused(): void
     {
         $this->assertFalse(Address::isValid('nano_1111111111111111111111111111111111111111111111111111hifc8npq'));

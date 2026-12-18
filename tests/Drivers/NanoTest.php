@@ -2,6 +2,8 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request;
 use Shetabit\Multipay\Drivers\Nano\Nano;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
@@ -280,6 +282,30 @@ class NanoTest extends DriverTestCase
 
         $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('Block not found');
+
+        $driver->verify();
+    }
+
+    public function testVerifyFailsWhenTheNodeIsNotReachable(): void
+    {
+        $driver = $this->verifyingDriver();
+        $this->fakeHttp($driver, [new ConnectException('connection refused', new Request('POST', 'rpc'))]);
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('could not be reached');
+
+        $driver->verify();
+    }
+
+    public function testVerifyNeedsANode(): void
+    {
+        $driver = $this->verifyingDriver(['nodeUrl' => '']);
+        $this->fakeHttp($driver, []);
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('no node');
 
         $driver->verify();
     }
