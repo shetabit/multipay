@@ -432,12 +432,6 @@ return [
             'description' => 'payment using Vandar',
             'currency' => IranCurrency::TOMAN,
         ],
-        'vibe' => [
-            'apiUrl' => env('VIBE_API_URL', 'https://credit.vibe.ir/merchants'),
-            'apiKey' => env('VIBE_API_KEY'),
-            'callbackUrl' => 'http://yoursite.com/path/to',
-            'currency' => IranCurrency::RIAL,
-        ],
         'aqayepardakht' => [
             'apiPurchaseUrl' => 'https://panel.aqayepardakht.ir/api/v2/create',
             'apiPaymentUrl' => 'https://panel.aqayepardakht.ir/startpay/',
@@ -639,7 +633,6 @@ return [
         'shepa' => \Shetabit\Multipay\Drivers\Shepa\Shepa::class,
         'sizpay' => \Shetabit\Multipay\Drivers\Sizpay\Sizpay::class,
         'vandar' => \Shetabit\Multipay\Drivers\Vandar\Vandar::class,
-        'vibe' => \Shetabit\Multipay\Drivers\Vibe\Vibe::class,
         'aqayepardakht' => \Shetabit\Multipay\Drivers\Aqayepardakht\Aqayepardakht::class,
         'azki' => \Shetabit\Multipay\Drivers\Azki\Azki::class,
         'payfa' => \Shetabit\Multipay\Drivers\Payfa\Payfa::class,
