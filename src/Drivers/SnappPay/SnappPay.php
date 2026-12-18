@@ -5,18 +5,37 @@ namespace Shetabit\Multipay\Drivers\SnappPay;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\RequestOptions;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Contracts\Cancelable;
+use Shetabit\Multipay\Contracts\EligibilityCheckable;
+use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Contracts\Reversible;
+use Shetabit\Multipay\Contracts\Settleable;
+use Shetabit\Multipay\Contracts\Updatable;
+use Shetabit\Multipay\Eligibility;
 use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
-class SnappPay extends Driver
+class SnappPay extends Driver implements
+    Inquirable,
+    EligibilityCheckable,
+    Settleable,
+    Reversible,
+    Cancelable,
+    Updatable
 {
+    use HasIranCurrency;
+
     const VERSION = '1.8';
     const RELEASE_DATE = '2023-01-08';
 
@@ -33,45 +52,27 @@ class SnappPay extends Driver
     /**
      * SnappPay Client.
      */
-    protected \GuzzleHttp\Client $client;
+    protected Client $client;
 
-    /**
-     * Invoice
-     *
-     * @var Invoice
-     */
-    protected $invoice;
-
-    /**
-     * Driver settings
-     *
-     * @var object
-     */
-    protected $settings;
     /**
      * SnappPay Oauth Data
-     *
-     * @var string
      */
-    protected $oauthToken;
+    protected string|null $oauthToken = null;
 
     /**
      * SnappPay payment url
-     *
-     * @var string
      */
-    protected $paymentUrl;
+    protected string|null $paymentUrl = null;
 
     /**
      * SnappPay constructor.
      * Construct the class with the relevant settings.
      */
-    public function __construct(Invoice $invoice, $settings)
+    public function __construct(Invoice $invoice, array|object $settings)
     {
         $this->invoice($invoice);
         $this->settings = (object) $settings;
         $this->client = new Client();
-        $this->oauthToken = $this->oauth();
     }
 
     /**
@@ -86,20 +87,22 @@ class SnappPay extends Driver
         // convert to format +98 901 XXX XXXX
         $phone = preg_replace('/^0/', '+98', $phone);
 
+        $orderId = $this->invoice->getDetail('order_id') ?? (string) $this->numericUuid();
+
         $data = [
-            'amount' => $this->normalizerAmount($this->invoice->getAmount()),
+            'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'mobile' => $phone,
             'paymentMethodTypeDto' => 'INSTALLMENT',
-            'transactionId' => $this->invoice->getTransactionId(),
+            'transactionId' => $orderId,
             'returnURL' => $this->settings->callbackUrl,
         ];
 
         if (!is_null($discountAmount = $this->invoice->getDetail('discountAmount'))) {
-            $data['discountAmount'] = $this->normalizerAmount($discountAmount);
+            $data['discountAmount'] = $this->convertAmountToRial($discountAmount);
         }
 
         if (!is_null($externalSourceAmount = $this->invoice->getDetail('externalSourceAmount'))) {
-            $data['externalSourceAmount'] = $this->normalizerAmount($externalSourceAmount) ;
+            $data['externalSourceAmount'] = $this->convertAmountToRial($externalSourceAmount) ;
         }
 
         if (is_null($this->invoice->getDetail('cartList'))) {
@@ -118,7 +121,7 @@ class SnappPay extends Driver
                     RequestOptions::BODY => json_encode($data),
                     RequestOptions::HEADERS => [
                         'Content-Type' => 'application/json',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
+                        'Authorization' => 'Bearer '.$this->oauthToken(PurchaseFailedException::class),
                     ],
                     RequestOptions::HTTP_ERRORS => false,
                 ]
@@ -126,7 +129,7 @@ class SnappPay extends Driver
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        if ($response->getStatusCode() != 200 || $body['successful'] === false) {
+        if ($response->getStatusCode() !== 200 || $body['successful'] === false) {
             // error has happened
             $message = $body['errorData']['message'] ?? 'خطا در هنگام درخواست برای پرداخت رخ داده است.';
             throw new PurchaseFailedException($message);
@@ -141,20 +144,23 @@ class SnappPay extends Driver
 
     public function pay(): RedirectionForm
     {
-        parse_str(parse_url($this->paymentUrl, PHP_URL_QUERY), $formData);
+        parse_str(parse_url($this->paymentUrl, PHP_URL_QUERY) ?? '', $formData);
 
         return $this->redirectWithForm($this->paymentUrl, $formData, 'GET');
     }
 
     /**
      * @throws TimeoutException
-     * @throws PurchaseFailedException
+     * @throws InvalidPaymentException
      */
     public function verify(): ReceiptInterface
     {
         $data = [
             'paymentToken' => $this->invoice->getTransactionId(),
         ];
+
+        // logs in first, so a failed login is not taken for a timeout of the verification
+        $token = $this->oauthToken(InvalidPaymentException::class);
 
         try {
             $response = $this
@@ -166,7 +172,7 @@ class SnappPay extends Driver
                         RequestOptions::BODY => json_encode($data),
                         RequestOptions::HEADERS => [
                             'Content-Type' => 'application/json',
-                            'Authorization' => 'Bearer '.$this->oauthToken,
+                            'Authorization' => 'Bearer '.$token,
                         ],
                         RequestOptions::HTTP_ERRORS => false,
                     ]
@@ -174,50 +180,61 @@ class SnappPay extends Driver
 
             $body = json_decode($response->getBody()->getContents(), true);
 
-            if ($response->getStatusCode() != 200 || $body['successful'] === false) {
+            if ($response->getStatusCode() !== 200 || $body['successful'] === false) {
                 // error has happened
                 $message = $body['errorData']['message'] ?? 'خطا در هنگام تایید تراکنش';
-                throw new PurchaseFailedException($message);
+                throw new InvalidPaymentException($message);
             }
 
-            return (new Receipt('snapppay', $body['response']['transactionId']))->detail($body['response']);
-        } catch (ConnectException) {
-            $status_response = $this->status();
-
-            if (isset($status_response['status']) && $status_response['status'] == 'VERIFY') {
-                return (new Receipt('snapppay', $status_response['transactionId']))->detail($status_response);
+            return new Receipt('snapppay', $body['response']['transactionId'])->detail($body['response']);
+        } catch (ConnectException $exception) {
+            // only an inquiry tells whether the gateway verified the payment
+            try {
+                $inquiry = $this->inquiry();
+            } catch (InvalidPaymentException $inquiryException) {
+                throw new TimeoutException('پاسخی از درگاه دریافت نشد.', 0, $inquiryException);
             }
 
-            throw new TimeoutException('پاسخی از درگاه دریافت نشد.');
+            if ($inquiry->getStatus() !== PaymentStatus::VERIFIED) {
+                throw new TimeoutException('پاسخی از درگاه دریافت نشد.', 0, $exception);
+            }
+
+            return new Receipt('snapppay', $inquiry->getDetail('transactionId'))->detail($inquiry->getDetails());
         }
     }
 
     /**
-     * @throws PurchaseFailedException
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the login fails
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
      */
-    protected function oauth()
+    protected function oauth(string $exception) : string
     {
-        $response = $this
-            ->client
-            ->post(
-                $this->settings->apiPaymentUrl.self::OAUTH_URL,
-                [
-                    RequestOptions::HEADERS => [
-                        'Authorization' => 'Basic '.base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}"),
-                    ],
-                    RequestOptions::FORM_PARAMS => [
-                        'grant_type' => 'password',
-                        'scope' => 'online-merchant',
-                        'username' => $this->settings->username,
-                        'password' => $this->settings->password,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                    RequestOptions::TIMEOUT => 10, // 10 seconds
-                ]
-            );
+        try {
+            $response = $this
+                ->client
+                ->post(
+                    $this->settings->apiPaymentUrl.self::OAUTH_URL,
+                    [
+                        RequestOptions::HEADERS => [
+                            'Authorization' => 'Basic '.base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}"),
+                        ],
+                        RequestOptions::FORM_PARAMS => [
+                            'grant_type' => 'password',
+                            'scope' => 'online-merchant',
+                            'username' => $this->settings->username,
+                            'password' => $this->settings->password,
+                        ],
+                        RequestOptions::HTTP_ERRORS => false,
+                        RequestOptions::TIMEOUT => 10, // 10 seconds
+                    ]
+                );
+        } catch (GuzzleException $guzzleException) {
+            throw new $exception('خطا در هنگام احراز هویت.', 0, $guzzleException);
+        }
 
-        if ($response->getStatusCode() != 200) {
-            throw new PurchaseFailedException('خطا در هنگام احراز هویت.');
+        if ($response->getStatusCode() !== 200) {
+            throw new $exception('خطا در هنگام احراز هویت.');
         }
 
         $body = json_decode($response->getBody()->getContents(), true);
@@ -226,38 +243,33 @@ class SnappPay extends Driver
     }
 
     /**
-     * @throws PurchaseFailedException
+     * The access token of the merchant, which logs in on the first request.
+     *
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the login fails
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
      */
-    public function eligible()
+    protected function oauthToken(string $exception): string
     {
-        if (is_null($amount = $this->invoice->getAmount())) {
-            throw new PurchaseFailedException('"amount" is required for this method.');
-        }
-
-        $response = $this->client->get($this->settings->apiPaymentUrl.self::ELIGIBLE_URL, [
-            RequestOptions::HEADERS => [
-                'Authorization' => 'Bearer '.$this->oauthToken,
-            ],
-            RequestOptions::QUERY => [
-                'amount' => $this->normalizerAmount($amount),
-            ],
-            RequestOptions::HTTP_ERRORS => false,
-            RequestOptions::TIMEOUT => 10, // 10 seconds
-        ]);
-
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        if ($response->getStatusCode() != 200 || $body['successful'] === false) {
-            $message = $body['errorData']['message'] ?? 'خطا در هنگام درخواست برای پرداخت رخ داده است.';
-            throw new InvalidPaymentException($message, $response->getStatusCode());
-        }
-
-        return $body['response'];
+        return $this->oauthToken ??= $this->oauth($exception);
     }
 
-    private function normalizerAmount(int $amount): int
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function checkEligibility(): Eligibility
     {
-        return $amount * ($this->settings->currency == 'T' ? 10 : 1);
+        $offer = $this->call('GET', self::ELIGIBLE_URL, [
+            RequestOptions::QUERY => ['amount' => $this->convertAmountToRial($this->invoice->getAmount())],
+            RequestOptions::TIMEOUT => 10, // 10 seconds
+        ], 'خطا در هنگام درخواست برای پرداخت رخ داده است.');
+
+        return new Eligibility(
+            'snapppay',
+            ($offer['eligible'] ?? false) === true,
+            $offer['titleMessage'] ?? $offer['title_message'] ?? $offer['title'] ?? null,
+            $offer['description'] ?? null,
+        )->detail($offer);
     }
 
     private function normalizerCartList(array &$data): void
@@ -268,194 +280,143 @@ class SnappPay extends Driver
 
         foreach ($data['cartList'] as &$item) {
             if (isset($item['shippingAmount'])) {
-                $item['shippingAmount'] = $this->normalizerAmount($item['shippingAmount']);
+                $item['shippingAmount'] = $this->convertAmountToRial($item['shippingAmount']);
             }
 
             if (isset($item['taxAmount'])) {
-                $item['taxAmount'] = $this->normalizerAmount($item['taxAmount']);
+                $item['taxAmount'] = $this->convertAmountToRial($item['taxAmount']);
             }
 
             if (isset($item['totalAmount'])) {
-                $item['totalAmount'] = $this->normalizerAmount($item['totalAmount']);
+                $item['totalAmount'] = $this->convertAmountToRial($item['totalAmount']);
             }
 
             foreach ($item['cartItems'] as &$cartItem) {
-                $cartItem['amount'] = $this->normalizerAmount($cartItem['amount']);
+                $cartItem['amount'] = $this->convertAmountToRial($cartItem['amount']);
             }
         }
     }
 
-    public function settle(): array
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function settle(): ReceiptInterface
     {
-        $data = [
-            'paymentToken' => $this->invoice->getTransactionId(),
-        ];
-
-        $response = $this
-            ->client
-            ->post(
-                $this->settings->apiPaymentUrl.self::SETTLE_URL,
-                [
-                    RequestOptions::BODY => json_encode($data),
-                    RequestOptions::HEADERS => [
-                        'Content-Type' => 'application/json',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
-
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        if ($response->getStatusCode() != 200 || $body['successful'] === false) {
-            // error has happened
-            $message = $body['errorData']['message'] ?? 'خطا در Settle تراکنش';
-            throw new PurchaseFailedException($message);
-        }
-
-        return $body['response'];
+        return $this->receipt($this->call('POST', self::SETTLE_URL, [
+            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        ], 'خطا در Settle تراکنش'));
     }
 
-    public function revert()
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function reverse(): ReceiptInterface
     {
-        $data = [
-            'paymentToken' => $this->invoice->getTransactionId(),
-        ];
-
-        $response = $this
-            ->client
-            ->post(
-                $this->settings->apiPaymentUrl.self::REVERT_URL,
-                [
-                    RequestOptions::BODY => json_encode($data),
-                    RequestOptions::HEADERS => [
-                        'Content-Type' => 'application/json',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
-
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        if ($response->getStatusCode() != 200 || $body['successful'] === false) {
-            // error has happened
-            $message = $body['errorData']['message'] ?? 'خطا در Revert تراکنش';
-            throw new PurchaseFailedException($message);
-        }
-
-        return $body['response'];
+        return $this->receipt($this->call('POST', self::REVERT_URL, [
+            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        ], 'خطا در Revert تراکنش'));
     }
 
-    public function status()
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function inquiry(): Inquiry
     {
-        $data = [
-            'paymentToken' => $this->invoice->getTransactionId(),
-        ];
+        $transaction = $this->call('GET', self::STATUS_URL, [
+            RequestOptions::QUERY => ['paymentToken' => $this->requireTransactionId()],
+        ], 'خطا در status تراکنش');
 
-        $response = $this
-            ->client
-            ->get(
-                $this->settings->apiPaymentUrl.self::STATUS_URL,
-                [
-                    RequestOptions::QUERY => $data,
-                    RequestOptions::HEADERS => [
-                        'Content-Type' => 'application/json',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
+        $status = match ($transaction['status'] ?? null) {
+            'PENDING' => PaymentStatus::PENDING,
+            'VERIFY' => PaymentStatus::VERIFIED,
+            'SETTLE' => PaymentStatus::SETTLED,
+            'REVERT' => PaymentStatus::REVERSED,
+            'CANCEL' => PaymentStatus::CANCELED,
+            default => PaymentStatus::UNKNOWN,
+        };
 
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        if ($response->getStatusCode() != 200 || $body['successful'] === false) {
-            // error has happened
-            $message = $body['errorData']['message'] ?? 'خطا در status تراکنش';
-            throw new PurchaseFailedException($message);
-        }
-
-        return $body['response'];
+        return new Inquiry('snapppay', $status)->detail($transaction);
     }
 
-    public function cancel()
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function cancel(): ReceiptInterface
     {
-        $data = [
-            'paymentToken' => $this->invoice->getTransactionId(),
-        ];
-
-        $response = $this
-            ->client
-            ->post(
-                $this->settings->apiPaymentUrl.self::CANCEL_URL,
-                [
-                    RequestOptions::BODY => json_encode($data),
-                    RequestOptions::HEADERS => [
-                        'Content-Type' => 'application/json',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
-
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        if ($response->getStatusCode() != 200 || $body['successful'] === false) {
-            // error has happened
-            $message = $body['errorData']['message'] ?? 'خطا در Cancel تراکنش';
-            throw new PurchaseFailedException($message);
-        }
-
-        return $body['response'];
+        return $this->receipt($this->call('POST', self::CANCEL_URL, [
+            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        ], 'خطا در Cancel تراکنش'));
     }
 
-    public function update()
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function update(): ReceiptInterface
     {
         $data = [
-            'amount' => $this->normalizerAmount($this->invoice->getAmount()),
+            'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'paymentMethodTypeDto' => 'INSTALLMENT',
-            'paymentToken' => $this->invoice->getTransactionId(),
+            'paymentToken' => $this->requireTransactionId(),
         ];
 
         if (!is_null($discountAmount = $this->invoice->getDetail('discountAmount'))) {
-            $data['discountAmount'] = $this->normalizerAmount($discountAmount);
+            $data['discountAmount'] = $this->convertAmountToRial($discountAmount);
         }
 
         if (!is_null($externalSourceAmount = $this->invoice->getDetail('externalSourceAmount'))) {
-            $data['externalSourceAmount'] = $this->normalizerAmount($externalSourceAmount) ;
+            $data['externalSourceAmount'] = $this->convertAmountToRial($externalSourceAmount);
         }
 
         if (is_null($this->invoice->getDetail('cartList'))) {
-            throw new PurchaseFailedException('"cartList" is required for this driver');
+            throw new InvalidPaymentException('"cartList" is required for this driver');
         }
 
         $data['cartList'] = $this->invoice->getDetail('cartList');
 
         $this->normalizerCartList($data);
 
-        $response = $this
-            ->client
-            ->post(
-                $this->settings->apiPaymentUrl.self::UPDATE_URL,
-                [
-                    RequestOptions::BODY => json_encode($data),
-                    RequestOptions::HEADERS => [
-                        'Content-Type' => 'application/json',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
+        return $this->receipt($this->call('POST', self::UPDATE_URL, [
+            RequestOptions::JSON => $data,
+        ], 'خطا در بروزرسانی تراکنش رخ داده است.'));
+    }
+
+    /**
+     * Send a request about the payment to the gateway, and retrieve its answer.
+     *
+     * @throws InvalidPaymentException
+     */
+    private function call(string $method, string $path, array $options, string $failureMessage): array
+    {
+        try {
+            $response = $this->client->request($method, $this->settings->apiPaymentUrl.$path, $options + [
+                RequestOptions::HEADERS => [
+                    'Accept' => 'application/json',
+                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
+                ],
+                RequestOptions::HTTP_ERRORS => false,
+            ]);
+        } catch (GuzzleException $exception) {
+            throw new InvalidPaymentException($failureMessage, 0, $exception);
+        }
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        if ($response->getStatusCode() != 200 || $body['successful'] === false) {
-            // error has happened
-            $message = $body['errorData']['message'] ?? 'خطا در بروزرسانی تراکنش رخ داده است.';
-            throw new PurchaseFailedException($message);
+        if ($response->getStatusCode() !== 200 || ($body['successful'] ?? false) !== true) {
+            $message = $body['errorData']['message'] ?? $failureMessage;
+            throw new InvalidPaymentException($message, $response->getStatusCode());
         }
 
-        return $body['response'];
+        return is_array($body['response'] ?? null) ? $body['response'] : [];
+    }
+
+    /**
+     * Generate the receipt of an operation on the payment.
+     *
+     * @throws InvalidPaymentException
+     */
+    private function receipt(array $answer): Receipt
+    {
+        return new Receipt('snapppay', $answer['transactionId'] ?? $this->requireTransactionId())->detail($answer);
     }
 
     private function setPaymentUrl(string $paymentUrl): void

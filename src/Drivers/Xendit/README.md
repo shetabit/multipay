@@ -79,11 +79,16 @@ try {
 }
 ```
 
-### Manual Invoice Retrieval
+### Payment Status
 
 ```php
-$payment = Payment::via('xendit');
-$invoiceData = $payment->getInvoice('invoice-id-here');
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Payment;
+
+$inquiry = (new Payment($config))->via('xendit')->transactionId('invoice-id-here')->inquiry();
+
+$inquiry->getStatus();  // PaymentStatus::PENDING, PAID, SETTLED, or FAILED when the invoice expired
+$inquiry->getDetails(); // The invoice, as Xendit returns it
 ```
 
 ## Webhook Handling

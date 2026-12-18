@@ -4,6 +4,7 @@ namespace Shetabit\Multipay\Drivers\Etebarino;
 
 use GuzzleHttp\Client;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
@@ -13,26 +14,12 @@ use Shetabit\Multipay\RedirectionForm;
 class Etebarino extends Driver
 {
     /**
-     * Invoice
-     *
-     * @var Invoice
-     */
-    protected $invoice;
-
-    /**
-     * Driver settings
-     *
-     * @var object
-     */
-    protected $settings;
-
-    /**
      * Etebarino constructor.
      * Construct the class with the relevant settings.
      *
      * @param $settings
      */
-    public function __construct(Invoice $invoice, $settings)
+    public function __construct(Invoice $invoice, array|object $settings)
     {
         $this->invoice($invoice);
         $this->settings = (object)$settings;
@@ -45,10 +32,8 @@ class Etebarino extends Driver
      *
      * @throws PurchaseFailedException
      */
-    public function purchase()
+    public function purchase(): string|int|null
     {
-        $this->invoice->uuid(crc32($this->invoice->getUuid()));
-
         $result = $this->token();
 
         if (!isset($result['status_code']) || $result['status_code'] != 200) {
@@ -75,14 +60,14 @@ class Etebarino extends Driver
      * Verify payment
      *
      *
-     * @throws PurchaseFailedException
+     * @throws InvalidPaymentException
      */
     public function verify(): ReceiptInterface
     {
         $result = $this->verifyTransaction();
 
         if (!isset($result['status_code']) || $result['status_code'] != 200) {
-            $this->purchaseFailed($result['content']);
+            throw new InvalidPaymentException($result['content']);
         }
 
         $receipt = $this->createReceipt($this->invoice->getDetail('referenceCode'));
@@ -98,18 +83,17 @@ class Etebarino extends Driver
      *
      * @param $method
      * @param $url
-     * @param array $data
      */
-    protected function callApi(string $method, $url, $data = []): array
+    protected function callApi(string $method, string $url, array $data = []): array
     {
         $client = new Client();
 
         $response = $client->request($method, $url, [
-            "json" => $data,
-            "headers" => [
+            'json' => $data,
+            'headers' => [
                 'Content-Type' => 'application/json',
             ],
-            "http_errors" => false,
+            'http_errors' => false,
         ]);
 
         return [
@@ -123,7 +107,7 @@ class Etebarino extends Driver
      *
      * @param $referenceId
      */
-    protected function createReceipt($referenceId): Receipt
+    protected function createReceipt(string|int $referenceId): Receipt
     {
         return new Receipt('etebarino', $referenceId);
     }
@@ -131,16 +115,16 @@ class Etebarino extends Driver
     /**
      * call create token request
      */
-    public function token(): array
+    protected function token(): array
     {
         return $this->callApi('POST', $this->settings->apiPurchaseUrl, [
             'terminalCode' => $this->settings->terminalId,
             'terminalUser' => $this->settings->username,
             'merchantCode' => $this->settings->merchantId,
             'terminalPass' => $this->settings->password,
-            'merchantRefCode' => $this->invoice->getUuid(),
-            "description" => $this->invoice->getDetail('description'),
-            "returnUrl" => $this->settings->callbackUrl,
+            'merchantRefCode' => $this->numericUuid(),
+            'description' => $this->invoice->getDetail('description'),
+            'returnUrl' => $this->settings->callbackUrl,
             'paymentItems' => $this->getItems(),
         ]);
     }
@@ -148,14 +132,14 @@ class Etebarino extends Driver
     /**
      * call verift transaction request
      */
-    public function verifyTransaction(): array
+    protected function verifyTransaction(): array
     {
         return $this->callApi('POST', $this->settings->apiVerificationUrl, [
             'terminalCode' => $this->settings->terminalId,
             'terminalUser' => $this->settings->username,
             'merchantCode' => $this->settings->merchantId,
             'terminalPass' => $this->settings->password,
-            'merchantRefCode' => $this->invoice->getDetail('uuid'),
+            'merchantRefCode' => $this->numericUuid($this->invoice->getDetail('uuid')),
             'referenceCode' => $this->invoice->getDetail('referenceCode')
         ]);
     }
@@ -165,7 +149,7 @@ class Etebarino extends Driver
      *
      *
      */
-    private function getItems()
+    private function getItems() : array
     {
         /**
          * example data
@@ -178,7 +162,7 @@ class Etebarino extends Driver
          *       ]
          *   ];
          */
-        return $this->invoice->getDetails()['items'];
+        return $this->invoice->getDetails()['items'] ?? [];
     }
 
 
@@ -189,7 +173,7 @@ class Etebarino extends Driver
      *
      * @throws PurchaseFailedException
      */
-    protected function purchaseFailed($message)
+    protected function purchaseFailed(string|null $message): never
     {
         throw new PurchaseFailedException($message);
     }

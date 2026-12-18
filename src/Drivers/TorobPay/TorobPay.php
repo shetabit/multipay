@@ -3,83 +3,72 @@
 namespace Shetabit\Multipay\Drivers\TorobPay;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\RequestOptions;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Contracts\Cancelable;
+use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Contracts\Reversible;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
-class TorobPay extends Driver
+class TorobPay extends Driver implements Inquirable, Reversible, Cancelable
 {
-    private const OAUTH_URL = '/api/online/v1/oauth/token';
+    use HasIranCurrency;
+
+    private const string OAUTH_URL = '/api/online/v1/oauth/token';
     const PURCHASE_URL = '/api/online/payment/v1/token';
     const VERIFY_URL = '/api/online/payment/v1/verify';
     const REVERT_URL = '/api/online/payment/v1/revert';
-    const STATUS_URL = '/api/online/payment/v1/status?paymentToken=';
+    const STATUS_URL = '/api/online/payment/v1/status';
     const CANCEL = '/api/online/payment/v1/cancel';
 
     /**
      * Digipay Client.
      */
-    protected \GuzzleHttp\Client $client;
-    /**
-     * Invoice
-     *
-     * @var Invoice
-     */
-    protected $invoice;
-    /**
-     * Driver settings
-     *
-     * @var object
-     */
-    protected $settings;
-
+    protected Client $client;
     /**
      * Torobpay payment url
-     *
-     * @var string
      */
-    protected $apiUrl;
+    protected string|null $apiUrl = null;
 
     /**
      * Torobpay Oauth Token
-     *
-     * @var string
      */
-    protected $oauthToken;
+    protected string|null $oauthToken = null;
 
     /**
      * Torobpay payment url
-     *
-     * @var string
      */
-    protected $paymentUrl;
+    protected string|null $paymentUrl = null;
 
 
-    public function __construct(Invoice $invoice, $settings)
+    public function __construct(Invoice $invoice, array|object $settings)
     {
         $this->invoice($invoice);
         $this->settings = (object)$settings;
         $this->client = new Client();
-        $this->oauthToken = $this->getJwtToken();
     }
 
     /**
      * @throws PurchaseFailedException
      */
-    public function purchase()
+    public function purchase(): string|int|null
     {
         $phone = $this->invoice->getDetail('phone')
             ?? $this->invoice->getDetail('cellphone')
             ?? $this->invoice->getDetail('mobile');
 
 
-        $amount = $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1);
+        $amount = $this->convertAmountToRial($this->invoice->getAmount());
         $transactionId = $this->invoice->getUuid();
         $returnUrl = $this->settings->callbackUrl;
 
@@ -105,14 +94,14 @@ class TorobPay extends Driver
                 RequestOptions::BODY => json_encode($payload),
                 RequestOptions::HEADERS => [
                     'Content-Type' => 'application/json',
-                    'Authorization' => 'Bearer ' . $this->oauthToken,
+                    'Authorization' => 'Bearer ' . $this->oauthToken(PurchaseFailedException::class),
                 ],
                 RequestOptions::HTTP_ERRORS => false,
             ]
         );
 
         $body = json_decode($response->getBody()->getContents(), true);
-        if ($response->getStatusCode() != 200) {
+        if ($response->getStatusCode() !== 200) {
             // error has happened
             $message = $body['result']['message'] ?? 'خطا در هنگام درخواست برای پرداخت رخ داده است.';
             throw new PurchaseFailedException($message);
@@ -144,7 +133,7 @@ class TorobPay extends Driver
             [
                 RequestOptions::HEADERS => [
                     'Accept' => 'application/json',
-                    'Authorization' => 'Bearer ' . $this->oauthToken,
+                    'Authorization' => 'Bearer ' . $this->oauthToken(InvalidPaymentException::class),
                 ],
                 RequestOptions::JSON => [
                     'paymentToken' => $tracingId,
@@ -157,125 +146,154 @@ class TorobPay extends Driver
 
         if ($response->getStatusCode() !== 200 || !($body['successful'] ?? false)) {
             $message = $body['error']['message'] ?? 'تراکنش تایید نشد';
-            throw new InvalidPaymentException($message, (int)$response->getStatusCode());
+            throw new InvalidPaymentException($message, $response->getStatusCode());
         }
 
 
-        return (new Receipt('torobpay', $body['response']['transactionId']))
+        return new Receipt('torobpay', $body['response']['transactionId'])
             ->detail($body);
     }
 
-    public function revert(string $paymentToken): bool
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function reverse(): ReceiptInterface
     {
-        $response = $this->client->request(
-            'POST',
-            $this->settings->api_url . self::REVERT_URL,
-            [
-                RequestOptions::HEADERS => [
-                    'Authorization' => 'Bearer ' . $this->oauthToken,
-                    'Content-Type' => 'application/json',
-                ],
-                RequestOptions::JSON => [
-                    'paymentToken' => $paymentToken,
-                ],
-                RequestOptions::HTTP_ERRORS => false,
-            ]
-        );
-
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        return $response->getStatusCode() === 200 && ($body['successful'] ?? false);
+        return $this->receipt($this->call('POST', self::REVERT_URL, [
+            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        ], 'خطا در برگشت تراکنش'));
     }
 
-    public function status(string $paymentToken): string
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function inquiry(): Inquiry
     {
-        $response = $this->client->request(
-            'GET',
-            $this->settings->api_url . self::STATUS_URL . $paymentToken,
-            [
+        $transaction = $this->call('GET', self::STATUS_URL, [
+            RequestOptions::QUERY => ['paymentToken' => $this->requireTransactionId()],
+        ], 'خطا در استعلام تراکنش');
+
+        $status = match ($transaction['status'] ?? null) {
+            'PENDING' => PaymentStatus::PENDING,
+            'VERIFY' => PaymentStatus::VERIFIED,
+            'SETTLE' => PaymentStatus::SETTLED,
+            'REVERT' => PaymentStatus::REVERSED,
+            'CANCEL' => PaymentStatus::CANCELED,
+            default => PaymentStatus::UNKNOWN,
+        };
+
+        return new Inquiry('torobpay', $status)->detail($transaction);
+    }
+
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function cancel(): ReceiptInterface
+    {
+        return $this->receipt($this->call('POST', self::CANCEL, [
+            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        ], 'خطا در لغو تراکنش'));
+    }
+
+    /**
+     * Send a request about the payment to the gateway, and retrieve its answer.
+     *
+     * @throws InvalidPaymentException
+     */
+    private function call(string $method, string $path, array $options, string $failureMessage): array
+    {
+        try {
+            $response = $this->client->request($method, $this->settings->api_url . $path, $options + [
                 RequestOptions::HEADERS => [
-                    'Authorization' => 'Bearer ' . $this->oauthToken,
                     'Accept' => 'application/json',
+                    'Authorization' => 'Bearer ' . $this->oauthToken(InvalidPaymentException::class),
                 ],
                 RequestOptions::HTTP_ERRORS => false,
-            ]
-        );
-
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        if ($response->getStatusCode() !== 200 || !($body['successful'] ?? false)) {
-            return 'UNKNOWN';
+            ]);
+        } catch (GuzzleException $exception) {
+            throw new InvalidPaymentException($failureMessage, 0, $exception);
         }
 
-        return $body['response']['status'] ?? 'UNKNOWN';
-    }
-
-
-    public function cancel(string $paymentToken): bool
-    {
-        $response = $this->client->request(
-            'POST',
-            $this->settings->api_url . self::CANCEL,
-            [
-                RequestOptions::HEADERS => [
-                    'Authorization' => 'Bearer ' . $this->oauthToken,
-                    'Content-Type' => 'application/json',
-                ],
-                RequestOptions::JSON => [
-                    'paymentToken' => $paymentToken,
-                ],
-                RequestOptions::HTTP_ERRORS => false,
-            ]
-        );
-
         $body = json_decode($response->getBody()->getContents(), true);
 
-        return $response->getStatusCode() === 200 && ($body['successful'] ?? false);
+        if ($response->getStatusCode() !== 200 || ($body['successful'] ?? false) !== true) {
+            throw new InvalidPaymentException($body['error']['message'] ?? $failureMessage, $response->getStatusCode());
+        }
+
+        return is_array($body['response'] ?? null) ? $body['response'] : [];
     }
 
-
-    protected function getJwtToken()
+    /**
+     * Generate the receipt of an operation on the payment.
+     *
+     * @throws InvalidPaymentException
+     */
+    private function receipt(array $answer): Receipt
     {
-        $response = $this->client->request(
-            'POST',
-            $this->settings->api_url . self::OAUTH_URL,
-            [
-                RequestOptions::HEADERS => [
-                    'Authorization' => 'Basic ' . base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}"),
-                ],
-                RequestOptions::MULTIPART => [
-                    [
-                        'name' => 'username',
-                        'contents' => $this->settings->username,
-                    ],
-                    [
-                        'name' => 'password',
-                        'contents' => $this->settings->password,
-                    ],
-                    [
-                        'name' => 'grant_type',
-                        'contents' => 'password',
-                    ],
-                ],
-                RequestOptions::HTTP_ERRORS => false,
-            ]
-        );
+        return new Receipt('torobpay', $answer['transactionId'] ?? $this->requireTransactionId())->detail($answer);
+    }
 
-        if ($response->getStatusCode() != 200) {
-            if ($response->getStatusCode() == 401) {
-                throw new PurchaseFailedException('خطا نام کاربری یا رمز عبور شما اشتباه می‌باشد.');
+    /**
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the login fails
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
+     */
+    protected function getJwtToken(string $exception) : string
+    {
+        try {
+            $response = $this->client->request(
+                'POST',
+                $this->settings->api_url . self::OAUTH_URL,
+                [
+                    RequestOptions::HEADERS => [
+                        'Authorization' => 'Basic ' . base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}"),
+                    ],
+                    RequestOptions::MULTIPART => [
+                        [
+                            'name' => 'username',
+                            'contents' => $this->settings->username,
+                        ],
+                        [
+                            'name' => 'password',
+                            'contents' => $this->settings->password,
+                        ],
+                        [
+                            'name' => 'grant_type',
+                            'contents' => 'password',
+                        ],
+                    ],
+                    RequestOptions::HTTP_ERRORS => false,
+                ]
+            );
+        } catch (GuzzleException $guzzleException) {
+            throw new $exception('خطا در هنگام احراز هویت.', 0, $guzzleException);
+        }
+
+        if ($response->getStatusCode() !== 200) {
+            if ($response->getStatusCode() === 401) {
+                throw new $exception('خطا نام کاربری یا رمز عبور شما اشتباه می‌باشد.');
             }
-            throw new PurchaseFailedException('خطا در هنگام احراز هویت.');
+            throw new $exception('خطا در هنگام احراز هویت.');
         }
 
         $body = json_decode($response->getBody()->getContents(), true);
-
-        $this->oauthToken = $body['access_token'];
 
         return $body['access_token'];
     }
 
-    protected function generateCartList()
+    /**
+     * The access token of the merchant, which logs in on the first request.
+     *
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the login fails
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
+     */
+    protected function oauthToken(string $exception): string
+    {
+        return $this->oauthToken ??= $this->getJwtToken($exception);
+    }
+
+    protected function generateCartList(): array
     {
         $items = $this->invoice->getDetails()['cartItems'] ?? [];
 
@@ -288,7 +306,7 @@ class TorobPay extends Driver
                 'shipping_amount' => $this->invoice->getDetail('shipping_amount') ?? 0,
                 'is_tax_included' => $this->invoice->getDetail('is_tax_included') ?? false,
                 'is_shipment_included' => $this->invoice->getDetail('is_shipment_included') ?? false,
-                'cartItems' => array_map(function ($item) {
+                'cartItems' => array_map(function (array $item): array {
                     $cartItem = [
                         'id' => (string)$item['id'],
                         'name' => $item['name'] ?? $item['title'],

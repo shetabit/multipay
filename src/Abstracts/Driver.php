@@ -2,44 +2,38 @@
 
 namespace Shetabit\Multipay\Abstracts;
 
+use Shetabit\Multipay\Constants\IranCurrency;
 use Shetabit\Multipay\Contracts\DriverInterface;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
 
 abstract class Driver implements DriverInterface
 {
     /**
-     * Invoice
-     *
-     * @var Invoice
+     * The invoice the driver is working on.
      */
-    protected $invoice;
+    protected Invoice $invoice;
 
     /**
-     * Driver's settings
+     * The settings of the driver, as configured in `config/payment.php`.
      *
-     * @var
+     * The drivers receive them as an array and keep them as an object.
      */
-    protected $settings;
+    protected object $settings;
 
     /**
      * Driver constructor.
-     *
-     * @param $settings
      */
-    abstract public function __construct(Invoice $invoice, $settings);
+    abstract public function __construct(Invoice $invoice, array|object $settings);
 
     /**
      * Set payment amount.
      *
-     * @param $amount
-     *
-     * @return $this
-     *
      * @throws \Exception
      */
-    public function amount($amount)
+    public function amount(mixed $amount) : static
     {
         $this->invoice->amount($amount);
 
@@ -49,29 +43,20 @@ abstract class Driver implements DriverInterface
     /**
      * Set a piece of data to the details.
      *
-     * @param $key
-     * @param $value|null
-     *
-     * @return $this|DriverInterface
+     * @param array|string $key   a single detail's name, or a set of details
+     * @param mixed        $value the value of a single detail
      */
-    public function detail($key, $value = null)
+    public function detail(array|string $key, mixed $value = null) : static
     {
-        $key = is_array($key) ? $key : [$key => $value];
-
-        foreach ($key as $v) {
-            $this->invoice->detail($key, $value);
-        }
+        $this->invoice->detail($key, $value);
 
         return $this;
     }
 
     /**
      * Set invoice.
-     *
-     *
-     * @return $this
      */
-    public function invoice(Invoice $invoice)
+    public function invoice(Invoice $invoice) : static
     {
         $this->invoice = $invoice;
 
@@ -80,32 +65,76 @@ abstract class Driver implements DriverInterface
 
     /**
      * Retrieve invoice.
-     *
-     * @return Invoice
      */
-    public function getInvoice()
+    public function getInvoice() : Invoice
     {
         return $this->invoice;
     }
 
     /**
      * Create payment redirection form.
-     *
-     * @param $action
-     * @param string $method
-     *
      */
-    public function redirectWithForm($action, array $inputs = [], $method = 'POST') : RedirectionForm
+    public function redirectWithForm(string $action, array $inputs = [], string $method = 'POST') : RedirectionForm
     {
         return new RedirectionForm($action, $inputs, $method);
     }
 
     /**
+     * Retrieve the transaction id the gateway gave the purchase of the invoice.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function requireTransactionId() : string|int
+    {
+        $id = $this->invoice->getTransactionId();
+
+        if ($id === null || $id === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
+        return $id;
+    }
+
+    /**
+     * Retrieve the reference id the gateway gave the payment when it was verified.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function requireReferenceId() : string|int
+    {
+        $id = $this->invoice->getReferenceId();
+
+        if ($id === null || $id === '') {
+            throw new InvalidPaymentException('The reference id of the payment is missing.');
+        }
+
+        return $id;
+    }
+
+    /**
+     * The uuid of the invoice as a number, for the gateways that take nothing else as an order id.
+     *
+     * A uuid that is a whole number of at most 18 digits is sent as it is. Any other uuid becomes a
+     * 15 digit number derived from its SHA-256 hash: always the same number, and practically never
+     * the number of another uuid.
+     */
+    protected function numericUuid(string|int|null $uuid = null) : int
+    {
+        $uuid = (string) ($uuid ?? $this->invoice->getUuid());
+
+        if (preg_match('/^[1-9]\d{0,17}$/', $uuid) === 1) {
+            return (int) $uuid;
+        }
+
+        return 10 ** 14 + (int) hexdec(substr(hash('sha256', $uuid), 0, 15)) % (9 * 10 ** 14);
+    }
+
+    /**
      * Purchase the invoice
      *
-     * @return string
+     * @return string|int the transaction's id
      */
-    abstract public function purchase();
+    abstract public function purchase() : string|int|null;
 
     /**
      * Pay the invoice

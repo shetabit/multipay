@@ -8,36 +8,22 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Receipt;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Jibit extends Driver
 {
+    use HasIranCurrency;
     /**
      * Jibit client
      */
-    protected \Shetabit\Multipay\Drivers\Jibit\JibitClient $jibit;
-
-    /**
-     * Invoice
-     *
-     * @var Invoice
-     */
-    protected $invoice;
-
-    /**
-     * Driver settings
-     *
-     * @var object
-     */
-    protected $settings;
+    protected JibitClient $jibit;
 
     /**
      * Payment URL
-     *
-     * @var string
      */
-    protected $paymentUrl;
+    protected string|null $paymentUrl = null;
 
-    public function __construct(Invoice $invoice, $settings)
+    public function __construct(Invoice $invoice, array|object $settings)
     {
         $this->invoice($invoice);
         $this->settings = (object) $settings;
@@ -55,9 +41,9 @@ class Jibit extends Driver
      * @return string
      * @throws PurchaseFailedException
      */
-    public function purchase()
+    public function purchase() : string|int|null
     {
-        $amount = $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1); // Convert to Rial
+        $amount = $this->convertAmountToRial($this->invoice->getAmount());
 
         $requestResult = $this->jibit->paymentRequest(
             $amount,
@@ -100,19 +86,23 @@ class Jibit extends Driver
      * Verify payment
      *
      * @throws InvalidPaymentException
-     * @throws PurchaseFailedException
      */
     public function verify(): ReceiptInterface
     {
         $purchaseId = $this->invoice->getTransactionId();
 
-        $requestResult = $this->jibit->paymentVerify($purchaseId);
+        try {
+            $requestResult = $this->jibit->paymentVerify($purchaseId);
 
-        if (! empty($requestResult['status']) && $requestResult['status'] === 'SUCCESSFUL') {
-            $order = $this->jibit->getOrderById($purchaseId);
+            if (! empty($requestResult['status']) && $requestResult['status'] === 'SUCCESSFUL') {
+                $order = $this->jibit->getOrderById($purchaseId);
 
-            $receipt = new Receipt('jibit', $purchaseId);
-            return $receipt->detail('payerCard', $order['elements']['payerCardNumber'] ?? '');
+                $receipt = new Receipt('jibit', $purchaseId);
+                return $receipt->detail('payerCard', $order['elements']['payerCardNumber'] ?? '');
+            }
+        } catch (PurchaseFailedException $exception) {
+            // the client fails every request with a PurchaseFailedException, also during the verification
+            throw new InvalidPaymentException($exception->getMessage(), $exception->getCode(), $exception);
         }
 
         throw new InvalidPaymentException('Payment encountered an issue.');
