@@ -227,6 +227,47 @@ class DigipayTest extends DriverTestCase
         $this->assertSame('order-1', $driver->getInvoice()->getUuid());
     }
 
+    #[DataProvider('mobileNumberDetails')]
+    public function testPurchaseSendsTheMobileNumberOfThePayer(string $detail): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['ticket' => 'ticket-1', 'redirectUrl' => 'https://mydigipay.com/pay']),
+        ]);
+
+        $driver->detail($detail, '09120000000')->amount(1000)->purchase();
+
+        $this->assertSame('09120000000', $this->requestJson(1)['cellNumber']);
+    }
+
+    /**
+     * The details the mobile number of the payer can be given in.
+     */
+    public static function mobileNumberDetails(): array
+    {
+        return [
+            'phone' => ['phone'],
+            'cellphone' => ['cellphone'],
+            'mobile' => ['mobile'],
+        ];
+    }
+
+    public function testPurchaseNeedsTheMobileNumberOfThePayer(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        try {
+            $driver->amount(1000)->purchase();
+
+            $this->fail('The purchase did not need the mobile number.');
+        } catch (PurchaseFailedException $exception) {
+            $this->assertSame('شماره موبایل الزامی است.', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
     public function testPurchaseFailsWithTheMessageOfTheGateway(): void
     {
         $driver = $this->driver();
