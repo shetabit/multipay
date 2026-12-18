@@ -199,6 +199,75 @@ class DigipayTest extends DriverTestCase
         $this->assertSame('SEP', $body['preferredGateway']);
     }
 
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsTheProviderId(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid('order-1'));
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['ticket' => 'ticket-1', 'redirectUrl' => 'https://mydigipay.com/pay']),
+        ]);
+
+        $driver->detail('mobile', '09120000000')->amount(1000)->purchase();
+
+        $this->assertSame('order-1', $this->requestJson(1)['providerId']);
+        $this->assertSame('order-1', $driver->getInvoice()->getUuid());
+    }
+
+    public function testPurchaseSendsTheProviderIdDetailOfTheInvoice(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid('order-1'));
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['ticket' => 'ticket-1', 'redirectUrl' => 'https://mydigipay.com/pay']),
+        ]);
+
+        $driver->detail(['mobile' => '09120000000', 'providerId' => 'provider-1'])->amount(1000)->purchase();
+
+        $this->assertSame('provider-1', $this->requestJson(1)['providerId']);
+        $this->assertSame('order-1', $driver->getInvoice()->getUuid());
+    }
+
+    #[DataProvider('mobileNumberDetails')]
+    public function testPurchaseSendsTheMobileNumberOfThePayer(string $detail): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['ticket' => 'ticket-1', 'redirectUrl' => 'https://mydigipay.com/pay']),
+        ]);
+
+        $driver->detail($detail, '09120000000')->amount(1000)->purchase();
+
+        $this->assertSame('09120000000', $this->requestJson(1)['cellNumber']);
+    }
+
+    /**
+     * The details the mobile number of the payer can be given in.
+     */
+    public static function mobileNumberDetails(): array
+    {
+        return [
+            'phone' => ['phone'],
+            'cellphone' => ['cellphone'],
+            'mobile' => ['mobile'],
+        ];
+    }
+
+    public function testPurchaseNeedsTheMobileNumberOfThePayer(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        try {
+            $driver->amount(1000)->purchase();
+
+            $this->fail('The purchase did not need the mobile number.');
+        } catch (PurchaseFailedException $exception) {
+            $this->assertSame('شماره موبایل الزامی است.', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
     public function testPurchaseFailsWithTheMessageOfTheGateway(): void
     {
         $driver = $this->driver();
@@ -232,7 +301,7 @@ class DigipayTest extends DriverTestCase
 
     public function testVerifyReturnsAReceipt(): void
     {
-        $this->fakeRequest(['type' => 11, 'trackingCode' => 'tracking-1']);
+        $this->fakeRequest(['type' => 11, 'trackingCode' => 'tracking-1', 'providerId' => 'order-1']);
 
         $driver = $this->driver();
         $this->fakeHttp($driver, [
@@ -245,10 +314,45 @@ class DigipayTest extends DriverTestCase
         $this->assertSame('digipay', $receipt->getDriver());
         $this->assertSame('tracking-1', $receipt->getReferenceId());
         $this->assertSame('IPG', $receipt->getDetail('paymentMethod'));
-        $this->assertRequestedUrl(
-            $this->settings()['apiPaymentUrl'].'/digipay/api/purchases/verify/tracking-1?type=11',
-            1
-        );
+        $this->assertRequestedUrl($this->settings()['apiPaymentUrl'].'/digipay/api/purchases/verify?type=11', 1);
+    }
+
+    public function testVerifySendsTheTrackingCodeAndTheProviderIdOfTheCallback(): void
+    {
+        $this->fakeRequest(['type' => 13, 'trackingCode' => 'tracking-1', 'providerId' => 'order-1']);
+
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse([
+                'result' => ['status' => 0, 'message' => 'عملیات با موفقیت انجام شد'],
+                'trackingCode' => 'tracking-1',
+                'providerId' => 'order-1',
+            ]),
+        ]);
+
+        $driver->verify();
+
+        $this->assertSame('POST', $this->request(1)->getMethod());
+        $this->assertRequestedUrl($this->settings()['apiPaymentUrl'].'/digipay/api/purchases/verify?type=13', 1);
+        $this->assertSame(['trackingCode' => 'tracking-1', 'providerId' => 'order-1'], $this->requestJson(1));
+        $this->assertSame('application/json; charset=UTF-8', $this->request(1)->getHeaderLine('Content-Type'));
+        $this->assertSame('Bearer oauth-token', $this->request(1)->getHeaderLine('Authorization'));
+    }
+
+    public function testVerifySendsTheProviderIdDetailOfTheInvoice(): void
+    {
+        $this->fakeRequest(['type' => 11, 'trackingCode' => 'tracking-1', 'providerId' => 'order-2']);
+
+        $driver = $this->driver([], (new Invoice)->detail('providerId', 'order-1'));
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['trackingCode' => 'tracking-1', 'providerId' => 'order-1']),
+        ]);
+
+        $driver->verify();
+
+        $this->assertSame(['trackingCode' => 'tracking-1', 'providerId' => 'order-1'], $this->requestJson(1));
     }
 
     public function testVerifyFailsWithTheMessageOfTheGateway(): void
@@ -263,6 +367,25 @@ class DigipayTest extends DriverTestCase
 
         $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('the ticket was not paid');
+
+        $driver->verify();
+    }
+
+    public function testVerifyFailsWhenTheGatewayDoesNotConfirmThePayment(): void
+    {
+        $this->fakeRequest(['type' => 13, 'trackingCode' => 'tracking-1', 'providerId' => 'order-1']);
+
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse([
+                'result' => ['status' => 9011, 'message' => 'نتیجه تایید خرید نامشخص است'],
+                'trackingCode' => 'tracking-1',
+            ]),
+        ]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('نتیجه تایید خرید نامشخص است');
 
         $driver->verify();
     }
@@ -303,11 +426,9 @@ class DigipayTest extends DriverTestCase
         $this->assertSame('Bearer oauth-token', $this->request(1)->getHeaderLine('Authorization'));
     }
 
-    public function testReverseSendsTheProviderIdOfTheInvoiceWithoutATransactionId(): void
+    public function testReverseSendsTheProviderIdDetailOfTheInvoice(): void
     {
-        $invoice = (new Invoice)->referenceId('tracking-1')->detail(['type' => 11, 'providerId' => 'order-1']);
-
-        $driver = $this->driver([], $invoice);
+        $driver = $this->driver([], $this->paidInvoice()->detail('providerId', 'order-1'));
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
             $this->jsonResponse(['result' => ['code' => 0]]),
@@ -383,19 +504,23 @@ class DigipayTest extends DriverTestCase
         }
     }
 
-    public function testAnOperationFailsWhenTheGatewayCannotBeReached(): void
+    #[DataProvider('stages')]
+    public function testAStageFailsWhenTheGatewayCannotBeReached(string $stage, string $exception): void
     {
-        $driver = $this->driver([], $this->paidInvoice()->detail('providerId', 'refund-1'));
+        $driver = $this->driver([], $this->invoiceForAnyStage());
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            new ConnectException('timed out', new Request('POST', 'refunds')),
+            new ConnectException('timed out', new Request('POST', 'digipay')),
         ]);
 
         try {
-            $driver->refund();
-            $this->fail('The refund did not fail.');
-        } catch (InvalidPaymentException $exception) {
-            $this->assertInstanceOf(ConnectException::class, $exception->getPrevious());
+            $driver->{$stage}();
+
+            $this->fail("The $stage did not fail.");
+        } catch (PurchaseFailedException|InvalidPaymentException $failure) {
+            $this->assertInstanceOf($exception, $failure);
+            $this->assertInstanceOf(ConnectException::class, $failure->getPrevious());
+            $this->assertSame(2, $this->requestCount());
         }
     }
 

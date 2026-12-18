@@ -27,7 +27,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
     const VERSION = '2022-02-02';
     const OAUTH_URL = '/digipay/api/oauth/token';
     const PURCHASE_URL = '/digipay/api/tickets/business';
-    const VERIFY_URL = '/digipay/api/purchases/verify/';
+    const VERIFY_URL = '/digipay/api/purchases/verify';
     const REVERSE_URL = '/digipay/api/reverse';
     const DELIVER_URL = '/digipay/api/purchases/deliver';
     const REFUNDS_CONFIG = '/digipay/api/refunds/config';
@@ -68,13 +68,17 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
             ?? $this->invoice->getDetail('cellphone')
             ?? $this->invoice->getDetail('mobile');
 
+        if (empty($phone)) {
+            throw new PurchaseFailedException('شماره موبایل الزامی است.');
+        }
+
         /**
          * @see https://docs.mydigipay.com/upg.html#_request_fields_2
          */
         $data = [
             'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'cellNumber' => $phone,
-            'providerId' => $this->invoice->getUuid(),
+            'providerId' => $this->invoice->getDetail('providerId') ?? $this->invoice->getUuid(),
             'callbackUrl' => $this->settings->callbackUrl,
         ];
 
@@ -95,23 +99,27 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
          */
         $digipayType = $this->invoice->getDetail('digipayType') ?? 11;
 
-        $response = $this
-            ->client
-            ->request(
-                'POST',
-                $this->settings->apiPaymentUrl.self::PURCHASE_URL,
-                [
-                    RequestOptions::BODY => json_encode($data),
-                    RequestOptions::QUERY => ['type' => $digipayType],
-                    RequestOptions::HEADERS => [
-                        'Agent' => $this->invoice->getDetail('agent') ?? 'WEB',
-                        'Content-Type' => 'application/json',
-                        'Authorization' => 'Bearer '.$this->oauthToken(PurchaseFailedException::class),
-                        'Digipay-Version' => self::VERSION,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
+        try {
+            $response = $this
+                ->client
+                ->request(
+                    'POST',
+                    $this->settings->apiPaymentUrl.self::PURCHASE_URL,
+                    [
+                        RequestOptions::BODY => json_encode($data),
+                        RequestOptions::QUERY => ['type' => $digipayType],
+                        RequestOptions::HEADERS => [
+                            'Agent' => $this->invoice->getDetail('agent') ?? 'WEB',
+                            'Content-Type' => 'application/json',
+                            'Authorization' => 'Bearer '.$this->oauthToken(PurchaseFailedException::class),
+                            'Digipay-Version' => self::VERSION,
+                        ],
+                        RequestOptions::HTTP_ERRORS => false,
+                    ]
+                );
+        } catch (GuzzleException $exception) {
+            throw new PurchaseFailedException('خطا در هنگام درخواست برای پرداخت رخ داده است.', 0, $exception);
+        }
 
         $body = json_decode($response->getBody()->getContents(), true);
 
@@ -134,6 +142,8 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
     }
 
     /**
+     * @see https://www.mydigipay.com/developers/docs/upg/#verify
+     *
      * @throws InvalidPaymentException
      */
     public function verify(): ReceiptInterface
@@ -143,23 +153,33 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
          */
         $digipayTicketType = Request::input('type');
         $tracingId = Request::input('trackingCode');
+        $providerId = $this->invoice->getDetail('providerId') ?? Request::input('providerId');
 
-        $response = $this->client->request(
-            'POST',
-            $this->settings->apiPaymentUrl.self::VERIFY_URL.$tracingId,
-            [
-                RequestOptions::QUERY => ['type' => $digipayTicketType],
-                RequestOptions::HEADERS => [
-                    'Accept' => 'application/json',
-                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
-                ],
-                RequestOptions::HTTP_ERRORS => false,
-            ]
-        );
+        try {
+            $response = $this->client->request(
+                'POST',
+                $this->settings->apiPaymentUrl.self::VERIFY_URL,
+                [
+                    RequestOptions::QUERY => ['type' => $digipayTicketType],
+                    RequestOptions::HEADERS => [
+                        'Accept' => 'application/json',
+                        'Content-Type' => 'application/json; charset=UTF-8',
+                        'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
+                    ],
+                    RequestOptions::BODY => json_encode([
+                        'trackingCode' => $tracingId,
+                        'providerId' => $providerId,
+                    ]),
+                    RequestOptions::HTTP_ERRORS => false,
+                ]
+            );
+        } catch (GuzzleException $exception) {
+            throw new InvalidPaymentException('تراکنش تایید نشد', 0, $exception);
+        }
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        if ($response->getStatusCode() !== 200) {
+        if ($response->getStatusCode() !== 200 || ($body['result']['status'] ?? 0) != 0) {
             $message = $body['result']['message'] ?? 'تراکنش تایید نشد';
             throw new InvalidPaymentException($message, (int) $response->getStatusCode());
         }
@@ -240,8 +260,8 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
 
         $answer = $this->call(self::REVERSE_URL, [
             'trackingCode' => $trackingCode,
-            'providerId' => $this->invoice->getTransactionId()
-                ?? $this->invoice->getDetail('providerId')
+            'providerId' => $this->invoice->getDetail('providerId')
+                ?? $this->invoice->getTransactionId()
                 ?? throw new InvalidPaymentException('"providerId" is required for this method.'),
         ], 'خطا در هنگام درخواست برای برگشت وجه رخ داده است.');
 

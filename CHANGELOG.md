@@ -174,6 +174,17 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   that is the id the shop gave the purchase (the uuid of the invoice), which the gateway does not take.
 - **Xendit:** a failed request for the invoice throws `InvalidPaymentException`; the exception of Guzzle escaped before.
 - **Digipay:** `getRefundConfig()` read the HTTP response as an array, and always failed.
+- **Digipay:** the verification follows the current API of Digipay: it sends the tracking code and the providerId of
+  the purchase in a JSON body to `/digipay/api/purchases/verify`, instead of the tracking code in the url. The
+  providerId is the `providerId` detail of the invoice, or the one of the callback. An answer whose `result.status` is
+  not 0, such as 9011 when Digipay does not know the result of the verification, throws `InvalidPaymentException`
+  instead of returning a receipt.
+- **Digipay:** the `providerId` detail sets the providerId of the purchase, and the uuid of the invoice stays the
+  default. `reverse()` sends the detail before the transaction id, which is the ticket of the purchase and not its
+  providerId. A purchase without the mobile number of the payer, which Digipay requires, throws
+  `PurchaseFailedException` before anything is sent.
+- **Digipay:** the purchase and the verification throw `PurchaseFailedException` and `InvalidPaymentException` when
+  the gateway can not be reached; the exception of Guzzle escaped before.
 - **SEP:** terminals on SEP's neo-pg gateway get their payment page in the `X-IPG-Url` header of the token response,
   and expect the token there. The driver now sends the payer to that page, and keeps using `apiPaymentUrl` when the
   header is missing, so existing configurations keep working. The messages of the verification result codes `2`,

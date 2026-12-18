@@ -477,11 +477,14 @@ in its details.
 - **asanpardakht**: `verify()` settles the payment already. `reverse()` and `cancel()` use the reference id, which is
   the `payGateTranID` of the gateway.
 - **bajet**: `inquiry()` uses the transaction id, and does not settle the payment.
-- **digipay**: the features use the reference id (the tracking code) and need the `type` detail, the type of the
-  ticket that the gateway sends to your callback: `$payment->detail('type', $type)`. `reverse()` sends the
-  transaction id as the `providerId`, or the `providerId` detail when there is no transaction id. `refund()` needs the
-  `providerId` detail. `deliver()` also needs the `invoiceNumber`, `deliveryDate` (`Y-m-d`) and `products` details,
-  and works for tickets of type 5 and 13 only.
+- **digipay**: the purchase needs the mobile number of the payer in the `phone`, `cellphone` or `mobile` detail. The
+  `providerId` detail sets the providerId of the purchase, which is the uuid of the invoice without it. `verify()`
+  sends the `providerId` detail with the tracking code of the callback, or the providerId of the callback when there
+  is no such detail. The features use the reference id (the tracking code) and need the `type` detail, the type of
+  the ticket that the gateway sends to your callback: `$payment->detail('type', $type)`. `reverse()` sends the
+  `providerId` detail, or the transaction id when there is no such detail. `refund()` needs the `providerId` detail:
+  an id of its own for the refund, not the providerId of the purchase. `deliver()` also needs the `invoiceNumber`,
+  `deliveryDate` (`Y-m-d`) and `products` details, and works for tickets of type 5 and 13 only.
 - **snapppay**: settle a payment after its verification; before that, it can be reversed. `update()` sends the
   amount of the invoice and its `cartList` detail, like the purchase does, and the optional `discountAmount` and
   `externalSourceAmount` details.
