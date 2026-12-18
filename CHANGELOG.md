@@ -284,6 +284,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   gateway is now called `fetchInvoice()`.
 - **Pasargad:** the exception messages of a failed payment and of a failed verification read an undefined variable, so
   the message of the gateway was always replaced by the generic one.
+- **Pasargad:** the verification refuses a callback whose `invoiceId` is not the invoice number of the purchase, the
+  transaction id of the invoice, before it asks the gateway. It looked up and confirmed whatever invoice the callback
+  named and only compared its amount, so the callback of another invoice of the same amount passed for this one. Give
+  the invoice its transaction id for the verification.
 - **Etebarino:** a purchase without `items` in the invoice details triggered a PHP warning.
 - **Daracard, Digify:** both drivers used Laravel helpers (`now()`, `request()`, the `Http` facade) that are no
   dependencies of this package, so they could not work outside of Laravel. Digify additionally declared a `Digikala`
