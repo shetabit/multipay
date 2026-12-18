@@ -147,7 +147,7 @@ class TorobPay extends Driver implements
             throw new InvalidPaymentException('پرداخت توسط کاربر انجام نشد یا ناموفق بود.');
         }
 
-        $paymentToken = $this->invoice->getTransactionId() ?? Request::input('transactionId');
+        $paymentToken = $this->requireTransactionId();
 
         $body = $this->call('POST', self::VERIFY_URL, [
             RequestOptions::JSON => ['paymentToken' => $paymentToken],

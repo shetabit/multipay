@@ -501,19 +501,24 @@ class TorobPayTest extends DriverTestCase
         $this->assertSame('payment-token-1', $this->requestJson(1)['paymentToken']);
     }
 
-    public function testVerifyFallsBackToTheTransactionIdOfTheCallback(): void
+    /**
+     * The callback posts the transactionId the shop gave the purchase, not the payment token.
+     */
+    public function testVerifyNeedsThePaymentTokenOfThePurchase(): void
     {
-        $this->fakeRequest(['transactionId' => 'payment-token-from-callback']);
+        $this->fakeRequest(['transactionId' => 'the-uuid-of-the-invoice', 'state' => 'OK', 'amount' => '10000']);
 
         $driver = $this->driver();
-        $this->fakeHttp($driver, [
-            $this->tokenResponse(),
-            $this->jsonResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
-        ]);
+        $this->fakeHttp($driver, []);
 
-        $driver->verify();
+        try {
+            $driver->verify();
 
-        $this->assertSame('payment-token-from-callback', $this->requestJson(1)['paymentToken']);
+            $this->fail('The verification did not need the payment token.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('The transaction id of the payment is missing.', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
     }
 
     public function testVerifyFailsWithoutAskingTheGatewayWhenThePaymentFailed(): void
