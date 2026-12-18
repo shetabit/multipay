@@ -327,7 +327,10 @@ class TorobPay extends Driver implements
                         'Accept' => 'application/json',
                         'Authorization' => 'Basic ' . $credentials,
                     ],
-                    RequestOptions::JSON => [
+                    // the form of TorobPay's WooCommerce plugin 4.9.3 (class-torobpay-api.php), not the doc's JSON
+                    RequestOptions::FORM_PARAMS => [
+                        'grant_type' => 'password',
+                        'scope' => 'online-merchant',
                         'username' => $this->settings->username,
                         'password' => $this->settings->password,
                     ],

@@ -145,11 +145,12 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   after `verify()` on the same driver object. Both send the reference id of the payment now, which `verify()` keeps on
   the invoice.
 - **TorobPay:** the payment token of the status request is encoded into the query string.
-- **TorobPay:** the requests follow v1.3.31 of the gateway's documentation. The login sends the username and the
-  password as JSON instead of a multipart form with a `grant_type`. The cart goes out with the documented keys
-  `taxAmount`, `shippingAmount`, `isTaxIncluded` and `isShipmentIncluded`, only when they are given, and its items
-  with `commissionType`. The old keys of the details are still read: `tax_amount`, `shipping_amount`,
-  `is_tax_included` and `is_shipment_included`, and `title`, `quantity`, `price` and `comission_type` of the items.
+- **TorobPay:** the requests follow v1.3.31 of the gateway's documentation, except the login, which sends the form of
+  TorobPay's WooCommerce plugin: urlencoded, with the `scope` `online-merchant`, instead of a multipart form without
+  one. The documentation shows JSON. The cart goes out with the documented keys `taxAmount`, `shippingAmount`,
+  `isTaxIncluded` and `isShipmentIncluded`, only when they are given, and its items with `commissionType`. The old
+  keys of the details are still read: `tax_amount`, `shipping_amount`, `is_tax_included` and `is_shipment_included`,
+  and `title`, `quantity`, `price` and `comission_type` of the items.
 - **TorobPay:** **Breaking:** `totalAmount`, `taxAmount`, `shippingAmount` and the `amount` of the cart items go out
   in rial, like the amount of the invoice. They went out unconverted, so for a toman shop they are 10 times bigger
   now. If you passed them in rial to work around it, pass them in the currency of the invoice.

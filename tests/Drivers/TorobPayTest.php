@@ -45,7 +45,7 @@ class TorobPayTest extends DriverTestCase
                 'client_id' => 'the-client',
                 'client_secret' => 'the-secret',
                 'username' => 'the-user',
-                'password' => 'the-pass',
+                'password' => 'the-pass&word=1',
             ],
             new Invoice()->transactionId('payment-token-1')
         );
@@ -62,7 +62,16 @@ class TorobPayTest extends DriverTestCase
             'Basic '.base64_encode('the-client:the-secret'),
             $this->request()->getHeaderLine('Authorization')
         );
-        $this->assertSame(['username' => 'the-user', 'password' => 'the-pass'], $this->requestJson());
+        $this->assertSame('application/x-www-form-urlencoded', $this->request()->getHeaderLine('Content-Type'));
+        $this->assertSame(
+            [
+                'grant_type' => 'password',
+                'scope' => 'online-merchant',
+                'username' => 'the-user',
+                'password' => 'the-pass&word=1',
+            ],
+            $this->requestForm()
+        );
         $this->assertSame('Bearer jwt-token', $this->request(1)->getHeaderLine('Authorization'));
     }
 
