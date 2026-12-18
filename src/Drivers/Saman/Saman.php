@@ -61,11 +61,14 @@ class Saman extends Driver
             $this->purchaseFailed($response);
         }
 
-        // set transaction id
-        $this->invoice->transactionId($response);
+        // pay() sends the token to the payment page
+        $this->invoice->detail('token', $response);
+
+        // the gateway sends the ResNum back to the callback, where verify() compares it
+        $this->invoice->transactionId($data['ResNum']);
 
         // return the transaction's id
-        return $data['ResNum'];
+        return $this->invoice->getTransactionId();
     }
 
     /**
@@ -78,7 +81,7 @@ class Saman extends Driver
         return $this->redirectWithForm(
             $payUrl,
             [
-                'Token' => $this->invoice->getTransactionId(),
+                'Token' => $this->invoice->getDetail('token'),
                 'RedirectUrl' => $this->settings->callbackUrl,
             ],
             'POST'
@@ -94,6 +97,11 @@ class Saman extends Driver
      */
     public function verify(): ReceiptInterface
     {
+        // a callback of another purchase is refused before the gateway is asked
+        if ((string) $this->requireTransactionId() !== (string) Request::input('ResNum')) {
+            $this->notVerified(-101);
+        }
+
         $data = [
             'RefNum' => Request::input('RefNum'),
             'merchantId' => $this->settings->merchantId,
@@ -111,12 +119,6 @@ class Saman extends Driver
         if ($verifiedAmount !== $this->convertAmountToRial($this->invoice->getAmount())) {
             $soap->ReverseTransaction($data['RefNum'], $data['merchantId'], $data['password'], $verifiedAmount);
             $status = -100;
-            $this->notVerified($status);
-        }
-
-        if ($this->getInvoice()->getTransactionId() !== Request::input('ResNum')) {
-            $soap->ReverseTransaction($data['RefNum'], $data['merchantId'], $data['password'], $verifiedAmount);
-            $status = -101;
             $this->notVerified($status);
         }
 

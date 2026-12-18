@@ -147,6 +147,14 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   and expect the token there. The driver now sends the payer to that page, and keeps using `apiPaymentUrl` when the
   header is missing, so existing configurations keep working. The messages of the verification result codes `2`,
   `5`, `-104`, `-105` and `-106` and of the token error code `21` now follow SEP's documentation (v3.6).
+- **Saman:** the verification compared the token of the purchase with the `ResNum` that the gateway sends back to the
+  callback, so with the transaction id that `purchase()` returned, it verified the payment, asked the gateway to reverse
+  it and failed. `purchase()` returns the `ResNum` it sends, the uuid of the invoice, as the transaction id now, and
+  keeps the token in the `token` detail of the invoice for `pay()`. A callback with another `ResNum` is refused before
+  the gateway is asked, and the gateway is no longer asked to reverse the payment it names. **Breaking:** a `pay()` in
+  a later request needs the token as `detail('token', $token)` instead of `transactionId($token)`, and an application
+  that looks the payment up by the token on the callback gets the `ResNum` from `purchase()` now, which the callback
+  sends back as `ResNum`.
 - **Asanpardakht:** the verification looks the transaction up with the local invoice id that the gateway sends back to
   the callback as `invoice`, instead of the RefID returned by the purchase, which the gateway refused with
   "400 bad request". A callback whose transaction has another RefID than the payment is refused.
