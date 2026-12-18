@@ -40,6 +40,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - **Zarinpal:** `inquiry()` asks the gateway for the state of a payment, and `reverse()` reverses a successful one, in
   every mode. New settings: `apiInquiryUrl`, `apiReverseUrl`, `sandboxApiInquiryUrl` and
   `sandboxApiReverseUrl`.
+- **TorobPay:** `checkEligibility()`, `settle()` and `update()`, as v1.3.31 of the gateway's documentation describes
+  them. The purchase and `update()` send the documented keys of the `optionalField` detail (`discountAmount`,
+  `externalSourceAmount`, `address`, `postalCode`, `customer_full_name`, `city`, `province` and
+  `registration_phone_number`), with the two amounts in rial.
 - A test that keeps the public methods of every driver to the driver contract and the feature contracts it implements.
 - The readme is available in Turkish, Arabic and Hindi, and the Persian and Chinese readme files cover the whole
   English one again.
@@ -141,6 +145,23 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   after `verify()` on the same driver object. Both send the reference id of the payment now, which `verify()` keeps on
   the invoice.
 - **TorobPay:** the payment token of the status request is encoded into the query string.
+- **TorobPay:** the requests follow v1.3.31 of the gateway's documentation, except the login, which sends the form of
+  TorobPay's WooCommerce plugin: urlencoded, with the `scope` `online-merchant`, instead of a multipart form without
+  one. The documentation shows JSON. The cart goes out with the documented keys `taxAmount`, `shippingAmount`,
+  `isTaxIncluded` and `isShipmentIncluded`, only when they are given, and its items with `commissionType`. The old
+  keys of the details are still read: `tax_amount`, `shipping_amount`, `is_tax_included` and `is_shipment_included`,
+  and `title`, `quantity`, `price` and `comission_type` of the items.
+- **TorobPay:** **Breaking:** `totalAmount`, `taxAmount`, `shippingAmount` and the `amount` of the cart items go out
+  in rial, like the amount of the invoice. They went out unconverted, so for a toman shop they are 10 times bigger
+  now. If you passed them in rial to work around it, pass them in the currency of the invoice.
+- **TorobPay:** a failed request carries the message of the gateway, from the `error` envelope of the documentation
+  or the `errorData` envelope the gateway answers with; the purchase looked for a `result.message`. The purchase and
+  the verification throw `PurchaseFailedException` and `InvalidPaymentException` when the gateway can not be
+  reached, instead of an exception of Guzzle, and a login answer without an access token no longer ends in a
+  `TypeError`.
+- **TorobPay:** `verify()` fails without asking the gateway when the callback reports a `state` other than `OK`. It
+  no longer sends the `transactionId` of the callback as the payment token when the invoice has no transaction id:
+  that is the id the shop gave the purchase (the uuid of the invoice), which the gateway does not take.
 - **Xendit:** a failed request for the invoice throws `InvalidPaymentException`; the exception of Guzzle escaped before.
 - **Digipay:** `getRefundConfig()` read the HTTP response as an array, and always failed.
 - **SEP:** terminals on SEP's neo-pg gateway get their payment page in the `X-IPG-Url` header of the token response,
