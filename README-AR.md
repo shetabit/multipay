@@ -403,7 +403,7 @@ try {
 التقطهما أولًا لتمييزهما عنه:
 
 - `PreviouslyVerifiedException`: سبق أن تحققت البوابة من الدفع، مثلًا عندما يُعيد الدافع تحميل صفحة callback
-  (bajet، novinopay وzibal).
+  (bajet، novinopay، payping وzibal).
 - `TimeoutException`: لم تستجب البوابة، لذا لا يُعرف ما إذا كانت قد تحققت من الدفع (snapppay).
 
 <a name="optional-features"></a>

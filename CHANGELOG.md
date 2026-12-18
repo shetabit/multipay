@@ -224,6 +224,15 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - **Payping:** the purchase never found the payment code of the gateway, because the driver lower cased the whole
   response body - keys included - before reading `paymentCode` out of it. The response is now read case insensitively,
   and a purchase without a payment code fails instead of returning no transaction id.
+- **Payping:** the verification follows the v3 api of the gateway. It reads the `paymentRefId` out of the `data` that
+  the gateway posts to the callback, and falls back to the `refid` of older callbacks. It sends the `paymentCode` (the
+  transaction id of the invoice, which it requires now) and the amount in Toman along with it, so the reference id of
+  another payment can no longer verify the invoice. A failed verification carries the messages and the error code
+  (`metaData.code`) of the gateway instead of ending in a `TypeError`, and a gateway that can not be reached throws
+  `InvalidPaymentException` instead of the exception of Guzzle.
+- **Payping:** a payment that the gateway verified before (`409` with the code `110`) throws
+  `PreviouslyVerifiedException`. It extends `InvalidPaymentException`, so catch it before `InvalidPaymentException`
+  to tell a repeated callback apart from a failed payment.
 - **Sepordeh:** the verification passed `http_errors` inside the `headers` option, which Guzzle 8 rejects outright.
 - **Xendit:** the driver declared its own `getInvoice()`, which overrode `Driver::getInvoice()` - the method the
   payment manager and the payment events use to read the invoice of a driver. Reading the invoice of the driver called

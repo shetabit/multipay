@@ -366,7 +366,7 @@ try {
 vardır; bunları ayırt edebilmek için önce bu ikisini yakalayın:
 
 - `PreviouslyVerifiedException`: ödeme geçidi ödemeyi daha önce doğrulamıştır; örneğin ödeme yapan kişi callback
-  sayfasını yeniden yüklediğinde (bajet, novinopay ve zibal).
+  sayfasını yeniden yüklediğinde (bajet, novinopay, payping ve zibal).
 - `TimeoutException`: ödeme geçidi yanıt vermemiştir, bu yüzden ödemeyi doğrulayıp doğrulamadığı bilinmez (snapppay).
 
 <a name="optional-features"></a>

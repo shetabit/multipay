@@ -3,8 +3,10 @@
 namespace Shetabit\Multipay\Drivers\Payping;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
@@ -138,40 +140,52 @@ class Payping extends Driver
     /**
      * Verify payment
      *
-     *
      * @throws InvalidPaymentException
-     * @throws \GuzzleHttp\Exception\GuzzleException
+     * @throws PreviouslyVerifiedException
      */
     public function verify() : ReceiptInterface
     {
-        $refId = Request::input('refid');
+        $refId = $this->callbackReferenceId();
+
+        if (empty($refId)) {
+            $this->notVerified('پارامترهای بازگشتی از درگاه معتبر نیست', 400);
+        }
+
         $data = [
-                'paymentRefId' => $refId
+            'paymentRefId' => $refId,
+            'paymentCode' => $this->requireTransactionId(),
+            'amount' => $this->convertAmountToToman($this->invoice->getAmount()),
         ];
 
-
-
-        $response = $this->client->request(
-            'POST',
-            $this->settings->apiVerificationUrl,
-            [
-                'json' => $data,
-                'headers' => [
-                    'Accept' => 'application/json',
-                    'Authorization' => 'bearer '.$this->settings->merchantId,
-                ],
-                'http_errors' => false,
-            ]
-        );
+        try {
+            $response = $this->client->request(
+                'POST',
+                $this->settings->apiVerificationUrl,
+                [
+                    'json' => $data,
+                    'headers' => [
+                        'Accept' => 'application/json',
+                        'Authorization' => 'bearer '.$this->settings->merchantId,
+                    ],
+                    'http_errors' => false,
+                ]
+            );
+        } catch (GuzzleException $exception) {
+            throw new InvalidPaymentException('ارتباط با درگاه پرداخت برقرار نشد.', 0, $exception);
+        }
 
         $body = @json_decode($response->getBody()->getContents(), true);
 
         $statusCode = $response->getStatusCode();
 
         if ($statusCode !== 200) {
-            $message = is_array($body) ? array_pop($body) : $this->convertStatusCodeToMessage($statusCode);
+            $code = $this->errorCode($body);
 
-            $this->notVerified($message, $statusCode);
+            if ($statusCode === 409 && $code === 110) {
+                throw new PreviouslyVerifiedException('تراکنش قبلاً وریفای شده است', $code);
+            }
+
+            $this->notVerified($this->errorMessage($body, $statusCode), $code ?? $statusCode);
         }
 
         $receipt = $this->createReceipt($refId);
@@ -180,8 +194,19 @@ class Payping extends Driver
             'cardNumber' => $this->extractResponseValue($body, 'cardNumber'),
         ]);
 
-
         return $receipt;
+    }
+
+    /**
+     * The reference id of the payment: `paymentRefId` of the callback's `data`, or `refid` of older callbacks.
+     */
+    private function callbackReferenceId() : string|int|null
+    {
+        $data = Request::input('data');
+        $callback = is_string($data) ? json_decode($data, true) : null;
+        $refId = is_array($callback) ? $this->extractResponseValue($callback, 'paymentRefId') : Request::input('refid');
+
+        return is_string($refId) || is_int($refId) ? $refId : null;
     }
 
     /**
@@ -225,5 +250,40 @@ class Payping extends Driver
         $unknown = 'خطای ناشناخته ای در درگاه پرداخت رخ داده است';
 
         return $messages[$statusCode] ?? $unknown;
+    }
+
+    /**
+     * The error code of the gateway (`metaData.code`) in an error answer.
+     */
+    private function errorCode(mixed $body) : int|null
+    {
+        $code = $this->extractResponseValue($this->extractResponseValue($body, 'metaData'), 'code');
+
+        return is_numeric($code) ? (int) $code : null;
+    }
+
+    /**
+     * The messages of an error answer of the gateway, or the message of its status code.
+     */
+    private function errorMessage(mixed $body, int $statusCode) : string
+    {
+        $errors = $this->extractResponseValue($this->extractResponseValue($body, 'metaData'), 'errors');
+        $messages = [];
+
+        foreach (is_array($errors) ? $errors : [] as $error) {
+            $message = $this->extractResponseValue($error, 'message');
+
+            if (is_string($message) && trim($message) !== '') {
+                $messages[] = trim($message);
+            }
+        }
+
+        $detail = $this->extractResponseValue($body, 'detail');
+
+        if ($messages === [] && is_string($detail) && trim($detail) !== '') {
+            $messages[] = trim($detail);
+        }
+
+        return $messages === [] ? $this->convertStatusCodeToMessage($statusCode) : implode(' | ', $messages);
     }
 }

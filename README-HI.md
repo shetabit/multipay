@@ -366,7 +366,7 @@ try {
 उनमें फ़र्क करने के लिए उन्हें पहले कैच करें:
 
 - `PreviouslyVerifiedException`: गेटवे इस पेमेंट को पहले ही वेरिफ़ाई कर चुका है, जैसे जब पेमेंट करने वाला कॉलबैक पेज
-  रीलोड कर दे (bajet, novinopay और zibal)।
+  रीलोड कर दे (bajet, novinopay, payping और zibal)।
 - `TimeoutException`: गेटवे ने जवाब नहीं दिया, इसलिए यह पता नहीं कि उसने पेमेंट वेरिफ़ाई किया या नहीं (snapppay)।
 
 <a name="optional-features"></a>
