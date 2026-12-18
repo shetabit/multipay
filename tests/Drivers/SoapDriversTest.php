@@ -100,7 +100,7 @@ class SoapDriversTest extends TestCase
     public function testSamanPostsTheTokenAndTheCallbackUrlToTheGateway(): void
     {
         $settings = $this->settingsOf('saman');
-        $driver = new Saman((new Invoice)->transactionId('token-1'), $settings);
+        $driver = new Saman((new Invoice)->detail('token', 'token-1'), $settings);
 
         $form = $driver->pay();
 

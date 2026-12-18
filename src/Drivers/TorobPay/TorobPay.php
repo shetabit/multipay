@@ -8,9 +8,13 @@ use GuzzleHttp\RequestOptions;
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Cancelable;
+use Shetabit\Multipay\Contracts\EligibilityCheckable;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Contracts\Reversible;
+use Shetabit\Multipay\Contracts\Settleable;
+use Shetabit\Multipay\Contracts\Updatable;
+use Shetabit\Multipay\Eligibility;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Inquiry;
@@ -20,25 +24,61 @@ use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
-class TorobPay extends Driver implements Inquirable, Reversible, Cancelable
+class TorobPay extends Driver implements
+    Inquirable,
+    EligibilityCheckable,
+    Settleable,
+    Reversible,
+    Cancelable,
+    Updatable
 {
     use HasIranCurrency;
 
     private const string OAUTH_URL = '/api/online/v1/oauth/token';
+    const ELIGIBLE_URL = '/api/online/offer/v1/eligible';
     const PURCHASE_URL = '/api/online/payment/v1/token';
     const VERIFY_URL = '/api/online/payment/v1/verify';
+    const SETTLE_URL = '/api/online/payment/v1/settle';
     const REVERT_URL = '/api/online/payment/v1/revert';
     const STATUS_URL = '/api/online/payment/v1/status';
     const CANCEL = '/api/online/payment/v1/cancel';
+    const UPDATE_URL = '/api/online/payment/v1/update';
+
+    private const string PAYMENT_METHOD_TYPE = 'ONLINE_CREDIT';
+    private const string CALLBACK_SUCCESS_STATE = 'OK';
+    private const int TIMEOUT = 10;
 
     /**
-     * Digipay Client.
+     * Optional cart fields, with the old name of their detail: amounts go out in rial, the others as bool.
+     *
+     * @var array<string, array{string, bool}> field => [old name, is an amount]
+     */
+    private const array OPTIONAL_CART_FIELDS = [
+        'taxAmount' => ['tax_amount', true],
+        'shippingAmount' => ['shipping_amount', true],
+        'isTaxIncluded' => ['is_tax_included', false],
+        'isShipmentIncluded' => ['is_shipment_included', false],
+    ];
+
+    /**
+     * The fields of the optionalField detail that the gateway takes.
+     */
+    private const array OPTIONAL_FIELDS = [
+        'discountAmount',
+        'externalSourceAmount',
+        // required by the purchase, optional for the update
+        'address',
+        'postalCode',
+        'customer_full_name',
+        'city',
+        'province',
+        'registration_phone_number',
+    ];
+
+    /**
+     * TorobPay Client.
      */
     protected Client $client;
-    /**
-     * Torobpay payment url
-     */
-    protected string|null $apiUrl = null;
 
     /**
      * Torobpay Oauth Token
@@ -67,49 +107,20 @@ class TorobPay extends Driver implements Inquirable, Reversible, Cancelable
             ?? $this->invoice->getDetail('cellphone')
             ?? $this->invoice->getDetail('mobile');
 
+        $answer = $this->call('POST', self::PURCHASE_URL, [
+            RequestOptions::JSON => [
+                'amount' => $this->invoiceAmount(),
+                'paymentMethodTypeDto' => self::PAYMENT_METHOD_TYPE,
+                'returnURL' => $this->settings->callbackUrl,
+                'transactionId' => (string) $this->invoice->getUuid(),
+                'cartList' => $this->generateCartList(),
+                ...($phone !== null ? ['mobile' => $phone] : []),
+                ...$this->optionalFields(),
+            ],
+        ], 'خطا در هنگام درخواست برای پرداخت رخ داده است.', PurchaseFailedException::class)['response'];
 
-        $amount = $this->convertAmountToRial($this->invoice->getAmount());
-        $transactionId = $this->invoice->getUuid();
-        $returnUrl = $this->settings->callbackUrl;
-
-
-        $cartList = $this->generateCartList();
-
-        $payload = [
-            'amount' => $amount,
-            'paymentMethodTypeDto' => 'ONLINE_CREDIT',
-            'returnURL' => $returnUrl,
-            'transactionId' => $transactionId,
-            'cartList' => $cartList,
-        ];
-
-        if ($phone) {
-            $payload['mobile'] = $phone;
-        }
-
-        $response = $this->client->request(
-            'POST',
-            $this->settings->api_url . self::PURCHASE_URL,
-            [
-                RequestOptions::BODY => json_encode($payload),
-                RequestOptions::HEADERS => [
-                    'Content-Type' => 'application/json',
-                    'Authorization' => 'Bearer ' . $this->oauthToken(PurchaseFailedException::class),
-                ],
-                RequestOptions::HTTP_ERRORS => false,
-            ]
-        );
-
-        $body = json_decode($response->getBody()->getContents(), true);
-        if ($response->getStatusCode() !== 200) {
-            // error has happened
-            $message = $body['result']['message'] ?? 'خطا در هنگام درخواست برای پرداخت رخ داده است.';
-            throw new PurchaseFailedException($message);
-        }
-
-
-        $this->invoice->transactionId($body['response']['paymentToken']);
-        $this->setPaymentUrl($body['response']['paymentPageUrl']);
+        $this->invoice->transactionId($answer['paymentToken']);
+        $this->paymentUrl = $answer['paymentPageUrl'];
 
         // return the transaction's id
         return $this->invoice->getTransactionId();
@@ -118,7 +129,11 @@ class TorobPay extends Driver implements Inquirable, Reversible, Cancelable
 
     public function pay(): RedirectionForm
     {
-        return $this->redirectWithForm($this->paymentUrl, ['payment_token' => $this->invoice->getTransactionId()], 'GET');
+        return $this->redirectWithForm(
+            $this->paymentUrl,
+            ['payment_token' => $this->invoice->getTransactionId()],
+            'GET'
+        );
     }
 
     /**
@@ -126,32 +141,47 @@ class TorobPay extends Driver implements Inquirable, Reversible, Cancelable
      */
     public function verify(): ReceiptInterface
     {
-        $tracingId = $this->invoice->getTransactionId() ?? Request::input('transactionId');
-        $response = $this->client->request(
-            'POST',
-            $this->settings->api_url . self::VERIFY_URL,
-            [
-                RequestOptions::HEADERS => [
-                    'Accept' => 'application/json',
-                    'Authorization' => 'Bearer ' . $this->oauthToken(InvalidPaymentException::class),
-                ],
-                RequestOptions::JSON => [
-                    'paymentToken' => $tracingId,
-                ],
-                RequestOptions::HTTP_ERRORS => false,
-            ]
-        );
+        $state = Request::input('state');
 
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        if ($response->getStatusCode() !== 200 || !($body['successful'] ?? false)) {
-            $message = $body['error']['message'] ?? 'تراکنش تایید نشد';
-            throw new InvalidPaymentException($message, $response->getStatusCode());
+        if ($state !== null && $state !== self::CALLBACK_SUCCESS_STATE) {
+            throw new InvalidPaymentException('پرداخت توسط کاربر انجام نشد یا ناموفق بود.');
         }
 
+        $paymentToken = $this->requireTransactionId();
 
-        return new Receipt('torobpay', $body['response']['transactionId'])
-            ->detail($body);
+        $body = $this->call('POST', self::VERIFY_URL, [
+            RequestOptions::JSON => ['paymentToken' => $paymentToken],
+        ], 'تراکنش تایید نشد');
+
+        return new Receipt('torobpay', $body['response']['transactionId'] ?? $paymentToken)->detail($body);
+    }
+
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function checkEligibility(): Eligibility
+    {
+        $offer = $this->call('GET', self::ELIGIBLE_URL, [
+            RequestOptions::QUERY => ['amount' => $this->invoiceAmount()],
+            RequestOptions::TIMEOUT => self::TIMEOUT,
+        ], 'خطا در هنگام بررسی صلاحیت درگاه رخ داده است.')['response'];
+
+        return new Eligibility(
+            'torobpay',
+            ($offer['eligible'] ?? false) === true,
+            $offer['title_message'] ?? null,
+            $offer['description'] ?? null,
+        )->detail($offer);
+    }
+
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function settle(): ReceiptInterface
+    {
+        return $this->receipt($this->call('POST', self::SETTLE_URL, [
+            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        ], 'خطا در تایید نهایی تراکنش رخ داده است.'));
     }
 
     /**
@@ -171,7 +201,7 @@ class TorobPay extends Driver implements Inquirable, Reversible, Cancelable
     {
         $transaction = $this->call('GET', self::STATUS_URL, [
             RequestOptions::QUERY => ['paymentToken' => $this->requireTransactionId()],
-        ], 'خطا در استعلام تراکنش');
+        ], 'خطا در استعلام تراکنش')['response'];
 
         $status = match ($transaction['status'] ?? null) {
             'PENDING' => PaymentStatus::PENDING,
@@ -196,31 +226,75 @@ class TorobPay extends Driver implements Inquirable, Reversible, Cancelable
     }
 
     /**
-     * Send a request about the payment to the gateway, and retrieve its answer.
-     *
      * @throws InvalidPaymentException
      */
-    private function call(string $method, string $path, array $options, string $failureMessage): array
+    public function update(): ReceiptInterface
     {
+        return $this->receipt($this->call('POST', self::UPDATE_URL, [
+            RequestOptions::JSON => [
+                'paymentToken' => $this->requireTransactionId(),
+                'amount' => $this->invoiceAmount(),
+                'paymentMethodTypeDto' => self::PAYMENT_METHOD_TYPE,
+                'cartList' => $this->generateCartList(),
+                ...$this->optionalFields(),
+            ],
+        ], 'خطا در بروزرسانی تراکنش رخ داده است.'));
+    }
+
+    /**
+     * Send a request about the payment to the gateway, and retrieve its whole answer.
+     *
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the request fails
+     *
+     * @return array{successful: true, response: array}
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
+     */
+    private function call(
+        string $method,
+        string $path,
+        array $options,
+        string $failureMessage,
+        string $exception = InvalidPaymentException::class
+    ): array {
+        $token = $this->oauthToken($exception);
+
         try {
             $response = $this->client->request($method, $this->settings->api_url . $path, $options + [
                 RequestOptions::HEADERS => [
                     'Accept' => 'application/json',
-                    'Authorization' => 'Bearer ' . $this->oauthToken(InvalidPaymentException::class),
+                    'Authorization' => 'Bearer ' . $token,
                 ],
                 RequestOptions::HTTP_ERRORS => false,
             ]);
-        } catch (GuzzleException $exception) {
-            throw new InvalidPaymentException($failureMessage, 0, $exception);
+        } catch (GuzzleException $guzzleException) {
+            throw new $exception($failureMessage, 0, $guzzleException);
         }
 
         $body = json_decode($response->getBody()->getContents(), true);
+        $successful = $response->getStatusCode() === 200
+            && ($body['successful'] ?? false) === true
+            && is_array($body['response'] ?? null);
 
-        if ($response->getStatusCode() !== 200 || ($body['successful'] ?? false) !== true) {
-            throw new InvalidPaymentException($body['error']['message'] ?? $failureMessage, $response->getStatusCode());
+        if (!$successful) {
+            throw new $exception($this->errorMessage($body, $failureMessage), $response->getStatusCode());
         }
 
-        return is_array($body['response'] ?? null) ? $body['response'] : [];
+        return $body;
+    }
+
+    /**
+     * The message of an error answer: the documentation wraps it in error, the gateway in errorData.
+     */
+    private function errorMessage(mixed $body, string $default): string
+    {
+        foreach ([$body['error']['message'] ?? null, $body['errorData']['message'] ?? null] as $message) {
+            if (is_string($message) && $message !== '') {
+                return $message;
+            }
+        }
+
+        return $default;
     }
 
     /**
@@ -228,8 +302,10 @@ class TorobPay extends Driver implements Inquirable, Reversible, Cancelable
      *
      * @throws InvalidPaymentException
      */
-    private function receipt(array $answer): Receipt
+    private function receipt(array $body): Receipt
     {
+        $answer = $body['response'];
+
         return new Receipt('torobpay', $answer['transactionId'] ?? $this->requireTransactionId())->detail($answer);
     }
 
@@ -240,45 +316,44 @@ class TorobPay extends Driver implements Inquirable, Reversible, Cancelable
      */
     protected function getJwtToken(string $exception) : string
     {
+        $credentials = base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}");
+
         try {
             $response = $this->client->request(
                 'POST',
                 $this->settings->api_url . self::OAUTH_URL,
                 [
                     RequestOptions::HEADERS => [
-                        'Authorization' => 'Basic ' . base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}"),
+                        'Accept' => 'application/json',
+                        'Authorization' => 'Basic ' . $credentials,
                     ],
-                    RequestOptions::MULTIPART => [
-                        [
-                            'name' => 'username',
-                            'contents' => $this->settings->username,
-                        ],
-                        [
-                            'name' => 'password',
-                            'contents' => $this->settings->password,
-                        ],
-                        [
-                            'name' => 'grant_type',
-                            'contents' => 'password',
-                        ],
+                    // the form of TorobPay's WooCommerce plugin 4.9.3 (class-torobpay-api.php), not the doc's JSON
+                    RequestOptions::FORM_PARAMS => [
+                        'grant_type' => 'password',
+                        'scope' => 'online-merchant',
+                        'username' => $this->settings->username,
+                        'password' => $this->settings->password,
                     ],
                     RequestOptions::HTTP_ERRORS => false,
+                    RequestOptions::TIMEOUT => self::TIMEOUT,
                 ]
             );
         } catch (GuzzleException $guzzleException) {
             throw new $exception('خطا در هنگام احراز هویت.', 0, $guzzleException);
         }
 
-        if ($response->getStatusCode() !== 200) {
-            if ($response->getStatusCode() === 401) {
-                throw new $exception('خطا نام کاربری یا رمز عبور شما اشتباه می‌باشد.');
-            }
-            throw new $exception('خطا در هنگام احراز هویت.');
+        if ($response->getStatusCode() === 401) {
+            throw new $exception('خطا نام کاربری یا رمز عبور شما اشتباه می‌باشد.');
         }
 
         $body = json_decode($response->getBody()->getContents(), true);
+        $token = $body['access_token'] ?? null;
 
-        return $body['access_token'];
+        if ($response->getStatusCode() !== 200 || !is_string($token) || $token === '') {
+            throw new $exception($this->errorMessage($body, 'خطا در هنگام احراز هویت.'));
+        }
+
+        return $token;
     }
 
     /**
@@ -295,39 +370,75 @@ class TorobPay extends Driver implements Inquirable, Reversible, Cancelable
 
     protected function generateCartList(): array
     {
-        $items = $this->invoice->getDetails()['cartItems'] ?? [];
+        $optionalCartFields = [];
 
+        foreach (self::OPTIONAL_CART_FIELDS as $field => [$oldName, $isAmount]) {
+            $value = $this->invoice->getDetail($field) ?? $this->invoice->getDetail($oldName);
+
+            if ($value !== null) {
+                $optionalCartFields[$field] = $isAmount ? $this->toRial($value) : (bool) $value;
+            }
+        }
 
         return [
             [
-                'cartId' => $this->invoice->getUuid(),
-                'totalAmount' => $this->invoice->getAmount(),
-                'tax_amount' => $this->invoice->getDetail('tax_amount') ?? 0,
-                'shipping_amount' => $this->invoice->getDetail('shipping_amount') ?? 0,
-                'is_tax_included' => $this->invoice->getDetail('is_tax_included') ?? false,
-                'is_shipment_included' => $this->invoice->getDetail('is_shipment_included') ?? false,
-                'cartItems' => array_map(function (array $item): array {
-                    $cartItem = [
-                        'id' => (string)$item['id'],
-                        'name' => $item['name'] ?? $item['title'],
-                        'count' => $item['count'] ?? $item['quantity'],
-                        'amount' => $item['amount'] ?? $item['price'],
-                        'category' => $item['category'],
-                    ];
-
-                    if (isset($item['comission_type']) && $item['comission_type'] !== '') {
-                        $cartItem['comission_type'] = (int)$item['comission_type'];
-                    }
-
-                    return $cartItem;
-                }, $items),
-            ]
+                'cartId' => (string) $this->invoice->getUuid(),
+                'totalAmount' => $this->invoiceAmount(),
+                ...$optionalCartFields,
+                'cartItems' => array_map($this->cartItem(...), $this->invoice->getDetail('cartItems') ?? []),
+            ],
         ];
     }
 
-
-    private function setPaymentUrl(string $paymentUrl): void
+    /**
+     * An item of the cart, read from its documented keys or from the old ones.
+     */
+    private function cartItem(array $item): array
     {
-        $this->paymentUrl = $paymentUrl;
+        $commissionType = $item['commissionType'] ?? $item['comission_type'] ?? '';
+
+        return [
+            'id' => (string) $item['id'],
+            'name' => $item['name'] ?? $item['title'],
+            'count' => (int) ($item['count'] ?? $item['quantity']),
+            'amount' => $this->toRial($item['amount'] ?? $item['price']),
+            'category' => $item['category'],
+            ...($commissionType !== '' ? ['commissionType' => (int) $commissionType] : []),
+        ];
+    }
+
+    /**
+     * The documented fields of the optionalField detail, with the amounts in rial.
+     */
+    protected function optionalFields(): array
+    {
+        $optionalField = $this->invoice->getDetail('optionalField');
+
+        if (!is_array($optionalField)) {
+            return [];
+        }
+
+        $fields = array_intersect_key($optionalField, array_flip(self::OPTIONAL_FIELDS));
+
+        foreach (['discountAmount', 'externalSourceAmount'] as $amount) {
+            if (isset($fields[$amount])) {
+                $fields[$amount] = $this->toRial($fields[$amount]);
+            }
+        }
+
+        return $fields;
+    }
+
+    private function invoiceAmount(): int
+    {
+        return $this->toRial($this->invoice->getAmount());
+    }
+
+    /**
+     * The gateway only accepts integer amounts in rial.
+     */
+    private function toRial(int|float $amount): int
+    {
+        return (int) round($this->convertAmountToRial($amount));
     }
 }

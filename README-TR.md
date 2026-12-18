@@ -82,7 +82,7 @@ Bu paketi beğendiyseniz [bağış yaparak destek olabilirsiniz](https://yekpay.
 - [parspal](https://parspal.com/) :heavy_check_mark:
 - [pasargad](https://bpi.ir/) :heavy_check_mark:
 - [payfa](https://payfa.com/) :heavy_check_mark:
-- [paypal](http://www.paypal.com/) (bir sonraki sürümde eklenecek)
+- [paypal](http://www.paypal.com/) :heavy_check_mark:
 - [payping](https://www.payping.ir/) :heavy_check_mark:
 - [paystar](http://paystar.ir/) :heavy_check_mark:
 - [pna](https://www.pna.co.ir/) :heavy_check_mark:
@@ -367,7 +367,7 @@ try {
 vardır; bunları ayırt edebilmek için önce bu ikisini yakalayın:
 
 - `PreviouslyVerifiedException`: ödeme geçidi ödemeyi daha önce doğrulamıştır; örneğin ödeme yapan kişi callback
-  sayfasını yeniden yüklediğinde (bajet, nano, novinopay ve zibal).
+  sayfasını yeniden yüklediğinde (bajet, nano, novinopay, payping ve zibal).
 - `TimeoutException`: ödeme geçidi yanıt vermemiştir, bu yüzden ödemeyi doğrulayıp doğrulamadığı bilinmez (snapppay);
   ya da Nano ağı ödemeyi henüz onaylamamıştır (nano).
 
@@ -383,13 +383,13 @@ uyguladığı küçük bir sözleşme (contract) ve `Payment` sınıfında aynı
 | Özellik | `Payment` metodu | Sözleşme | Ne yapar | Sürücüler |
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | Ödemenin durumunu, üzerinde hiçbir değişiklik yapmadan ödeme geçidine sorar. | bajet, snapppay, torobpay, xendit, zarinpal |
-| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | Ödeme talebi oluşturulmadan önce, fatura tutarının bu ödeme geçidiyle ödenip ödenemeyeceğini ödeme geçidine sorar. | snapppay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | Doğrulanmış bir ödemeyi kesinleştirir (settle); bu adım olmadan ödemeyi tamamlamayan ödeme geçitleri içindir. | snapppay |
+| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | Ödeme talebi oluşturulmadan önce, fatura tutarının bu ödeme geçidiyle ödenip ödenemeyeceğini ödeme geçidine sorar. | snapppay, torobpay |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | Doğrulanmış bir ödemeyi kesinleştirir (settle); bu adım olmadan ödemeyi tamamlamayan ödeme geçitleri içindir. | snapppay, torobpay |
 | `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | Doğrulanmış bir ödemeyi geri alır (reverse): tutarın tamamı ödeme yapan kişiye geri döner. Çoğu ödeme geçidi buna yalnızca ödemeyi kesinleştirene kadar izin verir. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | Ödemenin tamamını iptal eder. | asanpardakht, snapppay, torobpay |
 | `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | Kesinleşmiş bir ödemenin belirtilen tutarını, tutar belirtilmezse tamamını ödeme yapan kişiye iade eder. | digipay |
 | `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | Ödemeye konu ürünlerin teslim edildiğini ödeme geçidine bildirir. | digipay |
-| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | Kesinleşmiş bir ödemenin değişen siparişini ödeme geçidine gönderir; örneğin ödeme yapan kişi bir ürünü iade ettikten sonra. | snapppay |
+| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | Kesinleşmiş bir ödemenin değişen siparişini ödeme geçidine gönderir; örneğin ödeme yapan kişi bir ürünü iade ettikten sonra. | snapppay, torobpay |
 
 ##### Bir özelliği kullanmadan önce kontrol edin
 
@@ -499,7 +499,13 @@ makbuz (receipt) döndürür.
 - **snapppay**: ödemeyi doğrulamanın ardından kesinleştirin; kesinleştirmeden önce ödeme geri alınabilir.
   `update()`, ödeme talebi oluşturulurken olduğu gibi fatura tutarını ve `cartList` ayrıntısını, ayrıca isteğe bağlı
   `discountAmount` ve `externalSourceAmount` ayrıntılarını gönderir.
-- **torobpay** ve **xendit**: özellikler işlem kimliğini kullanır.
+- **torobpay**: özellikler işlem kimliğini kullanır. `reverse()` yalnızca doğrulamadan önce çalışır; sonrasında
+  ödemeyi `cancel()` ile iptal edin. `update()` yalnızca tutarı düşürebilir ve indirimli bir siparişi kabul etmez:
+  ödeme talebi oluşturulurken olduğu gibi fatura tutarını ve `cartItems` ayrıntısını gönderir. Ödeme talebi,
+  `optionalField` ayrıntısında `address`, `postalCode`, `customer_full_name`, `city`, `province` ve
+  `registration_phone_number` anahtarlarını gerektirir; bu ayrıntı isteğe bağlı `discountAmount` ve
+  `externalSourceAmount` anahtarlarını da alır.
+- **xendit**: özellikler işlem kimliğini kullanır.
 - **zarinpal**: `inquiry()` ve `reverse()`, her modda işlem kimliğini (ödemenin authority değeri) kullanır.
   Zarinpal bir ödemeyi yalnızca ödemeden sonraki 30 dakika içinde ve yalnızca sunucunuzun IP adresi Zarinpal
   panelindeki terminalde tanımlıysa geri alır. `inquiry()` yalnızca bir ödemenin durumunu bildirir: onu asla
@@ -653,6 +659,32 @@ $payment->config(['wages' => [use Zarinpal documentation for values], 'key1' => 
               'ResNum3' => $someValue,
               'ResNum4' => $someOtherValue,
               ]);
+  ```
+- `jibit details`: jibit sürücüsü, ödeme talebiyle birlikte faturanın aşağıdaki ayrıntılarını gönderir; hepsi isteğe bağlıdır.
+  Jibit, hesabınız için etkinleştirmediği ödeme yapan kişi kontrollerini yok sayar.
+
+  ```php
+  // Send more about the payment to Jibit with the purchase.
+  $invoice->detail([
+      // The mobile number of the payer, filled in on the payment page. The `mobile` detail works too.
+      'payerMobileNumber' => '09120000000',
+      // Only a card of the owner of this mobile number can pay.
+      'checkPayerMobileNumber' => true,
+      // Only this card can pay. `payerCardNumbers` takes a list of cards instead.
+      'payerCardNumber' => '6037990000000000',
+      // Only a card of the owner of this national code can pay.
+      'payerNationalCode' => '0012345678',
+      // Paid on top of the amount, in the currency of the invoice: at most 15% of the amount.
+      'wage' => 50,
+      // Your id of the payer, at most 50 characters. The mobile number of the payer when missing.
+      'userIdentifier' => 'user-12',
+      // At most 256 characters. The description of the configuration when missing.
+      'description' => 'Order 12',
+      // Your own data, which Jibit keeps with the payment.
+      'additionalData' => ['orderId' => 12],
+      // The terminals to try first, in this order. With `autoSwitching` false, only these.
+      'switching' => ['terminalIds' => ['terminal-1', 'terminal-2'], 'autoSwitching' => false],
+  ]);
   ```
 
 <a name="create-custom-drivers"></a>

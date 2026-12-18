@@ -2,7 +2,9 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Jibit\Jibit;
+use Shetabit\Multipay\Drivers\Jibit\JibitClient;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
@@ -86,6 +88,147 @@ class JibitTest extends DriverTestCase
         $this->assertSame('09120000000', $body['userIdentifier']);
         $this->assertSame('IRR', $body['currency']);
         $this->assertSame($this->settings()['callbackUrl'], $body['callbackUrl']);
+    }
+
+    public function testPurchaseSendsTheDetailsOfTheInvoice(): void
+    {
+        $this->queueTokenAndPurchase();
+
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
+        $driver->amount(1000)->detail([
+            'mobile' => '09129999999',
+            'payerMobileNumber' => '09120000000',
+            'checkPayerMobileNumber' => true,
+            'payerCardNumbers' => ['6037990000000000', '6219860000000000'],
+            'payerNationalCode' => '0012345678',
+            'wage' => 50,
+            'userIdentifier' => 'user-12',
+            'description' => 'Order 12',
+            'additionalData' => ['orderId' => 12],
+            'switching' => ['terminalIds' => ['terminal-1'], 'autoSwitching' => false],
+        ])->purchase();
+
+        $body = $this->purchaseRequestBody();
+
+        $this->assertSame(10000, $body['amount']);
+        $this->assertSame(500, $body['wage']);
+        $this->assertSame('IRR', $body['currency']);
+        $this->assertSame('09120000000', $body['payerMobileNumber']);
+        $this->assertTrue($body['checkPayerMobileNumber']);
+        $this->assertSame(['6037990000000000', '6219860000000000'], $body['payerCardNumbers']);
+        $this->assertSame('0012345678', $body['payerNationalCode']);
+        $this->assertSame('user-12', $body['userIdentifier']);
+        $this->assertSame('Order 12', $body['description']);
+        $this->assertSame(['orderId' => 12], $body['additionalData']);
+        $this->assertSame(['terminalIds' => ['terminal-1'], 'autoSwitching' => false], $body['switching']);
+        $this->assertArrayNotHasKey('payerCardNumber', $body);
+    }
+
+    public function testPurchaseSendsTheMobileDetailAsTheMobileNumberAndTheUserIdentifierOfThePayer(): void
+    {
+        $this->queueTokenAndPurchase();
+
+        $driver = $this->driver();
+        $driver->amount(1000)->detail([
+            'mobile' => '09120000000',
+            'payerCardNumber' => '6037990000000000',
+            'additionalData' => [],
+        ])->purchase();
+
+        $body = $this->purchaseRequestBody();
+
+        $this->assertSame('09120000000', $body['payerMobileNumber']);
+        $this->assertSame('09120000000', $body['userIdentifier']);
+        $this->assertSame('6037990000000000', $body['payerCardNumber']);
+        $this->assertStringContainsString('"additionalData":{}', $this->server->requests()[1]['body']);
+    }
+
+    public function testPurchaseWorksWithoutAMobileNumber(): void
+    {
+        $this->queueTokenAndPurchase();
+
+        $driver = $this->driver([], new Invoice()->uuid(1234));
+        $transactionId = $driver->amount(1000)->purchase();
+
+        $this->assertSame('purchase-1', $transactionId);
+
+        $body = $this->purchaseRequestBody();
+
+        $this->assertSame('1234', $body['clientReferenceNumber']);
+        $this->assertNull($body['userIdentifier']);
+        $this->assertSame($this->settings()['description'], $body['description']);
+        $this->assertNull($body['additionalData']);
+
+        $optionalFields = [
+            'wage',
+            'payerMobileNumber',
+            'checkPayerMobileNumber',
+            'payerCardNumber',
+            'payerCardNumbers',
+            'payerNationalCode',
+            'switching',
+        ];
+
+        foreach ($optionalFields as $field) {
+            $this->assertArrayNotHasKey($field, $body);
+        }
+    }
+
+    #[DataProvider('currencies')]
+    public function testPurchaseSendsTheAmountAndTheWageInRial(IranCurrency $currency, int $amount, int $wage): void
+    {
+        $this->queueTokenAndPurchase();
+
+        $driver = $this->driver(['currency' => $currency]);
+        $driver->amount(1000)->detail('wage', 50)->purchase();
+
+        $body = $this->purchaseRequestBody();
+
+        $this->assertSame($amount, $body['amount']);
+        $this->assertSame($wage, $body['wage']);
+        $this->assertSame('IRR', $body['currency']);
+    }
+
+    public static function currencies(): array
+    {
+        return [
+            'toman' => [IranCurrency::TOMAN, 10000, 500],
+            'rial' => [IranCurrency::RIAL, 1000, 50],
+        ];
+    }
+
+    public function testThePaymentRequestOfTheClientTakesThePayloadAfterItsParameters(): void
+    {
+        $this->queueTokenAndPurchase();
+
+        $client = new JibitClient(
+            'the-api-key',
+            'the-api-secret',
+            rtrim($this->server->url(), '/'),
+            $this->tokenStoragePath
+        );
+
+        $client->paymentRequest(
+            10000,
+            1234,
+            'user-12',
+            'https://example.com/callback',
+            'IRR',
+            'Order 12',
+            ['orderId' => 12],
+            ['wage' => 500, 'userIdentifier' => 'someone-else', 'payerNationalCode' => null]
+        );
+
+        $body = $this->purchaseRequestBody();
+
+        $this->assertSame(10000, $body['amount']);
+        $this->assertSame('1234', $body['clientReferenceNumber']);
+        $this->assertSame('user-12', $body['userIdentifier']);
+        $this->assertSame('https://example.com/callback', $body['callbackUrl']);
+        $this->assertSame('Order 12', $body['description']);
+        $this->assertSame(['orderId' => 12], $body['additionalData']);
+        $this->assertSame(500, $body['wage']);
+        $this->assertArrayNotHasKey('payerNationalCode', $body);
     }
 
     public function testPurchaseFailsWithTheErrorCodesOfTheGateway(): void
@@ -181,5 +324,22 @@ class JibitTest extends DriverTestCase
         $this->expectExceptionMessage('Payment encountered an issue.');
 
         $driver->verify();
+    }
+
+    private function queueTokenAndPurchase(): void
+    {
+        $this->server->queue([
+            $this->stubResponse(['accessToken' => 'the-access-token', 'refreshToken' => 'the-refresh-token']),
+            $this->stubResponse([
+                'purchaseId' => 'purchase-1',
+                'clientReferenceNumber' => 'reference-1',
+                'pspSwitchingUrl' => 'https://napi.jibit.ir/pay/purchase-1',
+            ]),
+        ]);
+    }
+
+    private function purchaseRequestBody(): array
+    {
+        return json_decode($this->server->requests()[1]['body'], true);
     }
 }

@@ -79,7 +79,7 @@ For **Laravel** integration you can use [shetabit/payment](https://github.com/sh
 - [parspal](https://parspal.com/) :heavy_check_mark:
 - [pasargad](https://bpi.ir/) :heavy_check_mark:
 - [payfa](https://payfa.com/) :heavy_check_mark:
-- [paypal](http://www.paypal.com/) (will be added soon in next version)
+- [paypal](http://www.paypal.com/) :heavy_check_mark:
 - [payping](https://www.payping.ir/) :heavy_check_mark:
 - [paystar](http://paystar.ir/) :heavy_check_mark:
 - [pna](https://www.pna.co.ir/) :heavy_check_mark:
@@ -357,7 +357,7 @@ Every driver throws an `InvalidPaymentException` when the payment is not verifie
 catch them first to tell them apart:
 
 - `PreviouslyVerifiedException`: the gateway verified the payment before, for example when the payer reloads the
-  callback page (bajet, nano, novinopay and zibal).
+  callback page (bajet, nano, novinopay, payping and zibal).
 - `TimeoutException`: the gateway did not answer, so it is unknown whether it verified the payment (snapppay), or the
   Nano network has not confirmed the payment yet (nano).
 
@@ -371,13 +371,13 @@ same name.
 | Feature | `Payment` method | Contract | What it does | Drivers |
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | Asks the gateway for the state of the payment, without changing it. | bajet, snapppay, torobpay, xendit, zarinpal |
-| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | Asks the gateway, before the purchase, whether the amount of the invoice can be paid with it. | snapppay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | Settles a verified payment, for the gateways that do not finish a payment without it. | snapppay |
+| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | Asks the gateway, before the purchase, whether the amount of the invoice can be paid with it. | snapppay, torobpay |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | Settles a verified payment, for the gateways that do not finish a payment without it. | snapppay, torobpay |
 | `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | Reverses a verified payment: its whole amount goes back to the payer. Most gateways allow it only until they settle the payment. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | Cancels the whole payment. | asanpardakht, snapppay, torobpay |
 | `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | Gives the given amount of a settled payment back to the payer, or its whole amount when none is given. | digipay |
 | `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | Tells the gateway that the goods of the payment were delivered. | digipay |
-| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | Sends the changed order of a settled payment to the gateway, for example after the payer returned an item. | snapppay |
+| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | Sends the changed order of a settled payment to the gateway, for example after the payer returned an item. | snapppay, torobpay |
 
 ##### Check a feature before you use it
 
@@ -485,7 +485,12 @@ in its details.
 - **snapppay**: settle a payment after its verification; before that, it can be reversed. `update()` sends the
   amount of the invoice and its `cartList` detail, like the purchase does, and the optional `discountAmount` and
   `externalSourceAmount` details.
-- **torobpay** and **xendit**: the features use the transaction id.
+- **torobpay**: the features use the transaction id. `reverse()` only works before the verification; later,
+  `cancel()` the payment. `update()` can only lower the amount, and refuses an order with a discount: it sends the
+  amount of the invoice and its `cartItems` detail, like the purchase does. The purchase needs the `address`,
+  `postalCode`, `customer_full_name`, `city`, `province` and `registration_phone_number` keys of the `optionalField`
+  detail, which also takes the optional `discountAmount` and `externalSourceAmount`.
+- **xendit**: the features use the transaction id.
 - **zarinpal**: `inquiry()` and `reverse()` use the transaction id (the authority of the payment), in every mode.
   Zarinpal reverses a payment only within 30 minutes of the payment, and only when the IP address of your server is
   set on the terminal in the Zarinpal panel. `inquiry()` only reports the state of a payment: never use it instead
@@ -638,6 +643,32 @@ $payment->config(['wages' => [use Zarinpal documentation for values], 'key1' => 
               'ResNum3' => $someValue,
               'ResNum4' => $someOtherValue,
               ]);
+  ```
+- `jibit details`: The jibit driver sends these details of the invoice with the purchase, all of them optional.
+  Jibit ignores a check on the payer that it has not enabled for your account.
+
+  ```php
+  // Send more about the payment to Jibit with the purchase.
+  $invoice->detail([
+      // The mobile number of the payer, filled in on the payment page. The `mobile` detail works too.
+      'payerMobileNumber' => '09120000000',
+      // Only a card of the owner of this mobile number can pay.
+      'checkPayerMobileNumber' => true,
+      // Only this card can pay. `payerCardNumbers` takes a list of cards instead.
+      'payerCardNumber' => '6037990000000000',
+      // Only a card of the owner of this national code can pay.
+      'payerNationalCode' => '0012345678',
+      // Paid on top of the amount, in the currency of the invoice: at most 15% of the amount.
+      'wage' => 50,
+      // Your id of the payer, at most 50 characters. The mobile number of the payer when missing.
+      'userIdentifier' => 'user-12',
+      // At most 256 characters. The description of the configuration when missing.
+      'description' => 'Order 12',
+      // Your own data, which Jibit keeps with the payment.
+      'additionalData' => ['orderId' => 12],
+      // The terminals to try first, in this order. With `autoSwitching` false, only these.
+      'switching' => ['terminalIds' => ['terminal-1', 'terminal-2'], 'autoSwitching' => false],
+  ]);
   ```
 
 #### Create custom drivers:
