@@ -1,60 +1,18 @@
-<div dir="rtl">
+# Bajet credit payments (JETPAY)
 
-# درگاه پرداخت باجت
+The `bajet` driver implements authentication, order creation, redirection, final
+verification and inquiry of Bajet's JETPAY merchant API. It does not implement
+refund or reversal endpoints, which are absent from v1.3.2 of that API.
 
-### راهنمای اتصال به JETPAY در Shetabit Multipay
+A step-by-step guide in Persian is available in [README-FA.md](README-FA.md).
 
-از ایجاد درخواست پرداخت تا تأیید و استعلام؛ این راهنما مراحل اتصال درگاه باجت را با مثال‌های PHP و نکات اجرایی توضیح می‌دهد.
+## Configuration
 
-درایور، استرداد وجه و برگشت تراکنش را پیاده نمی‌کند: نسخه ۱.۳.۲ API پذیرندگان JETPAY این مسیرها را ندارد.
-
-> **مسیر پرداخت:** تنظیم پذیرنده ← ایجاد درخواست ← ذخیره اطلاعات تراکنش ← انتقال مشتری ← تأیید سمت سرور
-
-**نام درایور:** `bajet` · **واحد پیش‌فرض API:** ریال · **ارتباط:** HTTPS
-
----
-
-## فهرست راهنما
-
-- [پیش‌نیازها](#prerequisites)
-- [۱. تنظیم درگاه](#configuration)
-- [۲. ایجاد پرداخت و انتقال مشتری](#purchase)
-- [۳. تأیید پرداخت](#verification)
-- [استعلام و بازیابی وضعیت](#inquiry)
-- [توکن و رفتار ارتباطی](#connection)
-- [مرجع متدها و مسیرها](#reference)
-- [رفع خطاهای رایج](#troubleshooting)
-- [چک‌لیست راه‌اندازی و تست](#testing)
-
-<a id="prerequisites"></a>
-
-## پیش‌نیازها
-
-پیش از شروع، این موارد را آماده کنید:
-
-1. نسخه‌ای از `shetabit/multipay` که درایور باجت را داشته باشد.
-2. نام کاربری، رمز عبور و شناسه ترمینال صادرشده برای پذیرنده.
-3. آدرس HTTPS برای دریافت بازگشت مشتری از درگاه؛ یعنی `callbackUrl`.
-4. دسترسی خروجی سرور برنامه به `jetpay.mybajet.ir` روی پورت `443`.
-5. محلی در برنامه برای ذخیره مبلغ، واحد پول، شناسه سفارش و شناسه تراکنش.
-
-اگر باجت دسترسی پذیرنده را به IP محدود کرده است، IP خروجی سرور برنامه را با پشتیبانی هاست و باجت هماهنگ کنید. درخواست API از سرور برنامه ارسال می‌شود؛ IP مربوط به CDN دامنه لزوماً IP این درخواست نیست.
-
-<a id="configuration"></a>
-
-## ۱. تنظیم درگاه
-
-مثال‌ها برای PHP مستقل نوشته شده‌اند. ابتدا پیکربندی کامل Multipay را بخوانید و بخش باجت را تنظیم کنید. مسیر `vendor/autoload.php` را متناسب با پروژه خود قرار دهید.
-
-<div dir="ltr">
+Configure `drivers.bajet` with credentials issued for your terminal:
 
 ```php
-require __DIR__.'/vendor/autoload.php';
-
 use Shetabit\Multipay\Constants\IranCurrency;
-use Shetabit\Multipay\Payment;
 
-$config = require Payment::getDefaultConfigPath();
 $config['drivers']['bajet'] = [
     'apiUrl' => 'https://jetpay.mybajet.ir',
     'username' => getenv('BAJET_USERNAME'),
@@ -66,135 +24,91 @@ $config['drivers']['bajet'] = [
 ];
 ```
 
-</div>
+`currency` is the unit used by your invoice. `apiCurrency` defaults to rial, so a
+100,000-toman invoice sends an API amount of 1,000,000. The supplied PDF does not
+name the unit; this default is inferred from Bajet's public credit checkout,
+which displays the order's `amount` directly with a rial label, and its transaction
+details, which label `amount`, `creditAmount`, and `cashAmount` as rial.
+The public checkout bundle inspected on 2026-09-15 is available
+[on Bajet's website](https://jetpay.mybajet.ir/fa/chunk-NR57NXVQ.js).
+Override `apiCurrency` if your provider contract specifies another unit.
+Both settings accept `IranCurrency` values or `R`/`T` strings. Amounts must be positive whole units;
+conversions that would truncate fractions or overflow are rejected.
 
-مقادیر محیطی را در سرور برنامه تنظیم کنید. صرف ساخت فایل `.env` در PHP مستقل، باعث بارگذاری خودکار آن نمی‌شود. در Laravel، تنظیمات را در `config/payment.php` قرار دهید و از سازوکار پیکربندی همان برنامه استفاده کنید.
+Use the hostname with normal TLS validation. The API URL is an origin, optionally
+with a deployment prefix; the driver appends `/api/v1/jetpay/{operation}`.
+Credentials and terminal settings belong in private application configuration.
 
-| گزینه | کاربرد | نکته |
-| --- | --- | --- |
-| `apiUrl` | آدرس پایه سرور | مسیر `/api/v1/jetpay/` را به آن اضافه نکنید؛ درایور این کار را انجام می‌دهد. |
-| `username` | نام کاربری پذیرنده | اطلاعات صادرشده از باجت |
-| `password` | رمز پذیرنده | در پیکربندی خصوصی سرور نگهداری شود. |
-| `terminalId` | شناسه ترمینال | به‌صورت رشته، حتی اگر فقط از رقم تشکیل شده باشد |
-| `callbackUrl` | آدرس بازگشت مشتری | آدرس قابل دسترس برنامه شما |
-| `currency` | واحد مبلغ فاکتور در برنامه | تومان یا ریال |
-| `apiCurrency` | واحد مبلغ ارسالی به باجت | پیش‌فرض ریال؛ مطابق قرارداد پذیرنده تنظیم شود. |
-
-### مبلغ را یک‌بار تبدیل کنید
-
-با تنظیم بالا، مبلغ **۱۰۰٬۰۰۰ تومان** را به فاکتور می‌دهید و درایور **۱٬۰۰۰٬۰۰۰ ریال** به API می‌فرستد. مبلغ را پیش از تحویل به درایور دوباره در ۱۰ ضرب نکنید.
-
-هر دو گزینه واحد پول، علاوه بر `IranCurrency::TOMAN` و `IranCurrency::RIAL`، رشته‌های `T` و `R` را نیز می‌پذیرند. مبلغ باید عدد صحیح مثبت باشد؛ تبدیل همراه با حذف بخش کسری یا سرریز عددی رد می‌شود.
-
-<a id="purchase"></a>
-
-## ۲. ایجاد پرداخت و انتقال مشتری
-
-پس از ایجاد سفارش محلی، یک فاکتور بسازید و درگاه را فراخوانی کنید:
-
-<div dir="ltr">
+## Purchase and redirect
 
 ```php
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Payment;
 
-$invoice = (new Invoice)->amount(100_000)->detail([
+$invoice = (new Invoice)->amount(1000)->detail([
     'orderId' => 'merchant-order-123',
     'mobile' => '09120000000',
 ]);
 
-$payment = (new Payment($config))->via('bajet');
-$payment->purchase($invoice, function ($driver, $referenceId) {
-    $details = $driver->getInvoice()->getDetails();
-
-    // پیش از انتقال مشتری، اطلاعات این تلاش پرداخت را در دیتابیس ذخیره کنید.
-    // شناسه تراکنش، مبلغ، واحد پول، شناسه سفارش و جزئیات فاکتور لازم‌اند.
-    // نسخه تنظیمات پذیرنده این پرداخت را نیز نگه دارید.
+$payment = new Payment($config);
+$payment->via('bajet')->purchase($invoice, function ($driver, $referenceId) {
+    // Persist $referenceId, the invoice amount and currency, and
+    // $driver->getInvoice()->getDetails() against your local payment attempt.
 });
 
 echo $payment->pay()->render();
 ```
 
-</div>
+`orderId` is a string; when omitted, the driver uses the invoice UUID. Optional
+details are `mobile`, `nationalId` and `basketItems`, a list of items containing a
+string `brand`, numeric `productType`, and positive integer `count`. Obtain the
+product type values applicable to your merchant from Bajet. Leave an optional
+detail out rather than sending it empty.
 
-> **قبل از استفاده در پروژه:** بخش ذخیره‌سازی داخل callback مثال را به دیتابیس خود متصل کنید. شناسه تراکنش و اطلاعات فاکتور باید پیش از انتقال مشتری ذخیره شوند تا در بازگشت قابل بازیابی باشند.
+The API returns the transaction reference and a complete `referUrl`. The driver
+stores the latter as the invoice detail `bajetReferUrl`; preserve this detail if
+you recreate the invoice before calling `pay()`. Do not build a payment URL from
+the reference alone. GET form inputs preserve the URL's query parameters.
 
-### اطلاعات اختیاری فاکتور
+## Verify
 
-| فیلد | نوع | توضیح |
-| --- | --- | --- |
-| `orderId` | رشته غیرخالی | شناسه سفارش شما؛ در صورت حذف، UUID فاکتور استفاده می‌شود. |
-| `mobile` | رشته غیرخالی | شماره موبایل مشتری؛ اجباری نیست. |
-| `nationalId` | رشته غیرخالی | کد ملی، در صورت نیاز پذیرنده |
-| `basketItems` | آرایه فهرستی | هر قلم شامل `brand`، `productType` و `count` است. |
-
-در `basketItems`، نام برند رشته غیرخالی، نوع محصول عدد صحیح نامنفی و تعداد عدد صحیح مثبت است. کد نوع محصول مناسب پذیرنده را از باجت دریافت کنید. فیلد اختیاری ناموجود را حذف کنید؛ رشته خالی برای فیلد متنی اختیاری معتبر نیست.
-
-### آدرس پرداخت را خودتان نسازید
-
-درایور، آدرس کامل `referUrl` را از باجت می‌گیرد و در جزئیات فاکتور با کلید `bajetReferUrl` نگه می‌دارد. اگر فاکتور را برای ادامه پرداخت بازسازی می‌کنید، این مقدار و شناسه تراکنش را نیز بازیابی کنید. متد `pay()` پارامترهای آدرس را در فرم انتقال حفظ می‌کند.
-
-<a id="verification"></a>
-
-## ۳. تأیید پرداخت
-
-بازگشت مشتری به سایت به‌تنهایی نشان‌دهنده پرداخت موفق نیست. ابتدا رکورد تلاش پرداخت را از دیتابیس خود پیدا کنید و سپس با **مبلغ و شناسه ذخیره‌شده همان تراکنش**، `verify()` را اجرا کنید.
-
-متغیرهای `$storedAmount`، `$storedReferenceId` و `$storedOrderId` در مثال زیر باید از رکورد محلی خوانده شوند. `$config` نیز باید به تنظیمات پذیرنده و واحد پول همان پرداخت اشاره کند.
-
-<div dir="ltr">
+Look up your own stored payment attempt in the callback handler. Use its amount,
+reference, order ID and original terminal configuration:
 
 ```php
-use Shetabit\Multipay\Payment;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
-use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
-
-try {
-    $receipt = (new Payment($config))->via('bajet')
-        ->amount($storedAmount)
-        ->transactionId($storedReferenceId)
-        ->detail('orderId', $storedOrderId)
-        ->verify();
-
-    $referenceId = $receipt->getReferenceId();
-    $details = $receipt->getDetails();
-
-    // پرداخت محلی را فقط یک بار موفق ثبت کنید.
-    // برای بازگشت تکراری، از تراکنش دیتابیس و قفل مناسب استفاده کنید.
-} catch (PreviouslyVerifiedException $exception) {
-    // رکورد پرداخت موجود را بررسی کنید؛ سفارش را دوباره تحویل ندهید.
-} catch (InvalidPaymentException $exception) {
-    // سفارش را پرداخت‌شده ثبت نکنید؛ خطا را ثبت و بررسی کنید.
-}
+$receipt = (new Payment($config))->via('bajet')
+    ->amount($storedAmount)
+    ->transactionId($storedReferenceId)
+    ->detail('orderId', $storedOrderId)
+    ->verify();
 ```
 
-</div>
+The callback's `id`, `orderId`, and `status` are untrusted hints; the driver never
+uses them as proof of payment or as a substitute for the stored reference.
+It sends one `verify` request with the stored reference, without an inquiry
+first, and accepts the answer only when:
 
-تأیید را بلافاصله پس از بازگشت و در مهلت تعیین‌شده توسط باجت انجام دهید. تأخیر در تأیید می‌تواند باعث برگشت تراکنش شود.
+- its `referenceId` is the stored reference, and its `orderId` is the `orderId`
+  detail of the invoice when the invoice has one;
+- its `status`, or its `finalStatus` when there is no `status`, is `success`,
+  `successful` or `completed`, in any case. `VERIFIED` raises
+  `PreviouslyVerifiedException`; a missing, empty or other status raises
+  `InvalidPaymentException`, whatever the amounts say;
+- it carries at least one of `amount`, `creditAmount` and `cashAmount`. The
+  `amount` must equal the invoice amount in API units, and so must
+  `creditAmount + cashAmount` when either of them is there (a missing one counts
+  as zero).
 
-### درایور چه چیزی را بررسی می‌کند؟
+The receipt contains the `orderId`, `status`, `finalStatus`, `amount`,
+`creditAmount` and `cashAmount` of the answer that are present, and `apiCurrency`.
 
-- درخواست مستقیماً به `verify` ارسال می‌شود؛ استعلام قبلی با `inquiry` اجباری نیست.
-- `referenceId` پاسخ باید با شناسه ذخیره‌شده مطابقت داشته باشد.
-- پاسخ باید وضعیت موفق صریح داشته باشد: `success`، `successful` یا `completed`، بدون حساسیت به بزرگی حروف. در نبود `status`، فیلد `finalStatus` بررسی می‌شود. پاسخ بدون وضعیت یا با وضعیت خالی، حتی اگر مبالغ آن درست باشد، رد می‌شود.
-- پاسخ باید دست‌کم یکی از `amount`، `creditAmount` یا `cashAmount` را داشته باشد؛ وضعیت موفق بدون مبلغ، پرداخت را تأیید نمی‌کند.
-- اگر `amount` برگردد، باید با مبلغ فاکتور در واحد API برابر باشد.
-- اگر یکی از `creditAmount` یا `cashAmount` وجود داشته باشد، مجموع آن‌ها باید برابر مبلغ فاکتور در واحد API باشد. جزء حذف‌شده صفر در نظر گرفته می‌شود.
-- اگر فاکتور `orderId` داشته باشد، پاسخ هم باید همان `orderId` را برگرداند؛ پاسخ بدون `orderId` رد می‌شود.
-- وضعیت ناموفق یا ناشناخته و همچنین پاسخ صرفاً دارای `success: true` رد می‌شود.
-- وضعیت صریح `VERIFIED` با خطای `PreviouslyVerifiedException` گزارش می‌شود.
+**Call final verification within 15 minutes.** Bajet automatically reverses a
+payment that is not verified within the documented window. Fulfil the local
+order only once, using your application's transaction/locking and duplicate
+callback handling. An already-verified response requires reconciliation with
+your local payment record; it is not a new successful payment event.
 
-جزئیات رسید شامل فیلدهای پرداختِ موجود در پاسخ و `apiCurrency` است.
-
-پارامترهای callback مانند `id`، `orderId` و `status` را مدرک پرداخت یا جایگزین مقادیر ذخیره‌شده در سرور ندانید.
-
-<a id="inquiry"></a>
-
-## استعلام و بازیابی وضعیت
-
-برای خواندن وضعیت تراکنش، `inquiry()` را با شناسه ذخیره‌شده فراخوانی کنید:
-
-<div dir="ltr">
+## Inquiry and failures
 
 ```php
 use Shetabit\Multipay\Constants\PaymentStatus;
@@ -206,115 +120,41 @@ $inquiry = (new Payment($config))->via('bajet')
     ->inquiry();
 
 if ($inquiry->getStatus() === PaymentStatus::PAID) {
-    // پرداخت انجام شده، اما هنوز تأیید نشده است.
+    // Paid, but not verified yet.
 }
 
-$finalStatus = $inquiry->getDetail('finalStatus'); // پاسخ باجت، بدون تغییر.
+$finalStatus = $inquiry->getDetail('finalStatus'); // The answer of Bajet, as it is.
 ```
 
-</div>
+The status of the inquiry maps the `finalStatus` of Bajet: `INIT` and `PEND` to
+`PENDING`, `SUCCESS` to `PAID`, `VERIFIED` to `SETTLED`, `REVERSE` to
+`REVERSED`, `REFUND` to `REFUNDED`, `FAILED` to `FAILED`, and anything else to
+`UNKNOWN`.
 
-وضعیت استعلام از `finalStatus` باجت گرفته می‌شود: `INIT` و `PEND` به `PENDING`، `SUCCESS` به `PAID`، `VERIFIED` به `SETTLED`، `REVERSE` به `REVERSED`، `REFUND` به `REFUNDED`، `FAILED` به `FAILED` و هر مقدار دیگر به `UNKNOWN`.
+Inquiry reads status and does not settle a payment. After an ambiguous timeout,
+reconcile using the stored reference before retrying. The driver does not
+automatically retry order creation or settlement after a timeout or a network
+error. If order creation timed out before a reference was received, consult the
+provider using your local order ID.
 
-`inquiry()` وضعیت را می‌خواند و جایگزین تأیید نهایی نیست. بعد از timeout ممکن است درخواست در سمت درگاه اجرا شده باشد؛ پیش از تکرار عملیات، وضعیت را بررسی کنید. اگر هنگام ایجاد سفارش هنوز `referenceId` دریافت نشده، پیگیری را با شناسه سفارش محلی و پشتیبانی باجت انجام دهید.
+Authentication is lazy: every operation logs in first and uses its token for
+that operation only. No token is kept on the driver, cached across merchants or
+persisted to disk. When the gateway answers `401`, the driver logs in again and
+sends the same request once more; a `403` is not sent again. HTTP redirects are
+disabled, TLS verification stays on, and requests have 10-second connection and
+80-second total timeouts. To check the credentials of a terminal on their own,
+extend the driver and call its protected `checkAuthentication()`: it logs in
+without creating an order, and throws `PurchaseFailedException` when the login
+fails.
 
-<a id="connection"></a>
+Purchase failures raise `PurchaseFailedException`; verification/inquiry failures
+raise `InvalidPaymentException`. Documented numeric gateway error codes are
+preserved where provided. Messages omit raw server errors, credentials, and
+request/response bodies.
 
-## توکن و رفتار ارتباطی
+## Tests
 
-احراز هویت هنگام نیاز انجام می‌شود: هر عملیات پیش از ارسال، توکن تازه می‌گیرد و اگر ورود ناموفق باشد، با استثنای همان مرحله متوقف می‌شود. برای بررسی جداگانه اطلاعات پذیرنده، کلاس درایور را گسترش دهید و متد `checkAuthentication()` را فراخوانی کنید. این متد `protected` است، سفارشی ایجاد نمی‌کند، مقداری برنمی‌گرداند و اگر ورود ناموفق باشد، `PurchaseFailedException` می‌دهد.
-
-| موضوع | رفتار درایور |
-| --- | --- |
-| دریافت توکن | هر عملیات توکن تازه خود را می‌گیرد و فقط برای همان عملیات به کار می‌برد |
-| محل نگهداری توکن | هیچ‌جا؛ توکن نه در نمونه درایور نگه داشته می‌شود و نه میان درخواست‌ها یا پذیرندگان مشترک است |
-| پاسخ HTTP با کد `401` | یک بار دریافت توکن تازه و یک بار تکرار درخواست با همان داده‌ها |
-| پاسخ HTTP با کد `403` | بدون تکرار؛ خطا برگردانده می‌شود |
-| timeout و خطای شبکه | بدون تلاش مجدد خودکار |
-| مهلت اتصال | ۱۰ ثانیه |
-| مهلت هر درخواست | ۸۰ ثانیه |
-| تغییر مسیر HTTP | غیرفعال |
-| اعتبارسنجی TLS | فعال |
-
-تنظیم `apiUrl` باید آدرس HTTPS بدون نام کاربری، رمز، query یا fragment باشد. به‌جای غیرفعال‌کردن بررسی SSL یا جایگزینی دامنه با IP، مشکل DNS، گواهی یا دسترسی سرور را برطرف کنید.
-
-<a id="reference"></a>
-
-## مرجع متدها و مسیرها
-
-آدرس پایه درخواست‌ها:
-
-<div dir="ltr">
-
-```text
-https://jetpay.mybajet.ir/api/v1/jetpay/
-```
-
-</div>
-
-| متد درایور | روش HTTP | مسیر | خروجی |
-| --- | --- | --- | --- |
-| `checkAuthentication()` (`protected`) | `POST` | `token` | بدون خروجی؛ `PurchaseFailedException` اگر ورود ناموفق باشد |
-| `purchase()` | `POST` | `order` | شناسه تراکنش |
-| `pay()` | — | آدرس `referUrl` | فرم انتقال مشتری؛ بدون درخواست API جدید |
-| `verify()` | `POST` | `verify` | رسید پرداخت |
-| `inquiry()` | `POST` | `inquiry` | آرایه نتیجه |
-
-متدهای نیازمند احراز هویت پیش از هر عملیات، درخواست `token` نیز ارسال می‌کنند.
-
-<a id="troubleshooting"></a>
-
-## رفع خطاهای رایج
-
-| نشانه | بررسی پیشنهادی |
-| --- | --- |
-| خطای اتصال یا timeout | دسترسی خروجی هاست به دامنه باجت روی پورت ۴۴۳ و محدودیت IP پذیرنده را بررسی کنید. |
-| خطای احراز هویت | نام کاربری، رمز، شناسه ترمینال و مجوزهای همان پذیرنده را بررسی کنید. |
-| عدم تطابق مبلغ | مبلغ ذخیره‌شده و واحدهای `currency` و `apiCurrency` را بررسی کنید؛ تبدیل دوباره انجام ندهید. |
-| عدم تطابق شناسه | از `referenceId` ذخیره‌شده همان تلاش پرداخت استفاده کنید. |
-| خطای آدرس هنگام `pay()` | جزئیات `bajetReferUrl` را همراه فاکتور بازیابی کنید. |
-| پرداخت قبلاً تأیید شده | نتیجه را با رکورد محلی تطبیق دهید؛ سفارش را دوباره تحویل ندهید. |
-
-خطای ایجاد پرداخت یا انتقال با `PurchaseFailedException` و خطاهای تأیید و استعلام با `InvalidPaymentException` گزارش می‌شوند. پاسخ «قبلاً تأیید شده» استثنای `PreviouslyVerifiedException` دارد.
-
-کد عددی صحیح خطای درگاه، در صورت ارائه، حفظ می‌شود. پیام‌های خطا شامل بدنه خام درخواست/پاسخ، رمز یا توکن نیستند.
-
-<a id="testing"></a>
-
-## چک‌لیست راه‌اندازی و تست
-
-- [ ] اطلاعات همان پذیرنده و ترمینال تنظیم شده است.
-- [ ] واحد مبلغ برنامه و API مشخص است.
-- [ ] شناسه تراکنش و اطلاعات فاکتور پیش از انتقال مشتری ذخیره می‌شوند.
-- [ ] callback از رکورد محلی استفاده می‌کند و تأیید سمت سرور انجام می‌شود.
-- [ ] callback تکراری، تحویل یا ثبت پرداخت دوباره ایجاد نمی‌کند.
-- [ ] خطای شبکه و نتیجه نامشخص، پیش از تلاش مجدد بررسی می‌شوند.
-- [ ] آزمون پذیرش با حساب و ترمینال واقعی انجام شده است.
-
-برای اجرای تست‌های درایور از ریشه مخزن:
-
-<div dir="ltr">
-
-```bash
-vendor/bin/phpunit tests/Drivers/BajetTest.php
-```
-
-</div>
-
-برای اجرای مجموعه بررسی‌های پروژه:
-
-<div dir="ltr">
-
-```bash
-composer ci
-```
-
-</div>
-
-تست‌های درایور از پاسخ‌های شبیه‌سازی‌شده HTTP و اطلاعات پذیرنده آزمایشی استفاده می‌کنند. موفقیت آن‌ها، اتصال واقعی هاست، مجوز ترمینال یا تکمیل پرداخت واقعی را ثابت نمی‌کند.
-
----
-
-برای گزارش اشکال، نسخه PHP و بسته، نام عملیات، کد خطا و مراحل بازتولید را ذکر کنید. اطلاعات پذیرندگی، توکن و داده‌های شخصی مشتری را در گزارش عمومی قرار ندهید.
-
-</div>
+Run `vendor/bin/phpunit tests/Drivers/BajetTest.php` and `composer ci`.
+All Bajet tests use queued HTTP responses and synthetic merchant data. A passing
+unit suite does not establish live merchant connectivity or validate the
+contract's amount unit; perform merchant acceptance testing before enabling it.
