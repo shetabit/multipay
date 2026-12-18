@@ -357,8 +357,9 @@ Every driver throws an `InvalidPaymentException` when the payment is not verifie
 catch them first to tell them apart:
 
 - `PreviouslyVerifiedException`: the gateway verified the payment before, for example when the payer reloads the
-  callback page (bajet, novinopay and zibal).
-- `TimeoutException`: the gateway did not answer, so it is unknown whether it verified the payment (snapppay).
+  callback page (bajet, nano, novinopay and zibal).
+- `TimeoutException`: the gateway did not answer, so it is unknown whether it verified the payment (snapppay), or the
+  Nano network has not confirmed the payment yet (nano).
 
 #### Optional features
 

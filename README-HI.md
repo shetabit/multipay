@@ -73,6 +73,7 @@
 - [jibit](https://jibit.ir/) :heavy_check_mark:
 - [local](#local-driver) :heavy_check_mark:
 - [minipay](https://minipay.me/) :heavy_check_mark:
+- [nano (XNO)](src/Drivers/Nano/README.md) :heavy_check_mark:
 - [nextpay](https://nextpay.ir/) :heavy_check_mark:
 - [novinopay](https://novinopay.com/) :heavy_check_mark:
 - [omidpay](https://omidpayment.ir/) :heavy_check_mark:
@@ -366,8 +367,9 @@ try {
 उनमें फ़र्क करने के लिए उन्हें पहले कैच करें:
 
 - `PreviouslyVerifiedException`: गेटवे इस पेमेंट को पहले ही वेरिफ़ाई कर चुका है, जैसे जब पेमेंट करने वाला कॉलबैक पेज
-  रीलोड कर दे (bajet, novinopay और zibal)।
-- `TimeoutException`: गेटवे ने जवाब नहीं दिया, इसलिए यह पता नहीं कि उसने पेमेंट वेरिफ़ाई किया या नहीं (snapppay)।
+  रीलोड कर दे (bajet, nano, novinopay और zibal)।
+- `TimeoutException`: गेटवे ने जवाब नहीं दिया, इसलिए यह पता नहीं कि उसने पेमेंट वेरिफ़ाई किया या नहीं (snapppay), या
+  Nano नेटवर्क ने अभी तक पेमेंट कन्फ़र्म नहीं किया है (nano)।
 
 <a name="optional-features"></a>
 #### वैकल्पिक फ़ीचर्स
