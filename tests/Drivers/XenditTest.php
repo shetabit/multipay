@@ -2,7 +2,11 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Drivers\Xendit\Xendit;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -63,7 +67,7 @@ class XenditTest extends DriverTestCase
     }
 
     /**
-     * Fetching an invoice from the gateway must not get in the way of
+     * Asking the gateway about its invoice must not get in the way of
      * `Driver::getInvoice()`, which the payment manager and the payment events use
      * to read the invoice a driver is working on.
      */
@@ -76,8 +80,72 @@ class XenditTest extends DriverTestCase
         $this->assertSame($invoice, $driver->getInvoice());
         $this->assertSame(0, $this->requestCount());
 
-        $this->assertSame(['id' => 'invoice-1', 'status' => 'PAID'], $driver->fetchInvoice('invoice-1'));
+        $inquiry = $driver->inquiry();
+
+        $this->assertSame('xendit', $inquiry->getDriver());
+        $this->assertSame(PaymentStatus::PAID, $inquiry->getStatus());
+        $this->assertSame(['id' => 'invoice-1', 'status' => 'PAID'], $inquiry->getDetails());
         $this->assertRequestedUrl($this->settings()['apiUrl'].'v2/invoices/invoice-1');
+        $this->assertSame($invoice, $driver->getInvoice());
+    }
+
+    #[DataProvider('invoiceStatuses')]
+    public function testInquiryNormalizesTheStatusOfTheInvoice(string $invoiceStatus, PaymentStatus $status): void
+    {
+        $driver = $this->driver([], (new Invoice)->transactionId('invoice-1'));
+        $this->fakeHttp($driver, [$this->jsonResponse(['id' => 'invoice-1', 'status' => $invoiceStatus])]);
+
+        $this->assertSame($status, $driver->inquiry()->getStatus());
+    }
+
+    public static function invoiceStatuses(): array
+    {
+        return [
+            'pending' => ['PENDING', PaymentStatus::PENDING],
+            'paid' => ['PAID', PaymentStatus::PAID],
+            'settled' => ['SETTLED', PaymentStatus::SETTLED],
+            'expired' => ['EXPIRED', PaymentStatus::FAILED],
+            'lower case' => ['paid', PaymentStatus::PAID],
+            'unknown' => ['SOMETHING-NEW', PaymentStatus::UNKNOWN],
+        ];
+    }
+
+    public function testInquiryNeedsAnInvoiceId(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('The transaction id of the payment is missing.');
+
+        try {
+            $driver->inquiry();
+        } finally {
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
+    public function testInquiryFailsWhenXenditIsNotReachable(): void
+    {
+        $driver = $this->driver([], (new Invoice)->transactionId('invoice-1'));
+        $this->fakeHttp($driver, [
+            new ConnectException('connection refused', new Request('GET', 'v2/invoices/invoice-1')),
+        ]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('Failed to get invoice: connection refused');
+
+        $driver->inquiry();
+    }
+
+    public function testInquiryFailsWhenXenditReturnsNoInvoice(): void
+    {
+        $driver = $this->driver([], (new Invoice)->transactionId('invoice-1'));
+        $this->fakeHttp($driver, [$this->response('not json')]);
+
+        $this->expectException(InvalidPaymentException::class);
+
+        $driver->inquiry();
     }
 
     public function testPurchaseSendsTheOptionalCustomerSettings(): void

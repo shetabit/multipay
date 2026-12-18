@@ -27,7 +27,13 @@ container instead: ``$ make ci`` (see ``$ make help`` for every available target
 
 - **Keep the coverage up** - The code coverage of the test suite has to stay above 75%, which the CI pipeline checks. ``$ composer test-coverage`` reports it locally.
 
-- **Do not talk to a gateway in a test** - The driver tests answer the HTTP calls of a driver from a queue of prepared responses, see `tests/Drivers/DriverTestCase.php`. Drivers that build their client inside the method that uses it, use cURL or talk to their gateway while they are being constructed are pointed at the stub HTTP server of `tests/Support/StubServer.php` instead.
+- **Do not talk to a gateway in a test** - The driver tests answer the HTTP calls of a driver from a queue of prepared responses, see `tests/Drivers/DriverTestCase.php`. Drivers that build their client inside the method that uses it or use cURL are pointed at the stub HTTP server of `tests/Support/StubServer.php` instead.
+
+- **Offer what a gateway can do beyond purchase, pay and verify as a feature** - A driver has no public methods besides those of `DriverInterface` and of the [optional feature](README.md#optional-features) contracts it implements, which `tests/Drivers/DriverFeaturesTest.php` checks. Keep the helpers of a driver `protected` or `private`. If a gateway can do something that no feature covers yet, propose a new feature in an issue first.
+
+- **Fail with the exception of the stage** - `purchase()` and `pay()` throw `PurchaseFailedException`, and `verify()` and the features throw `InvalidPaymentException` or one of its subclasses, also when the gateway can not be reached. Applications catch these, whichever driver they use. Talk to the gateway only in the method that needs it, never in the constructor: a driver is created for every stage.
+
+- **Leave the uuid of the invoice alone** - It is the id the application gave the invoice. A gateway that only takes a number as the order id gets `numericUuid()` of the abstract driver, which `tests/DriverTest.php` checks.
 
 - **Document any change in behaviour** - Make sure the `README.md` and any other relevant documentation are kept up-to-date.
 

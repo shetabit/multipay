@@ -100,12 +100,25 @@ your local payment record; it is not a new successful payment event.
 ## Inquiry and failures
 
 ```php
-use Shetabit\Multipay\Drivers\Bajet\Bajet;
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Payment;
 
-$invoice = (new Invoice)->transactionId($storedReferenceId)
-    ->detail('orderId', $storedOrderId);
-$result = (new Bajet($invoice, $config['drivers']['bajet']))->inquiry();
+$inquiry = (new Payment($config))->via('bajet')
+    ->transactionId($storedReferenceId)
+    ->detail('orderId', $storedOrderId)
+    ->inquiry();
+
+if ($inquiry->getStatus() === PaymentStatus::PAID) {
+    // Paid, but not verified yet.
+}
+
+$finalStatus = $inquiry->getDetail('finalStatus'); // The answer of Bajet, as it is.
 ```
+
+The status of the inquiry maps the `finalStatus` of Bajet: `INIT` and `PEND` to
+`PENDING`, `SUCCESS` to `PAID`, `VERIFIED` to `SETTLED`, `REVERSE` to
+`REVERSED`, `REFUND` to `REFUNDED`, `FAILED` to `FAILED`, and anything else to
+`UNKNOWN`.
 
 Inquiry reads status and does not settle a payment. After an ambiguous timeout,
 reconcile using the stored reference before retrying. The driver does not

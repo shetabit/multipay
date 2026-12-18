@@ -149,7 +149,7 @@ class Skrill extends Driver
 
         // The answer is a status line, such as "200\t\tOK", followed by the url encoded details of the transaction.
         $lines = explode("\n", trim((string) $response->getBody()), 2);
-        $status = array_values(array_filter(explode("\t", $lines[0]), fn ($part) => $part !== ''));
+        $status = array_values(array_filter(explode("\t", $lines[0]), fn ($part): bool => $part !== ''));
 
         if (($status[0] ?? null) !== '200') {
             throw new InvalidPaymentException(

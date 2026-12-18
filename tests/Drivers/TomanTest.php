@@ -4,6 +4,7 @@ namespace Shetabit\Multipay\Tests\Drivers;
 
 use Shetabit\Multipay\Drivers\Toman\Toman;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 
 class TomanTest extends DriverTestCase
@@ -55,7 +56,7 @@ class TomanTest extends DriverTestCase
         $driver = $this->driver();
         $this->fakeHttp($driver, [$this->jsonResponse(['errors' => ['the shop is unknown']])]);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException(PurchaseFailedException::class);
         $this->expectExceptionMessage('پرداخت با مشکل مواجه شد، لطفا با ما در ارتباط باشید');
 
         $driver->purchase();

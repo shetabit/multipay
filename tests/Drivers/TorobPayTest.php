@@ -2,29 +2,23 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Drivers\TorobPay\TorobPay;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
-use Shetabit\Multipay\Tests\Support\StubServer;
 use Shetabit\Multipay\Constants\IranCurrency;
 
 /**
- * The driver fetches a jwt token while it is being constructed, so it is pointed
- * at the stub http server.
+ * The driver fetches a jwt token on its first request, so the answer with the
+ * token comes first in the queue of the responses.
  */
 class TorobPayTest extends DriverTestCase
 {
-    private StubServer $server;
-
-    protected function setUp() : void
-    {
-        parent::setUp();
-
-        $this->server = $this->stubServer();
-    }
-
     protected function driverName() : string
     {
         return 'torobpay';
@@ -35,117 +29,205 @@ class TorobPayTest extends DriverTestCase
         return TorobPay::class;
     }
 
-    protected function settings(array $overrides = []) : array
+    public function testItDoesNotTalkToTheGatewayWhileItIsBeingConstructed(): void
     {
-        return parent::settings([
-            'api_url' => rtrim($this->server->url(), '/'),
-            ...$overrides,
-        ]);
+        $server = $this->stubServer();
+
+        $this->driver(['api_url' => rtrim($server->url(), '/')]);
+
+        $this->assertSame([], $server->requests());
     }
 
-    public function testItFetchesAJwtTokenWhileItIsBeingConstructed(): void
+    public function testItFetchesAJwtTokenOnTheFirstRequest(): void
     {
-        $this->server->queue([$this->stubResponse(['access_token' => 'jwt-token'])]);
-
-        $this->driver([
-            'client_id' => 'the-client',
-            'client_secret' => 'the-secret',
-            'username' => 'the-user',
-            'password' => 'the-pass',
+        $driver = $this->driver(
+            [
+                'client_id' => 'the-client',
+                'client_secret' => 'the-secret',
+                'username' => 'the-user',
+                'password' => 'the-pass',
+            ],
+            new Invoice()->transactionId('payment-token-1')
+        );
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
         ]);
 
-        $requests = $this->server->requests();
-        $body = json_decode($requests[0]['body'], true);
+        $driver->verify();
 
-        $this->assertCount(1, $requests);
-        $this->assertSame('POST', $requests[0]['method']);
-        $this->assertSame('/api/online/v1/oauth/token', $requests[0]['uri']);
+        $this->assertSame('POST', $this->request()->getMethod());
+        $this->assertRequestedUrl($this->settings()['api_url'].'/api/online/v1/oauth/token');
         $this->assertSame(
             'Basic '.base64_encode('the-client:the-secret'),
-            $requests[0]['headers']['authorization']
+            $this->request()->getHeaderLine('Authorization')
         );
-        $this->assertSame(['username' => 'the-user', 'password' => 'the-pass'], $body);
+        $this->assertSame(['username' => 'the-user', 'password' => 'the-pass'], $this->requestJson());
+        $this->assertSame('Bearer jwt-token', $this->request(1)->getHeaderLine('Authorization'));
     }
 
-    #[DataProvider('failedJwtTokenProvider')]
-    public function testItFailsWhenTheJwtTokenCannotBeFetched(array $response, int $status, string $message): void
+    public function testItFetchesTheJwtTokenOnlyOnce(): void
     {
-        $this->server->queue([$this->stubResponse($response, $status)]);
+        $driver = $this->driver([], new Invoice()->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
+            $this->jsonResponse(['successful' => true, 'response' => ['status' => 'VERIFY']]),
+        ]);
+
+        $driver->verify();
+        $driver->inquiry();
+
+        $this->assertSame(3, $this->requestCount());
+        $this->assertSame('Bearer jwt-token', $this->request(1)->getHeaderLine('Authorization'));
+        $this->assertSame('Bearer jwt-token', $this->request(2)->getHeaderLine('Authorization'));
+    }
+
+    #[DataProvider('stages')]
+    public function testItFailsWhenTheCredentialsAreWrong(string $stage, string $exception): void
+    {
+        $driver = $this->driver([], new Invoice()->amount(1000)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [$this->jsonResponse(['error' => 'unauthorized'], 401)]);
+
+        try {
+            $driver->{$stage}();
+
+            $this->fail("The $stage did not fail.");
+        } catch (PurchaseFailedException|InvalidPaymentException $failure) {
+            $this->assertInstanceOf($exception, $failure);
+            $this->assertSame('خطا نام کاربری یا رمز عبور شما اشتباه می‌باشد.', $failure->getMessage());
+            $this->assertSame(1, $this->requestCount());
+        }
+    }
+
+    #[DataProvider('stages')]
+    public function testItFailsWhenTheGatewayCannotBeReachedToAuthenticate(string $stage, string $exception): void
+    {
+        $driver = $this->driver([], new Invoice()->amount(1000)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [new ConnectException('timed out', new Request('POST', 'oauth'))]);
+
+        try {
+            $driver->{$stage}();
+
+            $this->fail("The $stage did not fail.");
+        } catch (PurchaseFailedException|InvalidPaymentException $failure) {
+            $this->assertInstanceOf($exception, $failure);
+            $this->assertSame('خطا در هنگام احراز هویت.', $failure->getMessage());
+            $this->assertInstanceOf(ConnectException::class, $failure->getPrevious());
+            $this->assertSame(1, $this->requestCount());
+        }
+    }
+
+    /**
+     * The stages that talk to the gateway, with the exception each of them fails with.
+     */
+    public static function stages(): array
+    {
+        return [
+            'purchase' => ['purchase', PurchaseFailedException::class],
+            'verify' => ['verify', InvalidPaymentException::class],
+            'inquiry' => ['inquiry', InvalidPaymentException::class],
+            'checkEligibility' => ['checkEligibility', InvalidPaymentException::class],
+            'settle' => ['settle', InvalidPaymentException::class],
+            'reverse' => ['reverse', InvalidPaymentException::class],
+            'cancel' => ['cancel', InvalidPaymentException::class],
+            'update' => ['update', InvalidPaymentException::class],
+        ];
+    }
+
+    #[DataProvider('refusedLogins')]
+    public function testItFailsWhenTheGatewayRefusesTheLogin(Response $response, string $message): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [$response]);
 
         $this->expectException(PurchaseFailedException::class);
         $this->expectExceptionMessage($message);
 
-        $this->driver();
+        $driver->amount(1000)->purchase();
     }
 
-    /**
-     * @return array<string, array{0: array, 1: int, 2: string}>
-     */
-    public static function failedJwtTokenProvider(): array
+    public static function refusedLogins(): array
     {
         return [
-            'wrong credentials' => [[], 401, 'خطا نام کاربری یا رمز عبور شما اشتباه می‌باشد.'],
-            'gateway error' => [
-                ['successful' => false, 'error' => ['code' => 1099, 'message' => 'merchant inactive']],
-                403,
+            'an error of the gateway' => [
+                new Response(403, [], json_encode([
+                    'successful' => false,
+                    'error' => ['code' => 1099, 'message' => 'merchant inactive'],
+                ])),
                 'merchant inactive',
             ],
-            'no access token' => [[], 200, 'خطا در هنگام احراز هویت.'],
+            'no access token' => [new Response(200, [], '{}'), 'خطا در هنگام احراز هویت.'],
         ];
     }
 
-    public function testEligibleReturnsEligibilityDetails(): void
+    public function testCheckEligibilityReturnsTheOfferOfTheGateway(): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse([
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse([
                 'successful' => true,
                 'response' => [
                     'eligible' => true,
                     'title_message' => 'پرداخت اقساطی با ترب پی',
-                    'description' => 'پرداخت اقساطی با ترب پی',
+                    'description' => 'در ۴ قسط',
                 ],
             ]),
         ]);
 
-        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
-        $result = $driver->amount(1000)->eligible();
+        $eligibility = $driver->amount(1000)->checkEligibility();
 
-        $this->assertTrue($result['eligible']);
-        $this->assertSame('پرداخت اقساطی با ترب پی', $result['title_message']);
-        $this->assertSame('پرداخت اقساطی با ترب پی', $result['description']);
+        $this->assertSame('torobpay', $eligibility->getDriver());
+        $this->assertTrue($eligibility->isEligible());
+        $this->assertSame('پرداخت اقساطی با ترب پی', $eligibility->getTitle());
+        $this->assertSame('در ۴ قسط', $eligibility->getDescription());
+        $this->assertTrue($eligibility->getDetail('eligible'));
 
-        $request = $this->server->requests()[1];
-
-        $this->assertSame('GET', $request['method']);
-        $this->assertSame('/api/online/offer/v1/eligible?amount=10000', $request['uri']);
-        $this->assertSame('Bearer jwt-token', $request['headers']['authorization']);
+        $this->assertSame('GET', $this->request(1)->getMethod());
+        $this->assertRequestedUrl($this->settings()['api_url'].'/api/online/offer/v1/eligible?amount=10000', 1);
+        $this->assertSame('Bearer jwt-token', $this->request(1)->getHeaderLine('Authorization'));
     }
 
-    public function testEligibleFailsWithTheMessageOfTheGateway(): void
+    public function testCheckEligibilityTellsWhenTheGatewayDoesNotOfferCredit(): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse([
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => true, 'response' => ['eligible' => false]]),
+        ]);
+
+        $eligibility = $driver->amount(1000)->checkEligibility();
+
+        $this->assertFalse($eligibility->isEligible());
+        $this->assertNull($eligibility->getTitle());
+        $this->assertNull($eligibility->getDescription());
+    }
+
+    public function testCheckEligibilityFailsWithTheMessageOfTheGateway(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse([
                 'successful' => false,
                 'error' => ['code' => 1011, 'message' => 'Invalid amount'],
             ], 400),
         ]);
 
-        $driver = $this->driver();
-
         $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('Invalid amount');
         $this->expectExceptionCode(400);
 
-        $driver->amount(1000)->eligible();
+        $driver->amount(1000)->checkEligibility();
     }
 
     public function testPurchaseReturnsThePaymentTokenOfTheGateway(): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse([
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse([
                 'successful' => true,
                 'response' => [
                     'paymentToken' => 'payment-token-1',
@@ -153,8 +235,6 @@ class TorobPayTest extends DriverTestCase
                 ],
             ]),
         ]);
-
-        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
 
         $transactionId = $driver
             ->detail([
@@ -176,11 +256,10 @@ class TorobPayTest extends DriverTestCase
         $this->assertSame('payment-token-1', $transactionId);
         $this->assertSame('payment-token-1', $driver->getInvoice()->getTransactionId());
 
-        $request = $this->server->requests()[1];
-        $body = json_decode($request['body'], true);
+        $body = $this->requestJson(1);
 
-        $this->assertSame('/api/online/payment/v1/token', $request['uri']);
-        $this->assertSame('Bearer jwt-token', $request['headers']['authorization']);
+        $this->assertRequestedUrl($this->settings()['api_url'].'/api/online/payment/v1/token', 1);
+        $this->assertSame('Bearer jwt-token', $this->request(1)->getHeaderLine('Authorization'));
         $this->assertSame(10000, $body['amount']);
         $this->assertSame(500, $body['discountAmount']);
         $this->assertSame(200, $body['externalSourceAmount']);
@@ -193,47 +272,39 @@ class TorobPayTest extends DriverTestCase
         $this->assertSame('Tehran', $body['province']);
         $this->assertSame('09120000000', $body['registration_phone_number']);
         $this->assertSame($this->settings()['callbackUrl'], $body['returnURL']);
+        $this->assertSame((string) $driver->getInvoice()->getUuid(), $body['transactionId']);
         $this->assertArrayNotHasKey('taxAmount', $body['cartList'][0]);
         $this->assertArrayNotHasKey('shippingAmount', $body['cartList'][0]);
         $this->assertArrayNotHasKey('isTaxIncluded', $body['cartList'][0]);
         $this->assertArrayNotHasKey('isShipmentIncluded', $body['cartList'][0]);
     }
 
-    public function testPurchaseAcceptsPhoneAndCellphoneDetailsForMobile(): void
+    #[DataProvider('phoneDetails')]
+    public function testPurchaseSendsThePhoneOfThePayerAsTheMobile(string $detail): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse([
-                'successful' => true,
-                'response' => ['paymentToken' => 'payment-token-1', 'paymentPageUrl' => 'https://cpg.torobpay.com'],
-            ]),
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse([
-                'successful' => true,
-                'response' => ['paymentToken' => 'payment-token-2', 'paymentPageUrl' => 'https://cpg.torobpay.com'],
-            ]),
-        ]);
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [$this->tokenResponse(), $this->purchaseResponse()]);
 
-        $this->driver()->detail(['phone' => '09121111111'])->amount(1000)->purchase();
-        $this->driver()->detail(['cellphone' => '09122222222'])->amount(1000)->purchase();
+        $driver->detail($detail, '09121111111')->amount(1000)->purchase();
 
-        $requests = $this->server->requests();
+        $this->assertSame('09121111111', $this->requestJson(1)['mobile']);
+    }
 
-        $this->assertSame('09121111111', json_decode($requests[1]['body'], true)['mobile']);
-        $this->assertSame('09122222222', json_decode($requests[3]['body'], true)['mobile']);
+    public static function phoneDetails(): array
+    {
+        return [
+            'phone' => ['phone'],
+            'cellphone' => ['cellphone'],
+            'mobile' => ['mobile'],
+        ];
     }
 
     public function testPurchaseSendsTheCartOfTheInvoice(): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse([
-                'successful' => true,
-                'response' => ['paymentToken' => 'payment-token-1', 'paymentPageUrl' => 'https://cpg.torobpay.com'],
-            ]),
-        ]);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
+        $this->fakeHttp($driver, [$this->tokenResponse(), $this->purchaseResponse()]);
 
-        $this->driver(['currency' => IranCurrency::TOMAN])
+        $driver
             ->detail([
                 'taxAmount' => 90,
                 'shippingAmount' => 50,
@@ -253,8 +324,9 @@ class TorobPayTest extends DriverTestCase
             ->amount(1000)
             ->purchase();
 
-        $cart = json_decode($this->server->requests()[1]['body'], true)['cartList'][0];
+        $cart = $this->requestJson(1)['cartList'][0];
 
+        $this->assertSame((string) $driver->getInvoice()->getUuid(), $cart['cartId']);
         $this->assertSame(10000, $cart['totalAmount']);
         $this->assertSame(900, $cart['taxAmount']);
         $this->assertSame(500, $cart['shippingAmount']);
@@ -275,36 +347,48 @@ class TorobPayTest extends DriverTestCase
 
     public function testPurchaseFailsWithTheMessageOfTheGateway(): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse([
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse([
                 'successful' => false,
-                'error' => ['code' => 1003, 'message' => 'the amount is not valid'],
+                'error' => ['code' => 1003, 'message' => 'invalid input'],
             ], 400),
         ]);
 
-        $driver = $this->driver();
-
         $this->expectException(PurchaseFailedException::class);
-        $this->expectExceptionMessage('the amount is not valid');
+        $this->expectExceptionMessage('invalid input');
+        $this->expectExceptionCode(400);
 
         $driver->amount(1000)->purchase();
     }
 
-    public function testPayRedirectsToThePaymentPageOfThePurchase(): void
+    public function testPurchaseFailsWhenTheGatewayCannotBeReached(): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse([
-                'successful' => true,
-                'response' => [
-                    'paymentToken' => 'payment-token-1',
-                    'paymentPageUrl' => 'https://cpg.torobpay.com/pay',
-                ],
-            ]),
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            new ConnectException('timed out', new Request('POST', 'token')),
         ]);
 
+        try {
+            $driver->amount(1000)->purchase();
+
+            $this->fail('The purchase did not fail.');
+        } catch (PurchaseFailedException $exception) {
+            $this->assertSame('خطا در هنگام درخواست برای پرداخت رخ داده است.', $exception->getMessage());
+            $this->assertInstanceOf(ConnectException::class, $exception->getPrevious());
+        }
+    }
+
+    public function testPayRedirectsToThePaymentPageOfThePurchase(): void
+    {
         $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->purchaseResponse('https://cpg.torobpay.com/pay'),
+        ]);
+
         $driver->amount(1000)->purchase();
 
         $form = $driver->pay();
@@ -316,15 +400,14 @@ class TorobPayTest extends DriverTestCase
 
     public function testVerifyReturnsAReceipt(): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse([
+        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse([
                 'successful' => true,
                 'response' => ['transactionId' => 'transaction-1'],
             ]),
         ]);
-
-        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
 
         $receipt = $driver->verify();
 
@@ -332,36 +415,63 @@ class TorobPayTest extends DriverTestCase
         $this->assertSame('transaction-1', $receipt->getReferenceId());
         $this->assertTrue($receipt->getDetail('successful'));
 
-        $request = $this->server->requests()[1];
-
-        $this->assertSame('/api/online/payment/v1/verify', $request['uri']);
-        $this->assertSame('payment-token-1', json_decode($request['body'], true)['paymentToken']);
+        $this->assertRequestedUrl($this->settings()['api_url'].'/api/online/payment/v1/verify', 1);
+        $this->assertSame('payment-token-1', $this->requestJson(1)['paymentToken']);
     }
 
     public function testVerifyFallsBackToTheTransactionIdOfTheCallback(): void
     {
         $this->fakeRequest(['transactionId' => 'payment-token-from-callback']);
 
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
         ]);
 
-        $this->driver()->verify();
+        $driver->verify();
 
-        $body = json_decode($this->server->requests()[1]['body'], true);
+        $this->assertSame('payment-token-from-callback', $this->requestJson(1)['paymentToken']);
+    }
 
-        $this->assertSame('payment-token-from-callback', $body['paymentToken']);
+    public function testVerifyFailsWithoutAskingTheGatewayWhenThePaymentFailed(): void
+    {
+        $this->fakeRequest(['transactionId' => 'transaction-1', 'state' => 'FAILED', 'amount' => '10000']);
+
+        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, []);
+
+        try {
+            $driver->verify();
+
+            $this->fail('The verification did not fail.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('پرداخت توسط کاربر انجام نشد یا ناموفق بود.', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
+    public function testVerifyAsksTheGatewayWhenThePaymentSucceeded(): void
+    {
+        $this->fakeRequest(['transactionId' => 'transaction-1', 'state' => 'OK', 'amount' => '10000']);
+
+        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
+        ]);
+
+        $this->assertSame('transaction-1', $driver->verify()->getReferenceId());
+        $this->assertSame('payment-token-1', $this->requestJson(1)['paymentToken']);
     }
 
     public function testVerifyFailsWithTheMessageOfTheGateway(): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse(['successful' => false, 'error' => ['message' => 'the token is not valid']]),
-        ]);
-
         $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => false, 'error' => ['message' => 'the token is not valid']]),
+        ]);
 
         $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('the token is not valid');
@@ -369,171 +479,220 @@ class TorobPayTest extends DriverTestCase
         $driver->verify();
     }
 
-    public function testSettleFinalizesThePayment(): void
+    public function testVerifyFailsWhenTheGatewayCannotBeReached(): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
-            $this->stubResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-2']]),
+        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            new ConnectException('timed out', new Request('POST', 'verify')),
         ]);
 
-        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        try {
+            $driver->verify();
 
-        $first = $driver->settle();
-        $second = $driver->settle('payment-token-2');
-
-        $this->assertSame(['transactionId' => 'transaction-1'], $first);
-        $this->assertSame(['transactionId' => 'transaction-2'], $second);
-
-        $requests = $this->server->requests();
-        $this->assertSame('/api/online/payment/v1/settle', $requests[1]['uri']);
-        $this->assertSame('payment-token-1', json_decode($requests[1]['body'], true)['paymentToken']);
-        $this->assertSame('payment-token-2', json_decode($requests[2]['body'], true)['paymentToken']);
+            $this->fail('The verification did not fail.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('تراکنش تایید نشد', $exception->getMessage());
+            $this->assertInstanceOf(ConnectException::class, $exception->getPrevious());
+        }
     }
 
-    public function testSettleFailsWithTheMessageOfTheGateway(): void
+    #[DataProvider('operations')]
+    public function testAnOperationSendsThePaymentTokenToTheGateway(string $operation, string $uri): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse([
-                'successful' => false,
-                'error' => ['code' => 1053, 'message' => 'invalid order state'],
-            ], 400),
+        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
         ]);
 
-        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $receipt = $driver->{$operation}();
 
-        $this->expectException(PurchaseFailedException::class);
-        $this->expectExceptionMessage('invalid order state');
+        $this->assertSame('torobpay', $receipt->getDriver());
+        $this->assertSame('transaction-1', $receipt->getReferenceId());
+        $this->assertSame('transaction-1', $receipt->getDetail('transactionId'));
 
-        $driver->settle();
+        $this->assertSame('POST', $this->request(1)->getMethod());
+        $this->assertRequestedUrl($this->settings()['api_url'].$uri, 1);
+        $this->assertSame(['paymentToken' => 'payment-token-1'], $this->requestJson(1));
+        $this->assertSame('Bearer jwt-token', $this->request(1)->getHeaderLine('Authorization'));
     }
 
-    public function testUpdateUpdatesAnOngoingOrder(): void
+    #[DataProvider('operationNames')]
+    public function testAnOperationFailsWithTheMessageOfTheGateway(string $operation): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
+        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => false, 'error' => ['message' => 'not allowed']]),
         ]);
 
-        $driver = $this->driver(
-            ['currency' => IranCurrency::TOMAN],
-            (new Invoice)->transactionId('payment-token-1')
-        );
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('not allowed');
 
-        $result = $driver
+        $driver->{$operation}();
+    }
+
+    #[DataProvider('operationNames')]
+    public function testAnOperationNeedsThePaymentToken(string $operation): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        try {
+            $driver->{$operation}();
+
+            $this->fail('The operation did not need the payment token.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('The transaction id of the payment is missing.', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
+    public static function operations(): array
+    {
+        return [
+            'settle' => ['settle', '/api/online/payment/v1/settle'],
+            'reverse' => ['reverse', '/api/online/payment/v1/revert'],
+            'cancel' => ['cancel', '/api/online/payment/v1/cancel'],
+        ];
+    }
+
+    public static function operationNames(): array
+    {
+        return [
+            ...array_map(fn (array $operation) => [$operation[0]], self::operations()),
+            'update' => ['update'],
+        ];
+    }
+
+    public function testUpdateSendsTheChangedOrderToTheGateway(): void
+    {
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
+        ]);
+
+        $receipt = $driver
             ->amount(800)
             ->detail([
-                'optionalField' => [
-                    'discountAmount' => 0,
-                    'externalSourceAmount' => 100,
-                    'address' => 'Tehran, Azadi St',
-                ],
+                'optionalField' => ['address' => 'Tehran, Azadi St'],
                 'cartItems' => [
-                    ['id' => 2, 'name' => 'updated item', 'count' => 1, 'amount' => 800, 'category' => 'books'],
+                    ['id' => 2, 'name' => 'a product', 'count' => 1, 'amount' => 800, 'category' => 'books'],
                 ],
             ])
             ->update();
 
-        $this->assertSame(['transactionId' => 'transaction-1'], $result);
+        $this->assertSame('torobpay', $receipt->getDriver());
+        $this->assertSame('transaction-1', $receipt->getReferenceId());
 
-        $request = $this->server->requests()[1];
-        $body = json_decode($request['body'], true);
+        $body = $this->requestJson(1);
 
-        $this->assertSame('POST', $request['method']);
-        $this->assertSame('/api/online/payment/v1/update', $request['uri']);
+        $this->assertSame('POST', $this->request(1)->getMethod());
+        $this->assertRequestedUrl($this->settings()['api_url'].'/api/online/payment/v1/update', 1);
         $this->assertSame('payment-token-1', $body['paymentToken']);
         $this->assertSame(8000, $body['amount']);
-        $this->assertSame(0, $body['discountAmount']);
-        $this->assertSame(100, $body['externalSourceAmount']);
         $this->assertSame('ONLINE_CREDIT', $body['paymentMethodTypeDto']);
         $this->assertSame('Tehran, Azadi St', $body['address']);
         $this->assertSame(8000, $body['cartList'][0]['totalAmount']);
         $this->assertSame(8000, $body['cartList'][0]['cartItems'][0]['amount']);
+        $this->assertArrayNotHasKey('transactionId', $body);
+        $this->assertArrayNotHasKey('returnURL', $body);
     }
 
-    public function testUpdateFailsWithTheMessageOfTheGateway(): void
+    #[DataProvider('statuses')]
+    public function testInquiryNormalizesTheStatusOfThePayment(string $status, PaymentStatus $expected): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse([
-                'successful' => false,
-                'error' => ['code' => 1016, 'message' => 'orders with discounts cannot be updated'],
-            ], 400),
+        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => true, 'response' => ['status' => $status]]),
         ]);
 
-        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $inquiry = $driver->inquiry();
 
-        $this->expectException(PurchaseFailedException::class);
-        $this->expectExceptionMessage('orders with discounts cannot be updated');
-
-        $driver->amount(800)->update();
+        $this->assertSame('torobpay', $inquiry->getDriver());
+        $this->assertSame($expected, $inquiry->getStatus());
+        $this->assertSame($status, $inquiry->getDetail('status'));
     }
 
-    public function testVerifyFailsWithoutCallingTheGatewayWhenTheCallbackStateIsNotOk(): void
+    public function testAnOperationFailsWhenTheGatewayCannotBeReached(): void
     {
-        $this->fakeRequest(['transactionId' => 'transaction-1', 'state' => 'FAILED']);
-
-        $this->server->queue([$this->stubResponse(['access_token' => 'jwt-token'])]);
-
         $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            new ConnectException('timed out', new Request('GET', 'status')),
+        ]);
 
         try {
-            $driver->verify();
-            $this->fail('An InvalidPaymentException was expected.');
-        } catch (InvalidPaymentException) {
-            $this->assertCount(1, $this->server->requests());
+            $driver->inquiry();
+            $this->fail('The inquiry did not fail.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertInstanceOf(ConnectException::class, $exception->getPrevious());
         }
     }
 
-    public function testStatusReturnsTheStatusOfTheOrder(): void
+    public static function statuses(): array
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse(['successful' => true, 'response' => ['status' => 'SETTLE']]),
-            $this->stubResponse(['successful' => false, 'error' => ['message' => 'no order']], 404),
-        ]);
-
-        $driver = $this->driver([], (new Invoice)->transactionId('payment token/1'));
-
-        $this->assertSame('SETTLE', $driver->status());
-        $this->assertSame('UNKNOWN', $driver->status('payment-token-2'));
-
-        $requests = $this->server->requests();
-        $this->assertSame('GET', $requests[1]['method']);
-        $this->assertSame('/api/online/payment/v1/status?paymentToken=payment%20token%2F1', $requests[1]['uri']);
-        $this->assertSame('/api/online/payment/v1/status?paymentToken=payment-token-2', $requests[2]['uri']);
+        return [
+            'pending' => ['PENDING', PaymentStatus::PENDING],
+            'verified' => ['VERIFY', PaymentStatus::VERIFIED],
+            'settled' => ['SETTLE', PaymentStatus::SETTLED],
+            'reverted' => ['REVERT', PaymentStatus::REVERSED],
+            'canceled' => ['CANCEL', PaymentStatus::CANCELED],
+            'unknown' => ['SOMETHING-NEW', PaymentStatus::UNKNOWN],
+        ];
     }
 
-    #[DataProvider('revertAndCancelProvider')]
-    public function testRevertAndCancelReportWhetherTheGatewayAccepted(string $method, string $uri): void
+    public function testInquiryEncodesThePaymentTokenIntoTheQuery(): void
     {
-        $this->server->queue([
-            $this->stubResponse(['access_token' => 'jwt-token']),
-            $this->stubResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
-            $this->stubResponse(['successful' => false, 'error' => ['message' => 'invalid order state']], 400),
+        $driver = $this->driver([], (new Invoice)->transactionId('token+with/special&chars'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => true, 'response' => ['status' => 'PENDING']]),
         ]);
 
+        $driver->inquiry();
+
+        $this->assertSame('GET', $this->request(1)->getMethod());
+        $this->assertRequestedUrl(
+            $this->settings()['api_url'].'/api/online/payment/v1/status?paymentToken=token%2Bwith%2Fspecial%26chars',
+            1
+        );
+    }
+
+    public function testInquiryFailsWithTheMessageOfTheGateway(): void
+    {
         $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => false, 'error' => ['message' => 'unknown token']], 404),
+        ]);
 
-        $this->assertTrue($driver->{$method}());
-        $this->assertFalse($driver->{$method}('payment-token-2'));
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('unknown token');
+        $this->expectExceptionCode(404);
 
-        $requests = $this->server->requests();
-        $this->assertSame($uri, $requests[1]['uri']);
-        $this->assertSame('Bearer jwt-token', $requests[1]['headers']['authorization']);
-        $this->assertSame('payment-token-1', json_decode($requests[1]['body'], true)['paymentToken']);
-        $this->assertSame('payment-token-2', json_decode($requests[2]['body'], true)['paymentToken']);
+        $driver->inquiry();
     }
 
     /**
-     * @return array<string, array{0: string, 1: string}>
+     * The answer of the gateway with the jwt token.
      */
-    public static function revertAndCancelProvider(): array
+    private function tokenResponse(): Response
     {
-        return [
-            'revert' => ['revert', '/api/online/payment/v1/revert'],
-            'cancel' => ['cancel', '/api/online/payment/v1/cancel'],
-        ];
+        return $this->jsonResponse(['access_token' => 'jwt-token']);
+    }
+
+    /**
+     * The answer of the gateway to a purchase.
+     */
+    private function purchaseResponse(string $paymentPageUrl = 'https://cpg.torobpay.com'): Response
+    {
+        return $this->jsonResponse([
+            'successful' => true,
+            'response' => ['paymentToken' => 'payment-token-1', 'paymentPageUrl' => $paymentPageUrl],
+        ]);
     }
 }
