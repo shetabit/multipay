@@ -214,6 +214,13 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   option was still passed under its name of `chillerlan/php-cache` v4. Access tokens and payment links were written
   relative to the current working directory instead - inside the document root of the application in a typical setup.
   The directory is now created if it does not exist yet.
+- **Jibit:** the purchase sent the `mobile` detail only as the `userIdentifier`. It sends it as `payerMobileNumber`
+  too now, which the bank fills in on its payment page and Jibit refuses when it is invalid. The `payerMobileNumber`,
+  `checkPayerMobileNumber`, `payerCardNumber`, `payerCardNumbers`, `payerNationalCode`, `wage` (in the currency of
+  the invoice), `userIdentifier`, `description`, `additionalData` and `switching` details of the invoice go to Jibit
+  as well, see the readme; without a `description` detail, the description of the configuration does.
+  `JibitClient::paymentRequest()` takes the fields that have no parameter of their own in its new last parameter,
+  `$payload`. The message of a failed purchase puts each error code of the gateway on a line of its own.
 - **Payping:** the purchase never found the payment code of the gateway, because the driver lower cased the whole
   response body - keys included - before reading `paymentCode` out of it. The response is now read case insensitively,
   and a purchase without a payment code fails instead of returning no transaction id.

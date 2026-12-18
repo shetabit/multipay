@@ -38,20 +38,34 @@ class Jibit extends Driver
     /**
      * Purchase invoice
      *
-     * @return string
      * @throws PurchaseFailedException
      */
     public function purchase() : string|int|null
     {
         $amount = $this->convertAmountToRial($this->invoice->getAmount());
+        $mobile = $this->invoice->getDetail('payerMobileNumber') ?? $this->invoice->getDetail('mobile');
+        $wage = $this->invoice->getDetail('wage');
+        $additionalData = $this->invoice->getDetail('additionalData');
 
         $requestResult = $this->jibit->paymentRequest(
             $amount,
             $this->invoice->getUuid(),
-            $this->invoice->getDetail('mobile'),
-            $this->settings->callbackUrl
+            $this->invoice->getDetail('userIdentifier') ?? $mobile,
+            $this->settings->callbackUrl,
+            'IRR',
+            $this->invoice->getDetail('description') ?? $this->settings->description ?? null,
+            // Jibit takes a JSON object, also when the array is empty or a list
+            is_array($additionalData) ? (object) $additionalData : $additionalData,
+            [
+                'wage' => $wage === null ? null : $this->convertAmountToRial($wage),
+                'payerMobileNumber' => $mobile,
+                'checkPayerMobileNumber' => $this->invoice->getDetail('checkPayerMobileNumber'),
+                'payerCardNumber' => $this->invoice->getDetail('payerCardNumber'),
+                'payerCardNumbers' => $this->invoice->getDetail('payerCardNumbers'),
+                'payerNationalCode' => $this->invoice->getDetail('payerNationalCode'),
+                'switching' => $this->invoice->getDetail('switching'),
+            ]
         );
-
 
         if (! empty($requestResult['pspSwitchingUrl'])) {
             $this->paymentUrl = $requestResult['pspSwitchingUrl'];
@@ -59,8 +73,7 @@ class Jibit extends Driver
 
         if (! empty($requestResult['errors'])) {
             $errMsgs = array_map(fn (array $err) => $err['code'], $requestResult['errors']);
-
-            throw new PurchaseFailedException(implode('\n', $errMsgs));
+            throw new PurchaseFailedException(implode("\n", $errMsgs));
         }
 
         $purchaseId = $requestResult['purchaseId'];
