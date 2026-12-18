@@ -142,7 +142,7 @@ class Paypal extends Driver
     /**
      * Generate the payment's receipt
      */
-    public function createReceipt(array $result): Receipt
+    protected function createReceipt(array $result): Receipt
     {
         $receipt = new Receipt('paypal', $result['id']);
         $receipt->detail($result);

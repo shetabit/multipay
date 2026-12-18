@@ -137,7 +137,7 @@ class Fanavacard extends Driver
      *
      * @throws PurchaseFailedException
      */
-    public function getToken(): array
+    protected function getToken(): array
     {
         $response = $this->client->request('POST', $this->settings->apiPurchaseUrl, [
             'json'=>[

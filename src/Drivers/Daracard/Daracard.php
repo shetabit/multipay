@@ -84,7 +84,7 @@ class Daracard extends Driver
         return new Receipt('daracard', $referenceId);
     }
 
-    public function token(): array
+    protected function token(): array
     {
         $amount = $this->invoice->getAmount()*10;
         $orderId = $this->settings->orderId;
@@ -115,7 +115,7 @@ class Daracard extends Driver
         return base64_encode($cipherText);
     }
 
-    public function verifyTransaction(): array
+    protected function verifyTransaction(): array
     {
         return $this->callApi('POST', $this->settings->apiVerificationUrl, [
             'Token' => Request::input('Token')

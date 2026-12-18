@@ -7,10 +7,13 @@ use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\RequestOptions;
 use RuntimeException;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
@@ -19,7 +22,7 @@ use UnitEnum;
 /**
  * Bajet credit payments (JETPAY API v1.3.2).
  */
-class Bajet extends Driver
+class Bajet extends Driver implements Inquirable
 {
     protected Client $client;
 
@@ -126,14 +129,24 @@ class Bajet extends Driver
     /**
      * Read the gateway status using the stored reference, without settling a payment.
      */
-    public function inquiry(): array
+    public function inquiry(): Inquiry
     {
         try {
             $referenceId = $this->text($this->invoice->getTransactionId());
             $result = $this->post('inquiry', ['referenceId' => $referenceId], $this->token());
             $this->checkIdentity($result, $referenceId);
 
-            return $result;
+            $status = match ($result['finalStatus'] ?? null) {
+                'INIT', 'PEND' => PaymentStatus::PENDING,
+                'SUCCESS' => PaymentStatus::PAID,
+                'VERIFIED' => PaymentStatus::SETTLED,
+                'REVERSE' => PaymentStatus::REVERSED,
+                'REFUND' => PaymentStatus::REFUNDED,
+                'FAILED' => PaymentStatus::FAILED,
+                default => PaymentStatus::UNKNOWN,
+            };
+
+            return new Inquiry('bajet', $status)->detail($result);
         } catch (RuntimeException $exception) {
             throw new InvalidPaymentException($exception->getMessage(), $exception->getCode());
         }

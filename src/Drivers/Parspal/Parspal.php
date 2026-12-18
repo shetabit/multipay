@@ -179,7 +179,7 @@ class Parspal extends Driver
      *
      * @param $referenceId
      */
-    public function createReceipt(string|int $referenceId): Receipt
+    protected function createReceipt(string|int $referenceId): Receipt
     {
         return new Receipt('parspal', $referenceId);
     }

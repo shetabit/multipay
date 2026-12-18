@@ -3,7 +3,10 @@
 namespace Shetabit\Multipay\Drivers\Asanpardakht;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Contracts\Cancelable;
+use Shetabit\Multipay\Contracts\Reversible;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
@@ -13,7 +16,7 @@ use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
-class Asanpardakht extends Driver
+class Asanpardakht extends Driver implements Reversible, Cancelable
 {
     use HasIranCurrency;
     const TokenURL = 'Token';
@@ -24,18 +27,6 @@ class Asanpardakht extends Driver
     const VerifyURL = 'Verify';
     const CancelURL = 'Cancel';
     const ReverseURL = 'Reverse';
-
-    /**
-     * Response
-     *
-     * @var object
-     */
-
-    /**
-     * PayGateTransactionId
-     *
-     */
-    protected string|int|null $payGateTransactionId = null;
 
     /**
      * Asanpardakht constructor.
@@ -111,7 +102,8 @@ class Asanpardakht extends Driver
             throw new InvalidPaymentException('the transaction of the callback does not belong to this payment');
         }
 
-        $this->payGateTransactionId = $result['content']['payGateTranID'];
+        // the requests about the verified payment read its pay gate transaction id from the invoice
+        $this->invoice->referenceId($result['content']['payGateTranID']);
 
         //step1: verify
         $verify_result = $this->verifyTransaction();
@@ -123,9 +115,9 @@ class Asanpardakht extends Driver
         //step2: settlement
         $this->settlement();
 
-        $receipt = $this->createReceipt($this->payGateTransactionId);
+        $receipt = $this->createReceipt($result['content']['payGateTranID']);
         $receipt->detail([
-            'traceNo' => $this->payGateTransactionId,
+            'traceNo' => $result['content']['payGateTranID'],
             'referenceNo' => $result['content']['rrn'],
             'transactionId' => $result['content']['refID'],
             'cardNo' => $result['content']['cardNumber'],
@@ -173,7 +165,7 @@ class Asanpardakht extends Driver
     /**
      * call create token request
      */
-    public function token(): array
+    protected function token(): array
     {
         if (str_contains($this->settings->callbackUrl, '?')) {
             $query = '&' . http_build_query(['invoice' => $this->invoice->getUuid()]);
@@ -194,53 +186,72 @@ class Asanpardakht extends Driver
     }
 
     /**
-     * call reserve request
+     * @throws InvalidPaymentException
      */
-    public function reverse(): array
+    public function reverse(): ReceiptInterface
     {
-        return $this->callApi('POST', self::ReverseURL, [
-            'merchantConfigurationId' => (int)$this->settings->merchantConfigID,
-            'payGateTranId' => (int)$this->invoice->getUuid()
-        ]);
+        return $this->operate(self::ReverseURL);
     }
 
     /**
-     * send cancel request
+     * @throws InvalidPaymentException
      */
-    public function cancel(): array
+    public function cancel(): ReceiptInterface
     {
-        return $this->callApi('POST', self::CancelURL, [
-            'merchantConfigurationId' => (int)$this->settings->merchantConfigID,
-            'payGateTranId' => (int)$this->payGateTransactionId
-        ]);
+        return $this->operate(self::CancelURL);
     }
 
+    /**
+     * Ask the gateway for an operation on the verified payment.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function operate(string $url): Receipt
+    {
+        $payGateTransactionId = $this->requireReferenceId();
+
+        try {
+            $result = $this->callApi('POST', $url, [
+                'merchantConfigurationId' => (int)$this->settings->merchantConfigID,
+                'payGateTranId' => (int)$payGateTransactionId,
+            ]);
+        } catch (GuzzleException $exception) {
+            throw new InvalidPaymentException('ارتباط با درگاه پرداخت برقرار نشد.', 0, $exception);
+        }
+
+        if ($result['status_code'] != 200) {
+            throw new InvalidPaymentException($this->translateStatus($result['status_code']), $result['status_code']);
+        }
+
+        return $this->createReceipt($payGateTransactionId)
+            ->detail(is_array($result['content']) ? $result['content'] : []);
+    }
     /**
      * send verify request
      */
-    public function verifyTransaction(): array
+    protected function verifyTransaction(): array
     {
         return $this->callApi('POST', self::VerifyURL, [
             'merchantConfigurationId' => (int)$this->settings->merchantConfigID,
-            'payGateTranId' => (int)$this->payGateTransactionId
+            'payGateTranId' => (int)$this->requireReferenceId()
         ]);
     }
 
     /**
      * send settlement request
      */
-    public function settlement(): array
+    protected function settlement(): array
     {
         return $this->callApi('POST', self::SettlementURL, [
             'merchantConfigurationId' => (int)$this->settings->merchantConfigID,
-            'payGateTranId' => (int)$this->payGateTransactionId
+            'payGateTranId' => (int)$this->requireReferenceId()
         ]);
     }
 
     /**
      * get card hash request
      */
-    public function cardHash(): array
+    protected function cardHash(): array
     {
         return $this->callApi('GET', self::CardHashURL . '?merchantConfigurationId=' . $this->settings->merchantConfigID . '&localInvoiceId=' . $this->localInvoiceId(), []);
     }
@@ -248,7 +259,7 @@ class Asanpardakht extends Driver
     /**
      * get transaction result
      */
-    public function transactionResult(): array
+    protected function transactionResult(): array
     {
         return $this->callApi('GET', self::TranResultURL . '?merchantConfigurationId=' . $this->settings->merchantConfigID . '&localInvoiceId=' . $this->localInvoiceId(), []);
     }
@@ -274,7 +285,7 @@ class Asanpardakht extends Driver
     /**
      * get Asanpardakht server time
      */
-    public function getTime(): array
+    protected function getTime(): array
     {
         return $this->callApi('GET', self::TimeURL);
     }
@@ -287,6 +298,14 @@ class Asanpardakht extends Driver
      * @throws PurchaseFailedException
      */
     protected function purchaseFailed(int|string|null $status) : never
+    {
+        throw new PurchaseFailedException($this->translateStatus($status));
+    }
+
+    /**
+     * The message of the given status code of the gateway.
+     */
+    protected function translateStatus(int|string|null $status) : string
     {
         $translations = [
             400 => 'bad request',
@@ -330,9 +349,6 @@ class Asanpardakht extends Driver
             580 => 'error processing special request'
         ];
 
-        if (array_key_exists($status, $translations)) {
-            throw new PurchaseFailedException($translations[$status]);
-        }
-        throw new PurchaseFailedException('خطای ناشناخته ای رخ داده است.');
+        return $translations[(int) $status] ?? 'خطای ناشناخته ای رخ داده است.';
     }
 }

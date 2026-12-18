@@ -3,18 +3,24 @@
 namespace Shetabit\Multipay\Drivers\TorobPay;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\RequestOptions;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Contracts\Cancelable;
+use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Contracts\Reversible;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
-class TorobPay extends Driver
+class TorobPay extends Driver implements Inquirable, Reversible, Cancelable
 {
     use HasIranCurrency;
 
@@ -22,7 +28,7 @@ class TorobPay extends Driver
     const PURCHASE_URL = '/api/online/payment/v1/token';
     const VERIFY_URL = '/api/online/payment/v1/verify';
     const REVERT_URL = '/api/online/payment/v1/revert';
-    const STATUS_URL = '/api/online/payment/v1/status?paymentToken=';
+    const STATUS_URL = '/api/online/payment/v1/status';
     const CANCEL = '/api/online/payment/v1/cancel';
 
     /**
@@ -149,74 +155,84 @@ class TorobPay extends Driver
             ->detail($body);
     }
 
-    public function revert(string $paymentToken): bool
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function reverse(): ReceiptInterface
     {
-        $response = $this->client->request(
-            'POST',
-            $this->settings->api_url . self::REVERT_URL,
-            [
-                RequestOptions::HEADERS => [
-                    'Authorization' => 'Bearer ' . $this->oauthToken,
-                    'Content-Type' => 'application/json',
-                ],
-                RequestOptions::JSON => [
-                    'paymentToken' => $paymentToken,
-                ],
-                RequestOptions::HTTP_ERRORS => false,
-            ]
-        );
-
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        return $response->getStatusCode() === 200 && ($body['successful'] ?? false);
+        return $this->receipt($this->call('POST', self::REVERT_URL, [
+            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        ], 'خطا در برگشت تراکنش'));
     }
 
-    public function status(string $paymentToken): string
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function inquiry(): Inquiry
     {
-        $response = $this->client->request(
-            'GET',
-            $this->settings->api_url . self::STATUS_URL . $paymentToken,
-            [
+        $transaction = $this->call('GET', self::STATUS_URL, [
+            RequestOptions::QUERY => ['paymentToken' => $this->requireTransactionId()],
+        ], 'خطا در استعلام تراکنش');
+
+        $status = match ($transaction['status'] ?? null) {
+            'PENDING' => PaymentStatus::PENDING,
+            'VERIFY' => PaymentStatus::VERIFIED,
+            'SETTLE' => PaymentStatus::SETTLED,
+            'REVERT' => PaymentStatus::REVERSED,
+            'CANCEL' => PaymentStatus::CANCELED,
+            default => PaymentStatus::UNKNOWN,
+        };
+
+        return new Inquiry('torobpay', $status)->detail($transaction);
+    }
+
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function cancel(): ReceiptInterface
+    {
+        return $this->receipt($this->call('POST', self::CANCEL, [
+            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        ], 'خطا در لغو تراکنش'));
+    }
+
+    /**
+     * Send a request about the payment to the gateway, and retrieve its answer.
+     *
+     * @throws InvalidPaymentException
+     */
+    private function call(string $method, string $path, array $options, string $failureMessage): array
+    {
+        try {
+            $response = $this->client->request($method, $this->settings->api_url . $path, $options + [
                 RequestOptions::HEADERS => [
-                    'Authorization' => 'Bearer ' . $this->oauthToken,
                     'Accept' => 'application/json',
+                    'Authorization' => 'Bearer ' . $this->oauthToken,
                 ],
                 RequestOptions::HTTP_ERRORS => false,
-            ]
-        );
-
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        if ($response->getStatusCode() !== 200 || !($body['successful'] ?? false)) {
-            return 'UNKNOWN';
+            ]);
+        } catch (GuzzleException $exception) {
+            throw new InvalidPaymentException($failureMessage, 0, $exception);
         }
 
-        return $body['response']['status'] ?? 'UNKNOWN';
-    }
-
-
-    public function cancel(string $paymentToken): bool
-    {
-        $response = $this->client->request(
-            'POST',
-            $this->settings->api_url . self::CANCEL,
-            [
-                RequestOptions::HEADERS => [
-                    'Authorization' => 'Bearer ' . $this->oauthToken,
-                    'Content-Type' => 'application/json',
-                ],
-                RequestOptions::JSON => [
-                    'paymentToken' => $paymentToken,
-                ],
-                RequestOptions::HTTP_ERRORS => false,
-            ]
-        );
-
         $body = json_decode($response->getBody()->getContents(), true);
 
-        return $response->getStatusCode() === 200 && ($body['successful'] ?? false);
+        if ($response->getStatusCode() !== 200 || ($body['successful'] ?? false) !== true) {
+            throw new InvalidPaymentException($body['error']['message'] ?? $failureMessage, $response->getStatusCode());
+        }
+
+        return is_array($body['response'] ?? null) ? $body['response'] : [];
     }
 
+    /**
+     * Generate the receipt of an operation on the payment.
+     *
+     * @throws InvalidPaymentException
+     */
+    private function receipt(array $answer): Receipt
+    {
+        return new Receipt('torobpay', $answer['transactionId'] ?? $this->requireTransactionId())->detail($answer);
+    }
 
     protected function getJwtToken() : string
     {

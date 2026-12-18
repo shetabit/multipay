@@ -2,6 +2,7 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Asanpardakht\Asanpardakht;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -264,5 +265,101 @@ class AsanpardakhtTest extends DriverTestCase
         } catch (InvalidPaymentException) {
             $this->assertCount(1, $this->server->requests());
         }
+    }
+
+    public function testTheDriverReversesThePaymentItVerified(): void
+    {
+        $this->server->queue([
+            $this->stubResponse(['payGateTranID' => 987654, 'rrn' => '', 'refID' => 'the-token', 'cardNumber' => '']),
+            $this->stubResponse([]),
+            $this->stubResponse([]),
+            $this->rawStubResponse(''),
+        ]);
+
+        $driver = $this->driver([], (new Invoice)->transactionId('the-token'));
+        $driver->verify();
+        $driver->reverse();
+
+        $this->assertSame(
+            ['merchantConfigurationId' => 1234, 'payGateTranId' => 987654],
+            json_decode($this->server->requests()[3]['body'], true)
+        );
+    }
+
+    public function testAnOperationFailsWhenTheGatewayCannotBeReached(): void
+    {
+        $driver = $this->driver(
+            ['apiRestPaymentUrl' => 'http://127.0.0.1:1/'],
+            (new Invoice)->transactionId('the-token')->referenceId('987654')
+        );
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('ارتباط با درگاه پرداخت برقرار نشد.');
+
+        $driver->reverse();
+    }
+
+    #[DataProvider('operations')]
+    public function testAnOperationSendsThePayGateTransactionIdOfThePayment(string $operation, string $uri): void
+    {
+        $this->server->queue([$this->rawStubResponse('')]);
+
+        $receipt = $this->driver([], (new Invoice)->transactionId('the-token')->referenceId('987654'))->{$operation}();
+
+        $this->assertSame('asanpardakht', $receipt->getDriver());
+        $this->assertSame('987654', $receipt->getReferenceId());
+
+        $request = $this->server->requests()[0];
+
+        $this->assertSame('POST', $request['method']);
+        $this->assertSame($uri, $request['uri']);
+        $this->assertSame(
+            ['merchantConfigurationId' => 1234, 'payGateTranId' => 987654],
+            json_decode($request['body'], true)
+        );
+        $this->assertSame('the-user', $request['headers']['usr']);
+        $this->assertSame('the-password', $request['headers']['pwd']);
+    }
+
+    #[DataProvider('operationNames')]
+    public function testAnOperationFailsWithTheTranslatedStatusOfTheGateway(string $operation): void
+    {
+        $this->server->queue([$this->stubResponse(['message' => 'too late'], 400)]);
+
+        $driver = $this->driver([], (new Invoice)->transactionId('the-token')->referenceId('987654'));
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('bad request');
+        $this->expectExceptionCode(400);
+
+        $driver->{$operation}();
+    }
+
+    #[DataProvider('operationNames')]
+    public function testAnOperationNeedsThePayGateTransactionIdOfThePayment(string $operation): void
+    {
+        $driver = $this->driver([], (new Invoice)->transactionId('the-token'));
+
+        try {
+            $driver->{$operation}();
+
+            $this->fail('The operation did not need the pay gate transaction id.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('The reference id of the payment is missing.', $exception->getMessage());
+            $this->assertSame([], $this->server->requests());
+        }
+    }
+
+    public static function operations(): array
+    {
+        return [
+            'reverse' => ['reverse', '/Reverse'],
+            'cancel' => ['cancel', '/Cancel'],
+        ];
+    }
+
+    public static function operationNames(): array
+    {
+        return array_map(fn (array $operation) => [$operation[0]], self::operations());
     }
 }

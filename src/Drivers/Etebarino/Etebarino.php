@@ -116,7 +116,7 @@ class Etebarino extends Driver
     /**
      * call create token request
      */
-    public function token(): array
+    protected function token(): array
     {
         return $this->callApi('POST', $this->settings->apiPurchaseUrl, [
             'terminalCode' => $this->settings->terminalId,
@@ -133,7 +133,7 @@ class Etebarino extends Driver
     /**
      * call verift transaction request
      */
-    public function verifyTransaction(): array
+    protected function verifyTransaction(): array
     {
         return $this->callApi('POST', $this->settings->apiVerificationUrl, [
             'terminalCode' => $this->settings->terminalId,

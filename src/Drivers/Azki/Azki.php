@@ -30,12 +30,12 @@ class Azki extends Driver
 
     protected string|null $paymentUrl = null;
 
-    public function getPaymentUrl(): string
+    private function getPaymentUrl(): string
     {
         return $this->paymentUrl;
     }
 
-    public function setPaymentUrl(string $paymentUrl): void
+    private function setPaymentUrl(string $paymentUrl): void
     {
         $this->paymentUrl = $paymentUrl;
     }
@@ -86,7 +86,7 @@ class Azki extends Driver
             'items'         => $details['items'],
         ];
 
-        $response = $this->ApiCall($data, $signature, $url);
+        $response = $this->apiCall($data, $signature, $url);
 
         // set transaction's id
         $this->invoice->transactionId($response['ticket_id']);
@@ -116,7 +116,7 @@ class Azki extends Driver
             $this->verifyFailed($paymentStatus);
         }
 
-        $this->VerifyTransaction();
+        $this->verifyTransaction();
 
         return $this->createReceipt($this->invoice->getTransactionId());
     }
@@ -178,7 +178,7 @@ class Azki extends Driver
      * @param       $signature
      * @param       $url
      */
-    public function ApiCall(array $data, string $signature, string $url, string $request_method = 'POST') : mixed
+    private function apiCall(array $data, string $signature, string $url, string $request_method = 'POST') : mixed
     {
         $response = $this
             ->client
@@ -257,7 +257,7 @@ class Azki extends Driver
             'ticket_id' => $this->invoice->getTransactionId(),
         ];
 
-        return $this->ApiCall($data, $signature, $url)['status'];
+        return $this->apiCall($data, $signature, $url)['status'];
     }
 
 
@@ -298,7 +298,7 @@ class Azki extends Driver
         return new Receipt('azki', $referenceId);
     }
 
-    private function VerifyTransaction() : mixed
+    private function verifyTransaction() : mixed
     {
         $sub_url = self::subUrls['verify'];
         $url     = $this->settings->apiPaymentUrl . $sub_url;
@@ -312,6 +312,6 @@ class Azki extends Driver
             'ticket_id' => $this->invoice->getTransactionId(),
         ];
 
-        return $this->ApiCall($data, $signature, $url);
+        return $this->apiCall($data, $signature, $url);
     }
 }

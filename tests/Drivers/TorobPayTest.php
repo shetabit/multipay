@@ -2,6 +2,10 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Drivers\TorobPay\TorobPay;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -208,5 +212,148 @@ class TorobPayTest extends DriverTestCase
         $this->expectExceptionMessage('the token is not valid');
 
         $driver->verify();
+    }
+
+    #[DataProvider('operations')]
+    public function testAnOperationSendsThePaymentTokenToTheGateway(string $operation, string $uri): void
+    {
+        $this->server->queue([
+            $this->stubResponse(['access_token' => 'jwt-token']),
+            $this->stubResponse(['successful' => true, 'response' => ['transactionId' => 'transaction-1']]),
+        ]);
+
+        $receipt = $this->driver([], (new Invoice)->transactionId('payment-token-1'))->{$operation}();
+
+        $this->assertSame('torobpay', $receipt->getDriver());
+        $this->assertSame('transaction-1', $receipt->getReferenceId());
+
+        $request = $this->server->requests()[1];
+
+        $this->assertSame('POST', $request['method']);
+        $this->assertSame($uri, $request['uri']);
+        $this->assertSame(['paymentToken' => 'payment-token-1'], json_decode($request['body'], true));
+        $this->assertSame('Bearer jwt-token', $request['headers']['authorization']);
+    }
+
+    #[DataProvider('operationNames')]
+    public function testAnOperationFailsWithTheMessageOfTheGateway(string $operation): void
+    {
+        $this->server->queue([
+            $this->stubResponse(['access_token' => 'jwt-token']),
+            $this->stubResponse(['successful' => false, 'error' => ['message' => 'not allowed']]),
+        ]);
+
+        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('not allowed');
+
+        $driver->{$operation}();
+    }
+
+    #[DataProvider('operationNames')]
+    public function testAnOperationNeedsThePaymentToken(string $operation): void
+    {
+        $this->server->queue([$this->stubResponse(['access_token' => 'jwt-token'])]);
+
+        $driver = $this->driver();
+
+        try {
+            $driver->{$operation}();
+
+            $this->fail('The operation did not need the payment token.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('The transaction id of the payment is missing.', $exception->getMessage());
+            $this->assertCount(1, $this->server->requests());
+        }
+    }
+
+    public static function operations(): array
+    {
+        return [
+            'reverse' => ['reverse', '/api/online/payment/v1/revert'],
+            'cancel' => ['cancel', '/api/online/payment/v1/cancel'],
+        ];
+    }
+
+    public static function operationNames(): array
+    {
+        return array_map(fn (array $operation) => [$operation[0]], self::operations());
+    }
+
+    #[DataProvider('statuses')]
+    public function testInquiryNormalizesTheStatusOfThePayment(string $status, PaymentStatus $expected): void
+    {
+        $this->server->queue([
+            $this->stubResponse(['access_token' => 'jwt-token']),
+            $this->stubResponse(['successful' => true, 'response' => ['status' => $status]]),
+        ]);
+
+        $inquiry = $this->driver([], (new Invoice)->transactionId('payment-token-1'))->inquiry();
+
+        $this->assertSame('torobpay', $inquiry->getDriver());
+        $this->assertSame($expected, $inquiry->getStatus());
+        $this->assertSame($status, $inquiry->getDetail('status'));
+    }
+
+    public function testAnOperationFailsWhenTheGatewayCannotBeReached(): void
+    {
+        $this->server->queue([$this->stubResponse(['access_token' => 'jwt-token'])]);
+
+        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [new ConnectException('timed out', new Request('GET', 'status'))]);
+
+        try {
+            $driver->inquiry();
+            $this->fail('The inquiry did not fail.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertInstanceOf(ConnectException::class, $exception->getPrevious());
+        }
+    }
+
+    public static function statuses(): array
+    {
+        return [
+            'pending' => ['PENDING', PaymentStatus::PENDING],
+            'verified' => ['VERIFY', PaymentStatus::VERIFIED],
+            'settled' => ['SETTLE', PaymentStatus::SETTLED],
+            'reverted' => ['REVERT', PaymentStatus::REVERSED],
+            'canceled' => ['CANCEL', PaymentStatus::CANCELED],
+            'unknown' => ['SOMETHING-NEW', PaymentStatus::UNKNOWN],
+        ];
+    }
+
+    public function testInquiryEncodesThePaymentTokenIntoTheQuery(): void
+    {
+        $this->server->queue([
+            $this->stubResponse(['access_token' => 'jwt-token']),
+            $this->stubResponse(['successful' => true, 'response' => ['status' => 'PENDING']]),
+        ]);
+
+        $this->driver([], (new Invoice)->transactionId('token+with/special&chars'))->inquiry();
+
+        $request = $this->server->requests()[1];
+
+        $this->assertSame('GET', $request['method']);
+        $this->assertSame(
+            '/api/online/payment/v1/status?paymentToken=token%2Bwith%2Fspecial%26chars',
+            $request['uri']
+        );
+    }
+
+    public function testInquiryFailsWithTheMessageOfTheGateway(): void
+    {
+        $this->server->queue([
+            $this->stubResponse(['access_token' => 'jwt-token']),
+            $this->stubResponse(['successful' => false, 'error' => ['message' => 'unknown token']], 404),
+        ]);
+
+        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('unknown token');
+        $this->expectExceptionCode(404);
+
+        $driver->inquiry();
     }
 }
