@@ -480,12 +480,15 @@ in its details.
 - **digipay**: the purchase needs the mobile number of the payer in the `phone`, `cellphone` or `mobile` detail. The
   `providerId` detail sets the providerId of the purchase, which is the uuid of the invoice without it. `verify()`
   sends the `providerId` detail with the tracking code of the callback, or the providerId of the callback when there
-  is no such detail. The features use the reference id (the tracking code) and need the `type` detail, the type of
-  the ticket that the gateway sends to your callback: `$payment->detail('type', $type)`. `reverse()` sends the
-  `providerId` detail, or the transaction id when there is no such detail. `refund()` needs the `providerId` detail:
-  an id of its own for the refund, not the providerId of the purchase. `deliver()` also needs the `invoiceNumber`,
-  `deliveryDate` and `products` details, and works for tickets of type 5 and 13 only. `deliveryDate` is a
-  `DateTimeInterface`, or a `Y-m-d` date that takes the time of the request; Digipay gets it in epoch milliseconds.
+  is no such detail. It needs the amount of the invoice: a callback of another amount is not verified, so Digipay
+  reverses its payment after 3 minutes, and an answer of another amount throws too, although Digipay verified that
+  payment, which then has to be refunded. The features use the reference id (the tracking code) and need the `type`
+  detail, the type of the ticket that the gateway sends to your callback: `$payment->detail('type', $type)`.
+  `reverse()` sends the `providerId` detail, or the transaction id when there is no such detail. `refund()` needs the
+  `providerId` detail: an id of its own for the refund, not the providerId of the purchase. `deliver()` also needs
+  the `invoiceNumber`, `deliveryDate` and `products` details, and works for tickets of type 5 and 13 only.
+  `deliveryDate` is a `DateTimeInterface`, or a `Y-m-d` date that takes the time of the request; Digipay gets it in
+  epoch milliseconds.
 - **snapppay**: settle a payment after its verification; before that, it can be reversed. `update()` sends the
   amount of the invoice and its `cartList` detail, like the purchase does, and the optional `discountAmount` and
   `externalSourceAmount` details.

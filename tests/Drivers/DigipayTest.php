@@ -66,7 +66,7 @@ class DigipayTest extends DriverTestCase
         $driver = $this->driver([], $this->paidInvoice());
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            $this->jsonResponse(['trackingCode' => 'tracking-1']),
+            $this->jsonResponse(['trackingCode' => 'tracking-1', 'amount' => 2000]),
             $this->jsonResponse(['result' => ['status' => 0]]),
         ]);
 
@@ -305,33 +305,120 @@ class DigipayTest extends DriverTestCase
 
     public function testVerifyReturnsAReceipt(): void
     {
-        $this->fakeRequest(['type' => 11, 'trackingCode' => 'tracking-1', 'providerId' => 'order-1']);
+        $this->fakeRequest([
+            'type' => 11,
+            'trackingCode' => 'tracking-1',
+            'providerId' => 'order-1',
+            'amount' => '1000',
+        ]);
 
-        $driver = $this->driver();
+        $driver = $this->driver([], new Invoice()->amount(1000));
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            $this->jsonResponse(['trackingCode' => 'tracking-1', 'paymentMethod' => 'IPG']),
+            $this->jsonResponse(['trackingCode' => 'tracking-1', 'amount' => 1000, 'paymentGateway' => 3]),
         ]);
 
         $receipt = $driver->verify();
 
         $this->assertSame('digipay', $receipt->getDriver());
         $this->assertSame('tracking-1', $receipt->getReferenceId());
-        $this->assertSame('IPG', $receipt->getDetail('paymentMethod'));
+        $this->assertSame(3, $receipt->getDetail('paymentGateway'));
         $this->assertRequestedUrl($this->settings()['apiPaymentUrl'].'/digipay/api/purchases/verify?type=11', 1);
+    }
+
+    public function testVerifyComparesTheAmountsInRial(): void
+    {
+        $this->fakeRequest([
+            'type' => 11,
+            'trackingCode' => 'tracking-1',
+            'providerId' => 'order-1',
+            'amount' => '10000',
+        ]);
+
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN], new Invoice()->amount(1000));
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['trackingCode' => 'tracking-1', 'amount' => 10000]),
+        ]);
+
+        $this->assertSame('tracking-1', $driver->verify()->getReferenceId());
+    }
+
+    public function testVerifyWorksWithoutTheAmountInTheCallback(): void
+    {
+        $this->fakeRequest(['type' => 11, 'trackingCode' => 'tracking-1', 'providerId' => 'order-1']);
+
+        $driver = $this->driver([], new Invoice()->amount(1000));
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['trackingCode' => 'tracking-1', 'amount' => 1000]),
+        ]);
+
+        $this->assertSame('tracking-1', $driver->verify()->getReferenceId());
+    }
+
+    public function testVerifyRefusesACallbackOfAnotherAmountWithoutVerifyingIt(): void
+    {
+        $this->fakeRequest([
+            'type' => 11,
+            'trackingCode' => 'tracking-1',
+            'providerId' => 'order-1',
+            'amount' => '999',
+        ]);
+
+        $driver = $this->driver([], new Invoice()->amount(1000));
+        $this->fakeHttp($driver, []);
+
+        try {
+            $driver->verify();
+            $this->fail('The payment of another amount was verified.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('مبلغ تراکنش با مبلغ فاکتور مطابقت ندارد', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
+    #[DataProvider('answersOfAnotherAmount')]
+    public function testVerifyRefusesAnAnswerOfAnotherAmount(array $answer): void
+    {
+        $this->fakeRequest(['type' => 11, 'trackingCode' => 'tracking-1', 'providerId' => 'order-1']);
+
+        $driver = $this->driver([], new Invoice()->amount(1000));
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['result' => ['status' => 0], 'trackingCode' => 'tracking-1'] + $answer),
+        ]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('مبلغ تراکنش تاییدشده با مبلغ فاکتور مطابقت ندارد');
+
+        $driver->verify();
+    }
+
+    /**
+     * Answers of a successful verification that do not confirm the amount of the invoice.
+     */
+    public static function answersOfAnotherAmount(): array
+    {
+        return [
+            'another amount' => [['amount' => 999]],
+            'no amount' => [[]],
+            'an amount that is no number' => [['amount' => 'one thousand']],
+        ];
     }
 
     public function testVerifySendsTheTrackingCodeAndTheProviderIdOfTheCallback(): void
     {
         $this->fakeRequest(['type' => 13, 'trackingCode' => 'tracking-1', 'providerId' => 'order-1']);
 
-        $driver = $this->driver();
+        $driver = $this->driver([], new Invoice()->amount(1000));
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
             $this->jsonResponse([
                 'result' => ['status' => 0, 'message' => 'عملیات با موفقیت انجام شد'],
                 'trackingCode' => 'tracking-1',
                 'providerId' => 'order-1',
+                'amount' => 1000,
             ]),
         ]);
 
@@ -348,10 +435,10 @@ class DigipayTest extends DriverTestCase
     {
         $this->fakeRequest(['type' => 11, 'trackingCode' => 'tracking-1', 'providerId' => 'order-2']);
 
-        $driver = $this->driver([], (new Invoice)->detail('providerId', 'order-1'));
+        $driver = $this->driver([], new Invoice()->amount(1000)->detail('providerId', 'order-1'));
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            $this->jsonResponse(['trackingCode' => 'tracking-1', 'providerId' => 'order-1']),
+            $this->jsonResponse(['trackingCode' => 'tracking-1', 'providerId' => 'order-1', 'amount' => 1000]),
         ]);
 
         $driver->verify();

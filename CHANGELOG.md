@@ -182,6 +182,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   providerId is the `providerId` detail of the invoice, or the one of the callback. An answer whose `result.status` is
   not 0, such as 9011 when Digipay does not know the result of the verification, throws `InvalidPaymentException`
   instead of returning a receipt.
+- **Digipay:** `verify()` refuses a payment of another amount than the invoice, in rial, as Digipay asks. A callback
+  with another `amount` is refused before the verification request, so the payment stays unverified and Digipay
+  reverses it after 3 minutes. An answer of the verification with another or no `amount` is refused as well, although
+  Digipay verified that payment, which then has to be refunded. Give the invoice its amount for the verification.
 - **Digipay:** the `providerId` detail sets the providerId of the purchase, and the uuid of the invoice stays the
   default. `reverse()` sends the detail before the transaction id, which is the ticket of the purchase and not its
   providerId. A purchase without the mobile number of the payer, which Digipay requires, throws

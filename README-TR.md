@@ -494,13 +494,16 @@ makbuz (receipt) döndürür.
 - **digipay**: ödeme talebi oluşturmak için ödeme yapan kişinin cep telefonu numarası `phone`, `cellphone` veya
   `mobile` ayrıntısında verilmelidir. `providerId` ayrıntısı satın alımın providerId değerini belirler; bu ayrıntı
   yoksa faturanın uuid'si kullanılır. `verify()`, `providerId` ayrıntısını callback'teki takip koduyla birlikte
-  gönderir; bu ayrıntı yoksa callback'teki providerId'yi gönderir. Özellikler referans kimliğini (takip kodu)
-  kullanır ve `type` ayrıntısına, yani ödeme geçidinin callback'inize gönderdiği ticket türüne ihtiyaç duyar:
-  `$payment->detail('type', $type)`. `reverse()`, `providerId` ayrıntısını gönderir; bu ayrıntı yoksa işlem
-  kimliğini gönderir. `refund()` için `providerId` ayrıntısı gereklidir: satın alımın providerId'si değil, iadeye ait
-  ayrı bir kimlik. `deliver()` ayrıca `invoiceNumber`, `deliveryDate` ve `products` ayrıntılarına ihtiyaç duyar ve
-  yalnızca 5 ve 13 numaralı ticket türlerinde çalışır. `deliveryDate` bir `DateTimeInterface` ya da isteğin saatini
-  alan `Y-m-d` biçiminde bir tarihtir; Digipay bunu epoch milisaniyesi olarak alır.
+  gönderir; bu ayrıntı yoksa callback'teki providerId'yi gönderir. `verify()` faturanın tutarına ihtiyaç duyar:
+  başka tutarda bir callback doğrulanmaz, bu yüzden Digipay o ödemeyi 3 dakika sonra geri alır; başka tutarda bir
+  yanıt da istisna fırlatır, ancak Digipay o ödemeyi doğrulamıştır ve tutarının iade edilmesi gerekir. Özellikler
+  referans kimliğini (takip kodu) kullanır ve `type` ayrıntısına, yani ödeme geçidinin callback'inize gönderdiği
+  ticket türüne ihtiyaç duyar: `$payment->detail('type', $type)`. `reverse()`, `providerId` ayrıntısını gönderir;
+  bu ayrıntı yoksa işlem kimliğini gönderir. `refund()` için `providerId` ayrıntısı gereklidir: satın alımın
+  providerId'si değil, iadeye ait ayrı bir kimlik. `deliver()` ayrıca `invoiceNumber`, `deliveryDate` ve `products`
+  ayrıntılarına ihtiyaç duyar ve yalnızca 5 ve 13 numaralı ticket türlerinde çalışır. `deliveryDate` bir
+  `DateTimeInterface` ya da isteğin saatini alan `Y-m-d` biçiminde bir tarihtir; Digipay bunu epoch milisaniyesi
+  olarak alır.
 - **snapppay**: ödemeyi doğrulamanın ardından kesinleştirin; kesinleştirmeden önce ödeme geri alınabilir.
   `update()`, ödeme talebi oluşturulurken olduğu gibi fatura tutarını ve `cartList` ayrıntısını, ayrıca isteğe bağlı
   `discountAmount` ve `externalSourceAmount` ayrıntılarını gönderir.

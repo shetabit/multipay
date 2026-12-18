@@ -155,6 +155,13 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
         $digipayTicketType = Request::input('type');
         $tracingId = Request::input('trackingCode');
         $providerId = $this->invoice->getDetail('providerId') ?? Request::input('providerId');
+        $amount = $this->convertAmountToRial($this->invoice->getAmount());
+        $callbackAmount = Request::input('amount');
+
+        // a payment of another amount stays unverified, and Digipay reverses it after 3 minutes
+        if ($callbackAmount !== null && $callbackAmount !== '' && !$this->isAmount($callbackAmount, $amount)) {
+            throw new InvalidPaymentException('مبلغ تراکنش با مبلغ فاکتور مطابقت ندارد');
+        }
 
         try {
             $response = $this->client->request(
@@ -183,6 +190,11 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
         if ($response->getStatusCode() !== 200 || ($body['result']['status'] ?? 0) != 0) {
             $message = $body['result']['message'] ?? 'تراکنش تایید نشد';
             throw new InvalidPaymentException($message, (int) $response->getStatusCode());
+        }
+
+        // the verified payment has to be of the amount of the invoice
+        if (!$this->isAmount($body['amount'] ?? null, $amount)) {
+            throw new InvalidPaymentException('مبلغ تراکنش تاییدشده با مبلغ فاکتور مطابقت ندارد');
         }
 
         return new Receipt('digipay', $body['trackingCode'])->detail($body);
@@ -414,6 +426,14 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
     {
         return $this->invoice->getDetail('type')
             ?? throw new InvalidPaymentException('"type" is required for this method.');
+    }
+
+    /**
+     * Whether an amount the gateway reports, in rial, is the given amount.
+     */
+    private function isAmount(mixed $reported, int|float $amount): bool
+    {
+        return is_numeric($reported) && $reported == $amount;
     }
 
 
