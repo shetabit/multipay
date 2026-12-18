@@ -590,6 +590,8 @@ return [
             'claimsFile' => '', // A writable file that remembers every block already accepted, kept across restarts
             'claimStore' => null, // Instead of the file: a ClaimStore all servers share, as an object or a class name
             'maxAge' => 86400, // Seconds a send block stays acceptable after the node first saw it
+            'confirmationTries' => 3, // How often verify() reads a send block that is not confirmed yet
+            'confirmationDelay' => 1, // Seconds between two of those reads
             'paymentPageUrl' => 'http://yoursite.com/path/to', // Your page that shows the payer what to send
             'callbackUrl' => 'http://yoursite.com/path/to',
         ],

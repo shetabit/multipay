@@ -16,6 +16,8 @@ $config['drivers']['nano'] = [
     'claimsFile' => '/var/lib/app/nano-claims.log',   // writable, kept across deployments
     'claimStore' => null,                             // or a store all your servers share, see below
     'maxAge' => 86400,                                // seconds a send block stays acceptable
+    'confirmationTries' => 3,                         // reads of a send block that is not confirmed yet
+    'confirmationDelay' => 1,                         // seconds between two of those reads
     'paymentPageUrl' => 'https://merchant.example/pay/nano',
     'callbackUrl' => 'https://merchant.example/payments/nano/callback',
 ];
@@ -65,6 +67,11 @@ representative of this invoice, seen by the node within `maxAge` seconds. The ac
 the invoice before the receipt is returned. A claimed block is refused for another invoice, and a second
 verification of the same payment throws `PreviouslyVerifiedException`, also after a restart. The hash can also come
 from the `nanoBlockHash` detail of the invoice, when you verify a stored payment later.
+
+A callback that comes right after the send can find the block not confirmed yet. `verify()` then reads it again, up
+to `confirmationTries` times, `confirmationDelay` seconds apart. When the network has still not confirmed it,
+`verify()` throws `TimeoutException`: the payment can still succeed, so do not mark the order as failed, verify it
+again later. `TimeoutException` extends `InvalidPaymentException`, so catch it first.
 
 A send of less or more than the amount is refused, not kept as a partial or full payment: the coins are already in
 the `payTo` account, so a refund of such a send is the merchant's to make by hand. The node request does not follow

@@ -16,6 +16,7 @@ use Shetabit\Multipay\Drivers\Nano\Core\Verifier;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
@@ -93,6 +94,7 @@ class Nano extends Driver
      *
      * @throws InvalidPaymentException
      * @throws PreviouslyVerifiedException
+     * @throws TimeoutException when the network has not confirmed the send yet
      */
     public function verify(): ReceiptInterface
     {
@@ -108,7 +110,7 @@ class Nano extends Driver
         $amountRaw = $this->amountRaw(InvalidPaymentException::class);
         $representative = Binding::representativeAccount($orderId, $payTo, $amountRaw);
 
-        $block = $this->blockInfo($hash);
+        $block = $this->confirmedBlockInfo($hash);
         $result = Verifier::verify(
             $block,
             $payTo,
@@ -201,6 +203,39 @@ class Nano extends Driver
         }
 
         return $raw;
+    }
+
+    /**
+     * Read the block, again while the network has not confirmed it, up to the configured number of tries.
+     *
+     * @throws InvalidPaymentException
+     * @throws TimeoutException when the block is not confirmed after the last try
+     */
+    protected function confirmedBlockInfo(string $hash): array
+    {
+        $tries = max(1, (int) ($this->settings->confirmationTries ?? 3));
+        $block = $this->blockInfo($hash);
+
+        for ($try = 1; $try < $tries && !Verifier::isConfirmed($block); ++$try) {
+            $this->pause((float) ($this->settings->confirmationDelay ?? 1));
+            $block = $this->blockInfo($hash);
+        }
+
+        if (!Verifier::isConfirmed($block)) {
+            throw new TimeoutException('The Nano network has not confirmed the send yet, verify the payment later.');
+        }
+
+        return $block;
+    }
+
+    /**
+     * Wait before the next read of a block.
+     */
+    protected function pause(float $seconds): void
+    {
+        if ($seconds > 0) {
+            usleep((int) round($seconds * 1000000));
+        }
     }
 
     /**

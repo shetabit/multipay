@@ -33,8 +33,7 @@ final class Verifier
         $dest = is_string($contents['link_as_account'] ?? null) ? $contents['link_as_account'] : null;
 
         $error = match (true) {
-            !in_array($blockInfo['confirmed'] ?? null, [true, 'true'], true)
-                => 'The Nano send block is not confirmed yet.',
+            !self::isConfirmed($blockInfo) => 'The Nano send block is not confirmed yet.',
             ($blockInfo['subtype'] ?? null) !== 'send' || $payer === null => 'The block is not a Nano send.',
             $amountRaw === null || !Amount::isRaw($amountRaw) => 'The block amount is not a raw integer.',
             !Address::matches($dest, $payTo) => 'The send does not pay the configured Nano account.',
@@ -56,6 +55,16 @@ final class Verifier
             'amount' => Amount::normalizeRaw((string) $amountRaw),
             'payer' => $payer,
         ];
+    }
+
+    /**
+     * Whether the node reports the block as confirmed.
+     *
+     * @param array<string, mixed> $blockInfo the `block_info` reply of the node
+     */
+    public static function isConfirmed(array $blockInfo): bool
+    {
+        return in_array($blockInfo['confirmed'] ?? null, [true, 'true'], true);
     }
 
     /**

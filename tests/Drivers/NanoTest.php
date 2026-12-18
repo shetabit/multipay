@@ -6,6 +6,7 @@ use Shetabit\Multipay\Drivers\Nano\Nano;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Invoice;
 use stdClass;
 
@@ -192,15 +193,76 @@ class NanoTest extends DriverTestCase
         $driver->verify();
     }
 
-    public function testVerifyRefusesAnUnconfirmedSend(): void
+    public function testVerifyReadsAnUnconfirmedSendAgain(): void
     {
         $driver = $this->verifyingDriver();
+        $this->fakeHttp($driver, [
+            $this->jsonResponse($this->block(['confirmed' => 'false'])),
+            $this->jsonResponse($this->block()),
+        ]);
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        $this->assertSame(self::HASH, $driver->verify()->getReferenceId());
+        $this->assertSame(2, $this->requestCount());
+    }
+
+    public function testVerifyTimesOutWhenTheSendStaysUnconfirmed(): void
+    {
+        $driver = $this->verifyingDriver();
+        $this->fakeHttp($driver, array_fill(0, 3, $this->jsonResponse($this->block(['confirmed' => 'false']))));
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        try {
+            $driver->verify();
+            $this->fail('An unconfirmed send was accepted.');
+        } catch (TimeoutException $e) {
+            $this->assertStringContainsString('not confirmed', $e->getMessage());
+        }
+
+        $this->assertSame(3, $this->requestCount());
+        $this->assertFileDoesNotExist($this->directory.'claims.log');
+    }
+
+    public function testVerifyWaitsOneSecondBetweenTwoReadsByDefault(): void
+    {
+        $invoice = new Invoice()->amount('0.05')->transactionId(self::ORDER);
+        $settings = $this->settings([
+            'payTo' => self::PAY_TO,
+            'nodeUrl' => 'https://node.example.com/rpc',
+            'claimsFile' => $this->directory.'claims.log',
+        ]);
+        $driver = new class ($invoice, $settings) extends Nano {
+            /** @var list<float> */
+            public array $pauses = [];
+
+            protected function pause(float $seconds): void
+            {
+                $this->pauses[] = $seconds;
+            }
+        };
+        $this->fakeHttp($driver, array_fill(0, 3, $this->jsonResponse($this->block(['confirmed' => 'false']))));
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        try {
+            $driver->verify();
+            $this->fail('An unconfirmed send was accepted.');
+        } catch (TimeoutException) {
+            $this->assertSame([1.0, 1.0], $driver->pauses);
+        }
+    }
+
+    public function testTheTriesOfAnUnconfirmedSendAreConfigurable(): void
+    {
+        $driver = $this->verifyingDriver(['confirmationTries' => 1]);
         $this->fakeHttp($driver, [$this->jsonResponse($this->block(['confirmed' => 'false']))]);
         $this->fakeRequest(['hash' => self::HASH]);
 
-        $this->expectException(InvalidPaymentException::class);
-
-        $driver->verify();
+        try {
+            $driver->verify();
+            $this->fail('An unconfirmed send was accepted.');
+        } catch (TimeoutException) {
+            $this->assertSame(1, $this->requestCount());
+        }
     }
 
     public function testVerifyFailsWithTheErrorOfTheNode(): void
@@ -340,6 +402,7 @@ class NanoTest extends DriverTestCase
             'payTo' => self::PAY_TO,
             'nodeUrl' => 'https://node.example.com/rpc',
             'claimsFile' => $this->directory.'claims.log',
+            'confirmationDelay' => 0,
         ], $settings), $invoice);
     }
 
