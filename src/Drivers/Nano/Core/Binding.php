@@ -2,22 +2,22 @@
 
 namespace Shetabit\Multipay\Drivers\Nano\Core;
 
+use InvalidArgumentException;
+
 /**
- * Binds a Nano send block to one invoice with option C of the xno-binding v1
- * standard (docs/BINDING-STANDARD.md): the order commitment goes in the send
- * block's representative field.
+ * Binds a send block to one invoice through its representative: option C of the xno-binding v1 standard.
  *
- *   commitment = SHA256("xno-binding/v1/rep|" + orderId + "|" + payTo + "|" + priceRaw)
- *
- * encoded as a `nano_` account. A Nano send has no memo, so a bare block hash
- * proves only that an amount reached an account; the commitment makes the block
- * belong to exactly one issued invoice at exactly one price, signed by the
- * payer. Pure: no dependency and no network, so it unit-tests on its own.
+ * @see https://github.com/dhyabi2/xno-call-binding/blob/1721a113d6e9/docs/BINDING-STANDARD.md
  */
 final class Binding
 {
     private const DOMAIN = 'xno-binding/v1/rep|';
 
+    /**
+     * The commitment to the order, the account and the amount in raw: SHA-256 as hex.
+     *
+     * @throws InvalidArgumentException when the amount is not a raw amount
+     */
     public static function commitmentHex(string $orderId, string $payTo, string $priceRaw): string
     {
         $priceRaw = Amount::normalizeRaw($priceRaw);
@@ -26,8 +26,9 @@ final class Binding
     }
 
     /**
-     * The representative account a payer must set on the send block for this
-     * invoice. The driver compares it against the block's representative.
+     * The representative the send block of the invoice has to carry: the commitment as a `nano_` account.
+     *
+     * @throws InvalidArgumentException when the amount is not a raw amount
      */
     public static function representativeAccount(string $orderId, string $payTo, string $priceRaw): string
     {

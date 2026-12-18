@@ -27,7 +27,9 @@ decimals.
 ## How a payment is bound to its invoice
 
 A Nano send carries no memo. So that one block can only ever pay the invoice it was made for, the payer sets the
-send block's *representative* to an account derived from the invoice (xno-binding v1, option C):
+send block's *representative* to an account derived from the invoice, as option C of the
+[xno-binding v1 standard](https://github.com/dhyabi2/xno-call-binding/blob/1721a113d6e9/docs/BINDING-STANDARD.md#option-c---order-commitment-in-the-representative-field)
+defines it:
 
 ```
 representative = nano account of SHA-256("xno-binding/v1/rep|" + orderId + "|" + payTo + "|" + amountRaw)
