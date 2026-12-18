@@ -270,7 +270,7 @@ class SnappPayTest extends DriverTestCase
 
         $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
 
-        $this->expectException(PurchaseFailedException::class);
+        $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('the token is not valid');
 
         $driver->verify();
@@ -296,7 +296,8 @@ class SnappPayTest extends DriverTestCase
         $this->assertStringEndsWith('/api/online/payment/v1/status?paymentToken=payment-token-1', $this->requestUrl(1));
     }
 
-    public function testVerifyTimesOutWhenThePaymentWasNotVerified(): void
+    #[DataProvider('timeoutExceptions')]
+    public function testVerifyTimesOutWhenThePaymentWasNotVerified(string $exception): void
     {
         $this->server->queue([$this->stubResponse(['access_token' => 'oauth-token'])]);
 
@@ -306,9 +307,17 @@ class SnappPayTest extends DriverTestCase
             $this->jsonResponse(['successful' => true, 'response' => ['status' => 'PENDING']]),
         ]);
 
-        $this->expectException(TimeoutException::class);
+        $this->expectException($exception);
 
         $driver->verify();
+    }
+
+    public static function timeoutExceptions(): array
+    {
+        return [
+            'its own exception' => [TimeoutException::class],
+            'an invalid payment, which the documented handler catches' => [InvalidPaymentException::class],
+        ];
     }
 
     public function testVerifyTimesOutWhenTheStatusOfThePaymentCannotBeAsked(): void
@@ -325,6 +334,7 @@ class SnappPayTest extends DriverTestCase
 
         $driver->verify();
     }
+
     public function testAnOperationFailsWhenTheGatewayCannotBeReached(): void
     {
         $this->server->queue([$this->stubResponse(['access_token' => 'oauth-token'])]);

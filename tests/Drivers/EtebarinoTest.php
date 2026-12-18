@@ -3,6 +3,7 @@
 namespace Shetabit\Multipay\Tests\Drivers;
 
 use Shetabit\Multipay\Drivers\Etebarino\Etebarino;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Tests\Support\StubServer;
@@ -158,7 +159,7 @@ class EtebarinoTest extends DriverTestCase
 
         $driver = $this->driver();
 
-        $this->expectException(PurchaseFailedException::class);
+        $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('the reference code is not valid');
 
         $driver->verify();

@@ -186,6 +186,7 @@ class Payment
     /**
      * Purchase the invoice
      *
+     * @throws PurchaseFailedException
      * @throws \Exception
      */
     public function purchase(Invoice|null $invoice = null, callable|null $finalizeCallback = null): static
@@ -239,7 +240,7 @@ class Payment
     /**
      * Verifies the payment
      *
-     * @throws PurchaseFailedException
+     * @throws InvalidPaymentException
      * @throws PreviouslyVerifiedException
      * @throws TimeoutException
      */

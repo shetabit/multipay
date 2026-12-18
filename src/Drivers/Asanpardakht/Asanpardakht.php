@@ -83,14 +83,13 @@ class Asanpardakht extends Driver implements Reversible, Cancelable
      *
      *
      * @throws InvalidPaymentException
-     * @throws PurchaseFailedException
      */
     public function verify(): ReceiptInterface
     {
         $result = $this->transactionResult();
 
         if (!isset($result['status_code']) || $result['status_code'] != 200) {
-            $this->purchaseFailed($result['status_code']);
+            $this->verifyFailed($result['status_code']);
         }
 
         // the invoice number of the callback must belong to the transaction that is being verified
@@ -107,7 +106,7 @@ class Asanpardakht extends Driver implements Reversible, Cancelable
         $verify_result = $this->verifyTransaction();
 
         if (!isset($verify_result['status_code']) || $verify_result['status_code'] != 200) {
-            $this->purchaseFailed($verify_result['status_code']);
+            $this->verifyFailed($verify_result['status_code']);
         }
 
         //step2: settlement
@@ -295,7 +294,17 @@ class Asanpardakht extends Driver implements Reversible, Cancelable
      */
     protected function purchaseFailed(int|string|null $status) : never
     {
-        throw new PurchaseFailedException($this->translateStatus($status));
+        throw new PurchaseFailedException($this->translateStatus($status), (int) $status);
+    }
+
+    /**
+     * Fail the verification with the translated status of the gateway.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function verifyFailed(int|string|null $status) : never
+    {
+        throw new InvalidPaymentException($this->translateStatus($status), (int) $status);
     }
 
     /**

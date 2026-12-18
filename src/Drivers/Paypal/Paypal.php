@@ -95,7 +95,6 @@ class Paypal extends Driver
      *
      *
      * @throws InvalidPaymentException
-     * @throws PurchaseFailedException
      */
     public function verify() : ReceiptInterface
     {
@@ -128,11 +127,11 @@ class Paypal extends Driver
                 $message = 'Unknown error';
             }
 
-            throw new PurchaseFailedException($message);
+            throw new InvalidPaymentException($message);
         }
 
         if (isset($result['status']) && $result['status'] != 'COMPLETED') {
-            throw new PurchaseFailedException('Purchase not completed');
+            throw new InvalidPaymentException('Purchase not completed');
         }
 
         // finalize verification

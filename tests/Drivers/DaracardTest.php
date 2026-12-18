@@ -2,7 +2,9 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Daracard\Daracard;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Tests\Support\StubServer;
@@ -148,19 +150,31 @@ class DaracardTest extends DriverTestCase
         $this->assertSame(['Token' => 'token-1'], json_decode($request['body'], true));
     }
 
-    public function testVerifyFailsWithTheMessageOfTheGateway(): void
+    #[DataProvider('refusedVerifications')]
+    public function testVerifyFailsWithTheMessageOfTheGateway(array $answer, string $message, int $code): void
     {
         $this->fakeRequest(['Token' => 'token-1']);
 
-        $this->server->queue([
-            $this->stubResponse(['resultCode' => -1, 'resultMessage' => 'the token is not valid']),
-        ]);
+        $this->server->queue([$this->stubResponse($answer)]);
 
         $driver = $this->driver();
 
-        $this->expectException(PurchaseFailedException::class);
-        $this->expectExceptionMessage('the token is not valid');
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage($message);
+        $this->expectExceptionCode($code);
 
         $driver->verify();
+    }
+
+    public static function refusedVerifications(): array
+    {
+        return [
+            'message of the gateway' => [
+                ['resultCode' => -1, 'resultMessage' => 'the token is not valid'],
+                'the token is not valid',
+                -1,
+            ],
+            'silent gateway' => [['resultCode' => 5], 'خطای ناشناخته ای رخ داده است.', 5],
+        ];
     }
 }

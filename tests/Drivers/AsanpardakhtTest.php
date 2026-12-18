@@ -114,6 +114,8 @@ class AsanpardakhtTest extends DriverTestCase
         $driver = $this->driver();
 
         $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('unauthorized. probably wrong or unsent header(s)');
+        $this->expectExceptionCode(401);
 
         $driver->amount(1000)->purchase();
     }
@@ -176,11 +178,13 @@ class AsanpardakhtTest extends DriverTestCase
 
     public function testVerifyFailsWhenTheTransactionCanNotBeLookedUp(): void
     {
-        $this->server->queue([$this->stubResponse(['message' => 'not found'], 404)]);
+        $this->server->queue([$this->stubResponse(['message' => 'not found'], 472)]);
 
         $driver = $this->driver([], (new Invoice)->transactionId('the-token'));
 
-        $this->expectException(PurchaseFailedException::class);
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('no records found');
+        $this->expectExceptionCode(472);
 
         $driver->verify();
     }
@@ -194,7 +198,9 @@ class AsanpardakhtTest extends DriverTestCase
 
         $driver = $this->driver([], (new Invoice)->transactionId('the-token'));
 
-        $this->expectException(PurchaseFailedException::class);
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('bad request');
+        $this->expectExceptionCode(400);
 
         $driver->verify();
     }

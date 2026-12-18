@@ -152,7 +152,7 @@ class SnappPay extends Driver implements
 
     /**
      * @throws TimeoutException
-     * @throws PurchaseFailedException
+     * @throws InvalidPaymentException
      */
     public function verify(): ReceiptInterface
     {
@@ -181,7 +181,7 @@ class SnappPay extends Driver implements
             if ($response->getStatusCode() !== 200 || $body['successful'] === false) {
                 // error has happened
                 $message = $body['errorData']['message'] ?? 'خطا در هنگام تایید تراکنش';
-                throw new PurchaseFailedException($message);
+                throw new InvalidPaymentException($message);
             }
 
             return new Receipt('snapppay', $body['response']['transactionId'])->detail($body['response']);

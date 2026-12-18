@@ -88,6 +88,7 @@ class SEPTest extends DriverTestCase
 
         $this->expectException(PurchaseFailedException::class);
         $this->expectExceptionMessage($message);
+        $this->expectExceptionCode((int) $errorCode);
 
         $driver->amount(1000)->purchase();
     }
@@ -197,13 +198,25 @@ class SEPTest extends DriverTestCase
         $this->assertSame('terminal-1', $body['TerminalNumber']);
     }
 
-    public function testVerifyFailsWhenTheCallbackReportsAnUnsuccessfulPayment(): void
+    #[DataProvider('unsuccessfulCallbacks')]
+    public function testVerifyFailsWhenTheCallbackReportsAnUnsuccessfulPayment(int $status, string $message): void
     {
-        $this->fakeRequest(['Status' => 1]);
+        $this->fakeRequest(['Status' => $status]);
 
-        $this->expectException(PurchaseFailedException::class);
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage($message);
+        $this->expectExceptionCode($status);
 
         $this->driver()->verify();
+    }
+
+    public static function unsuccessfulCallbacks(): array
+    {
+        return [
+            'canceled by the payer' => [1, 'تراکنش توسط خریدار لغو شده است.'],
+            'no answer in time' => [4, 'کاربر در بازه زمانی تعیین شده پاسخی ارسال نکرده است.'],
+            'unknown status' => [0, 'خطای ناشناخته ای رخ داده است.'],
+        ];
     }
 
     public function testVerifyFailsWhenTheTokenOfTheCallbackDoesNotMatchTheInvoice(): void

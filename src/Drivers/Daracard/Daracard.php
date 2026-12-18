@@ -5,6 +5,7 @@ namespace Shetabit\Multipay\Drivers\Daracard;
 use Carbon\Carbon;
 use GuzzleHttp\Client;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
@@ -48,7 +49,10 @@ class Daracard extends Driver
         $resultArray = json_decode($result['content'], true);
 
         if (!isset($resultArray['resultCode']) || $resultArray['resultCode'] != 0) {
-            $this->purchaseFailed($resultArray['resultMessage']);
+            throw new InvalidPaymentException(
+                $resultArray['resultMessage'] ?? 'خطای ناشناخته ای رخ داده است.',
+                (int) ($resultArray['resultCode'] ?? 0)
+            );
         }
        
         $receipt = $this->createReceipt($this->invoice->getDetail('referenceCode'));

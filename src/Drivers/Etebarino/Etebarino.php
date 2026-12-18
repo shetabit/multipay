@@ -4,6 +4,7 @@ namespace Shetabit\Multipay\Drivers\Etebarino;
 
 use GuzzleHttp\Client;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
@@ -59,14 +60,14 @@ class Etebarino extends Driver
      * Verify payment
      *
      *
-     * @throws PurchaseFailedException
+     * @throws InvalidPaymentException
      */
     public function verify(): ReceiptInterface
     {
         $result = $this->verifyTransaction();
 
         if (!isset($result['status_code']) || $result['status_code'] != 200) {
-            $this->purchaseFailed($result['content']);
+            throw new InvalidPaymentException($result['content']);
         }
 
         $receipt = $this->createReceipt($this->invoice->getDetail('referenceCode'));
