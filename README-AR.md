@@ -538,8 +538,9 @@ if ($payment->supports(Feature::INQUIRY)) {
   التفاصيل، وهي نوع التذكرة (ticket) الذي ترسله البوابة إلى رابط callback الخاص بك: `$payment->detail('type', $type)`.
   ترسل `reverse()` القيمة `providerId` من التفاصيل، أو مُعرّف المعاملة إذا لم تكن هذه القيمة ضمن التفاصيل. وتحتاج
   `refund()` إلى القيمة `providerId` ضمن التفاصيل، وهي مُعرّف خاص بعملية الاسترداد نفسها، لا قيمة providerId لعملية الشراء.
-  وتحتاج `deliver()` أيضًا إلى القيم `invoiceNumber` و`deliveryDate` (`Y-m-d`) و`products` ضمن التفاصيل، ولا تعمل إلا
-  مع التذاكر من النوعين 5 و13.
+  وتحتاج `deliver()` أيضًا إلى القيم `invoiceNumber` و`deliveryDate` و`products` ضمن التفاصيل، ولا تعمل إلا مع التذاكر
+  من النوعين 5 و13. وتكون `deliveryDate` كائنًا من نوع `DateTimeInterface`، أو تاريخًا بالصيغة `Y-m-d` يأخذ وقت الطلب؛
+  وتتلقاها Digipay بالميلي ثانية منذ Epoch.
 - **snapppay**: قم بتسوية الدفعة بعد التحقق منها؛ وقبل التسوية يمكن عكسها. ترسل `update()` مبلغ الفاتورة وقيمة
   `cartList` من تفاصيلها، كما يحدث عند إنشاء طلب الدفع، بالإضافة إلى القيمتين الاختياريتين `discountAmount`
   و`externalSourceAmount` من التفاصيل.

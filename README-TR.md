@@ -498,8 +498,9 @@ makbuz (receipt) döndürür.
   kullanır ve `type` ayrıntısına, yani ödeme geçidinin callback'inize gönderdiği ticket türüne ihtiyaç duyar:
   `$payment->detail('type', $type)`. `reverse()`, `providerId` ayrıntısını gönderir; bu ayrıntı yoksa işlem
   kimliğini gönderir. `refund()` için `providerId` ayrıntısı gereklidir: satın alımın providerId'si değil, iadeye ait
-  ayrı bir kimlik. `deliver()` ayrıca `invoiceNumber`, `deliveryDate` (`Y-m-d`) ve `products` ayrıntılarına ihtiyaç
-  duyar ve yalnızca 5 ve 13 numaralı ticket türlerinde çalışır.
+  ayrı bir kimlik. `deliver()` ayrıca `invoiceNumber`, `deliveryDate` ve `products` ayrıntılarına ihtiyaç duyar ve
+  yalnızca 5 ve 13 numaralı ticket türlerinde çalışır. `deliveryDate` bir `DateTimeInterface` ya da isteğin saatini
+  alan `Y-m-d` biçiminde bir tarihtir; Digipay bunu epoch milisaniyesi olarak alır.
 - **snapppay**: ödemeyi doğrulamanın ardından kesinleştirin; kesinleştirmeden önce ödeme geri alınabilir.
   `update()`, ödeme talebi oluşturulurken olduğu gibi fatura tutarını ve `cartList` ayrıntısını, ayrıca isteğe bağlı
   `discountAmount` ve `externalSourceAmount` ayrıntılarını gönderir.

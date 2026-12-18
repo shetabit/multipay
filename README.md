@@ -484,7 +484,8 @@ in its details.
   the ticket that the gateway sends to your callback: `$payment->detail('type', $type)`. `reverse()` sends the
   `providerId` detail, or the transaction id when there is no such detail. `refund()` needs the `providerId` detail:
   an id of its own for the refund, not the providerId of the purchase. `deliver()` also needs the `invoiceNumber`,
-  `deliveryDate` (`Y-m-d`) and `products` details, and works for tickets of type 5 and 13 only.
+  `deliveryDate` and `products` details, and works for tickets of type 5 and 13 only. `deliveryDate` is a
+  `DateTimeInterface`, or a `Y-m-d` date that takes the time of the request; Digipay gets it in epoch milliseconds.
 - **snapppay**: settle a payment after its verification; before that, it can be reversed. `update()` sends the
   amount of the invoice and its `cartList` detail, like the purchase does, and the optional `discountAmount` and
   `externalSourceAmount` details.

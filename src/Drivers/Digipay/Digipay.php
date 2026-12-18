@@ -4,6 +4,7 @@
 namespace Shetabit\Multipay\Drivers\Digipay;
 
 use DateTime;
+use DateTimeInterface;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\RequestOptions;
@@ -287,8 +288,13 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
             throw new InvalidPaymentException('"deliveryDate" is required for this method.');
         }
 
-        if (!DateTime::createFromFormat('Y-m-d', $deliveryDate)) {
-            throw new InvalidPaymentException('"deliveryDate" must be a valid date with format Y-m-d.');
+        if (is_string($deliveryDate)) {
+            // a date without a time takes the time of the request
+            $deliveryDate = DateTime::createFromFormat('Y-m-d', $deliveryDate);
+        }
+
+        if (!$deliveryDate instanceof DateTimeInterface) {
+            throw new InvalidPaymentException('"deliveryDate" must be a DateTimeInterface or a Y-m-d date.');
         }
 
         if (empty($products = $this->invoice->getDetail('products'))) {
@@ -303,7 +309,8 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
 
         $answer = $this->call(self::DELIVER_URL, [
             'invoiceNumber' => $invoiceNumber,
-            'deliveryDate' => $deliveryDate,
+            // epoch milliseconds, as Digipay takes it
+            'deliveryDate' => (int) $deliveryDate->format('Uv'),
             'trackingCode' => $trackingCode,
             'products' => $products,
         ], 'خطا در هنگام درخواست برای تحویل کالا رخ داده است.');

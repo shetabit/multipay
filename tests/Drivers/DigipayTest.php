@@ -2,6 +2,9 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use DateTime;
+use DateTimeImmutable;
+use DateTimeZone;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
@@ -540,7 +543,7 @@ class DigipayTest extends DriverTestCase
         $invoice = $this->paidInvoice()->detail([
             'type' => 5,
             'invoiceNumber' => 'invoice-1',
-            'deliveryDate' => '2026-12-18',
+            'deliveryDate' => new DateTimeImmutable('2026-12-18 10:30:00.250', new DateTimeZone('Asia/Tehran')),
             'products' => ['the product'],
         ]);
 
@@ -558,12 +561,55 @@ class DigipayTest extends DriverTestCase
         $this->assertSame(
             [
                 'invoiceNumber' => 'invoice-1',
-                'deliveryDate' => '2026-12-18',
+                'deliveryDate' => 1797577200250,
                 'trackingCode' => 'tracking-1',
                 'products' => ['the product'],
             ],
             $this->requestJson(1)
         );
+    }
+
+    public function testDeliverSendsADateWithTheTimeOfTheRequest(): void
+    {
+        $driver = $this->driver([], $this->paidInvoice()->detail([
+            'type' => 13,
+            'invoiceNumber' => 'invoice-1',
+            'deliveryDate' => '2026-12-18',
+            'products' => ['the product'],
+        ]));
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['result' => ['status' => 0]]),
+        ]);
+
+        $before = DateTime::createFromFormat('Y-m-d', '2026-12-18')->getTimestamp() * 1000;
+        $driver->deliver();
+        $after = DateTime::createFromFormat('Y-m-d', '2026-12-18')->getTimestamp() * 1000;
+
+        $deliveryDate = $this->requestJson(1)['deliveryDate'];
+
+        $this->assertIsInt($deliveryDate);
+        $this->assertGreaterThanOrEqual($before, $deliveryDate);
+        $this->assertLessThanOrEqual($after, $deliveryDate);
+    }
+
+    public function testDeliverNeedsADeliveryDateItCanRead(): void
+    {
+        $driver = $this->driver([], $this->paidInvoice()->detail([
+            'type' => 5,
+            'invoiceNumber' => 'invoice-1',
+            'deliveryDate' => '18.12.2026',
+            'products' => ['the product'],
+        ]));
+        $this->fakeHttp($driver, []);
+
+        try {
+            $driver->deliver();
+            $this->fail('The delivery was sent with a date the driver can not read.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('"deliveryDate" must be a DateTimeInterface or a Y-m-d date.', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
     }
 
     public function testDeliverIsOnlyForTheTicketsThatNeedADelivery(): void

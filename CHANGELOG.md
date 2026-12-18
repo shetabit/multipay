@@ -185,6 +185,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   `PurchaseFailedException` before anything is sent.
 - **Digipay:** the purchase and the verification throw `PurchaseFailedException` and `InvalidPaymentException` when
   the gateway can not be reached; the exception of Guzzle escaped before.
+- **Digipay:** `deliver()` sends the `deliveryDate` in epoch milliseconds, as Digipay takes it, instead of the
+  `Y-m-d` date of the detail. The detail takes a `DateTimeInterface` as well; a `Y-m-d` date takes the time of the
+  request.
 - **SEP:** terminals on SEP's neo-pg gateway get their payment page in the `X-IPG-Url` header of the token response,
   and expect the token there. The driver now sends the payer to that page, and keeps using `apiPaymentUrl` when the
   header is missing, so existing configurations keep working. The messages of the verification result codes `2`,
