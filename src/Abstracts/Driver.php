@@ -5,6 +5,7 @@ namespace Shetabit\Multipay\Abstracts;
 use Shetabit\Multipay\Constants\IranCurrency;
 use Shetabit\Multipay\Contracts\DriverInterface;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
 
@@ -76,6 +77,38 @@ abstract class Driver implements DriverInterface
     public function redirectWithForm(string $action, array $inputs = [], string $method = 'POST') : RedirectionForm
     {
         return new RedirectionForm($action, $inputs, $method);
+    }
+
+    /**
+     * Retrieve the transaction id the gateway gave the purchase of the invoice.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function requireTransactionId() : string|int
+    {
+        $id = $this->invoice->getTransactionId();
+
+        if ($id === null || $id === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
+        return $id;
+    }
+
+    /**
+     * Retrieve the reference id the gateway gave the payment when it was verified.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function requireReferenceId() : string|int
+    {
+        $id = $this->invoice->getReferenceId();
+
+        if ($id === null || $id === '') {
+            throw new InvalidPaymentException('The reference id of the payment is missing.');
+        }
+
+        return $id;
     }
 
     /**
