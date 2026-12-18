@@ -255,6 +255,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - **Payping:** the purchase never found the payment code of the gateway, because the driver lower cased the whole
   response body - keys included - before reading `paymentCode` out of it. The response is now read case insensitively,
   and a purchase without a payment code fails instead of returning no transaction id.
+- **Payping:** a refused purchase throws `PurchaseFailedException` with the messages (`metaData.errors`) or the
+  `detail` of the gateway, and its error code (`metaData.code`) or else the HTTP status, as a refused verification
+  does. It ended in a `TypeError` before, as it took the last value of the answer, `metaData`, for the message. A
+  gateway that can not be reached throws `PurchaseFailedException` instead of the exception of Guzzle.
 - **Payping:** the verification follows the v3 api of the gateway. It reads the `paymentRefId` out of the `data` that
   the gateway posts to the callback, and falls back to the `refid` of older callbacks. It sends the `paymentCode` (the
   transaction id of the invoice, which it requires now) and the amount in Toman along with it, so the reference id of

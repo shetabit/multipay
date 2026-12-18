@@ -71,7 +71,6 @@ class Payping extends Driver
      * @return string
      *
      * @throws PurchaseFailedException
-     * @throws \GuzzleHttp\Exception\GuzzleException
      */
     public function purchase(): string|int|null
     {
@@ -89,9 +88,8 @@ class Payping extends Driver
             'clientRefId' => $this->invoice->getUuid(),
         ];
 
-        $response = $this
-            ->client
-            ->request(
+        try {
+            $response = $this->client->request(
                 'POST',
                 $this->settings->apiPurchaseUrl,
                 [
@@ -103,15 +101,18 @@ class Payping extends Driver
                     'http_errors' => false,
                 ]
             );
+        } catch (GuzzleException $exception) {
+            throw new PurchaseFailedException('ارتباط با درگاه پرداخت برقرار نشد.', 0, $exception);
+        }
 
         $body = @json_decode($response->getBody()->getContents(), true);
         $statusCode = $response->getStatusCode();
 
         if ($statusCode !== 200) {
-            // some error has happened
-            $message = is_array($body) ? array_pop($body) : $this->convertStatusCodeToMessage($statusCode);
-
-            throw new PurchaseFailedException($message);
+            throw new PurchaseFailedException(
+                $this->errorMessage($body, $statusCode),
+                $this->errorCode($body) ?? $statusCode
+            );
         }
 
         $paymentCode = $this->extractResponseValue($body, 'paymentCode');

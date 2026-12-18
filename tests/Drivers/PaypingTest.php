@@ -100,26 +100,62 @@ class PaypingTest extends DriverTestCase
         $driver->amount(1000)->purchase();
     }
 
-    public function testPurchaseFailsWithTheMessageOfTheGateway(): void
-    {
+    #[DataProvider('failedPurchases')]
+    public function testPurchaseFailsWithTheMessageOfTheGateway(
+        int $status,
+        array|string $body,
+        string $message,
+        int $code
+    ): void {
         $driver = $this->driver();
-        $this->fakeHttp($driver, [$this->jsonResponse(['amount' => 'the amount is not valid'], 400)]);
+        $response = is_array($body) ? $this->jsonResponse($body, $status) : $this->response($body, $status);
+        $this->fakeHttp($driver, [$response]);
 
-        $this->expectException(PurchaseFailedException::class);
-        $this->expectExceptionMessage('the amount is not valid');
-
-        $driver->amount(1000)->purchase();
+        try {
+            $driver->amount(1000)->purchase();
+            $this->fail('The purchase did not fail.');
+        } catch (PurchaseFailedException $exception) {
+            $this->assertSame($message, $exception->getMessage());
+            $this->assertSame($code, $exception->getCode());
+            $this->assertNull($driver->getInvoice()->getTransactionId());
+        }
     }
 
-    public function testPurchaseFailsWithATranslatedStatusCode(): void
+    public static function failedPurchases(): array
+    {
+        return [
+            'the errors of the gateway' => [400, [
+                'type' => 'https://datatracker.ietf.org/doc/html/rfc7231#section-6.5.1',
+                'title' => 'ValidationException',
+                'status' => 400,
+                'instance' => '/v3/pay',
+                'paypingTraceId' => '0HN50ATIAS006:00000002',
+                'metaData' => ['code' => 101, 'errors' => [
+                    ['message' => 'the return url is required'],
+                    ['message' => 'the client reference id is required'],
+                ]],
+            ], 'the return url is required | the client reference id is required', 101],
+            'the detail of the gateway' => [500, [
+                'title' => 'ServerException',
+                'status' => 500,
+                'detail' => 'the gateway is not available',
+            ], 'the gateway is not available', 500],
+            'a translated status code' => [503, '', 'سرور درگاه پرداخت در حال حاضر قادر به پاسخگویی نمی باشد', 503],
+        ];
+    }
+
+    public function testPurchaseFailsWhenTheGatewayCanNotBeReached(): void
     {
         $driver = $this->driver();
-        $this->fakeHttp($driver, [$this->response('', 503)]);
+        $this->fakeHttp($driver, [new ConnectException('timed out', new Request('POST', 'pay'))]);
 
-        $this->expectException(PurchaseFailedException::class);
-        $this->expectExceptionMessage('سرور درگاه پرداخت در حال حاضر قادر به پاسخگویی نمی باشد');
-
-        $driver->amount(1000)->purchase();
+        try {
+            $driver->amount(1000)->purchase();
+            $this->fail('The purchase did not fail.');
+        } catch (PurchaseFailedException $exception) {
+            $this->assertSame('ارتباط با درگاه پرداخت برقرار نشد.', $exception->getMessage());
+            $this->assertInstanceOf(ConnectException::class, $exception->getPrevious());
+        }
     }
 
     public function testPayRedirectsToTheGatewayWithThePaymentCode(): void
