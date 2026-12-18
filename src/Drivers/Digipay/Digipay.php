@@ -99,23 +99,27 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
          */
         $digipayType = $this->invoice->getDetail('digipayType') ?? 11;
 
-        $response = $this
-            ->client
-            ->request(
-                'POST',
-                $this->settings->apiPaymentUrl.self::PURCHASE_URL,
-                [
-                    RequestOptions::BODY => json_encode($data),
-                    RequestOptions::QUERY => ['type' => $digipayType],
-                    RequestOptions::HEADERS => [
-                        'Agent' => $this->invoice->getDetail('agent') ?? 'WEB',
-                        'Content-Type' => 'application/json',
-                        'Authorization' => 'Bearer '.$this->oauthToken(PurchaseFailedException::class),
-                        'Digipay-Version' => self::VERSION,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
+        try {
+            $response = $this
+                ->client
+                ->request(
+                    'POST',
+                    $this->settings->apiPaymentUrl.self::PURCHASE_URL,
+                    [
+                        RequestOptions::BODY => json_encode($data),
+                        RequestOptions::QUERY => ['type' => $digipayType],
+                        RequestOptions::HEADERS => [
+                            'Agent' => $this->invoice->getDetail('agent') ?? 'WEB',
+                            'Content-Type' => 'application/json',
+                            'Authorization' => 'Bearer '.$this->oauthToken(PurchaseFailedException::class),
+                            'Digipay-Version' => self::VERSION,
+                        ],
+                        RequestOptions::HTTP_ERRORS => false,
+                    ]
+                );
+        } catch (GuzzleException $exception) {
+            throw new PurchaseFailedException('خطا در هنگام درخواست برای پرداخت رخ داده است.', 0, $exception);
+        }
 
         $body = json_decode($response->getBody()->getContents(), true);
 
@@ -151,23 +155,27 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
         $tracingId = Request::input('trackingCode');
         $providerId = $this->invoice->getDetail('providerId') ?? Request::input('providerId');
 
-        $response = $this->client->request(
-            'POST',
-            $this->settings->apiPaymentUrl.self::VERIFY_URL,
-            [
-                RequestOptions::QUERY => ['type' => $digipayTicketType],
-                RequestOptions::HEADERS => [
-                    'Accept' => 'application/json',
-                    'Content-Type' => 'application/json; charset=UTF-8',
-                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
-                ],
-                RequestOptions::BODY => json_encode([
-                    'trackingCode' => $tracingId,
-                    'providerId' => $providerId,
-                ]),
-                RequestOptions::HTTP_ERRORS => false,
-            ]
-        );
+        try {
+            $response = $this->client->request(
+                'POST',
+                $this->settings->apiPaymentUrl.self::VERIFY_URL,
+                [
+                    RequestOptions::QUERY => ['type' => $digipayTicketType],
+                    RequestOptions::HEADERS => [
+                        'Accept' => 'application/json',
+                        'Content-Type' => 'application/json; charset=UTF-8',
+                        'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
+                    ],
+                    RequestOptions::BODY => json_encode([
+                        'trackingCode' => $tracingId,
+                        'providerId' => $providerId,
+                    ]),
+                    RequestOptions::HTTP_ERRORS => false,
+                ]
+            );
+        } catch (GuzzleException $exception) {
+            throw new InvalidPaymentException('تراکنش تایید نشد', 0, $exception);
+        }
 
         $body = json_decode($response->getBody()->getContents(), true);
 

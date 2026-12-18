@@ -506,19 +506,23 @@ class DigipayTest extends DriverTestCase
         }
     }
 
-    public function testAnOperationFailsWhenTheGatewayCannotBeReached(): void
+    #[DataProvider('stages')]
+    public function testAStageFailsWhenTheGatewayCannotBeReached(string $stage, string $exception): void
     {
-        $driver = $this->driver([], $this->paidInvoice()->detail('providerId', 'refund-1'));
+        $driver = $this->driver([], $this->invoiceForAnyStage());
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            new ConnectException('timed out', new Request('POST', 'refunds')),
+            new ConnectException('timed out', new Request('POST', 'digipay')),
         ]);
 
         try {
-            $driver->refund();
-            $this->fail('The refund did not fail.');
-        } catch (InvalidPaymentException $exception) {
-            $this->assertInstanceOf(ConnectException::class, $exception->getPrevious());
+            $driver->{$stage}();
+
+            $this->fail("The $stage did not fail.");
+        } catch (PurchaseFailedException|InvalidPaymentException $failure) {
+            $this->assertInstanceOf($exception, $failure);
+            $this->assertInstanceOf(ConnectException::class, $failure->getPrevious());
+            $this->assertSame(2, $this->requestCount());
         }
     }
 
