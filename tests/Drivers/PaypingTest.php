@@ -7,6 +7,7 @@ use GuzzleHttp\Psr7\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Payping\Payping;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Constants\IranCurrency;
@@ -229,6 +230,33 @@ class PaypingTest extends DriverTestCase
         $driver->verify();
     }
 
+    #[DataProvider('alreadyVerifiedExceptions')]
+    public function testVerifyReportsAnAlreadyVerifiedTransaction(string $exception): void
+    {
+        $this->fakeRequest(['data' => $this->callbackData()]);
+
+        $driver = $this->driver([], $this->paidInvoice());
+        $this->fakeHttp($driver, [$this->jsonResponse([
+            'title' => 'ConflictException',
+            'status' => 409,
+            'metaData' => ['code' => 110, 'message' => ['PaymentRefId' => 1111004003, 'Code' => 'payment-1']],
+        ], 409)]);
+
+        $this->expectException($exception);
+        $this->expectExceptionMessage('تراکنش قبلاً وریفای شده است');
+        $this->expectExceptionCode(110);
+
+        $driver->verify();
+    }
+
+    public static function alreadyVerifiedExceptions(): array
+    {
+        return [
+            'its own exception' => [PreviouslyVerifiedException::class],
+            'an invalid payment, which the documented handler catches' => [InvalidPaymentException::class],
+        ];
+    }
+
     #[DataProvider('failedVerifications')]
     public function testVerifyFailsWithTheMessageOfTheGateway(
         int $status,
@@ -246,6 +274,7 @@ class PaypingTest extends DriverTestCase
             $driver->verify();
             $this->fail('The verification did not fail.');
         } catch (InvalidPaymentException $exception) {
+            $this->assertNotInstanceOf(PreviouslyVerifiedException::class, $exception);
             $this->assertSame($message, $exception->getMessage());
             $this->assertSame($code, $exception->getCode());
         }

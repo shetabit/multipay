@@ -393,7 +393,7 @@ try {
 می‌کنند، پس برای اینکه آن‌ها را از هم تشخیص دهید، اول آن‌ها را catch کنید:
 
 - `PreviouslyVerifiedException`: درگاه پرداخت را قبلا اعتبارسنجی کرده است، برای مثال وقتی پرداخت‌کننده صفحه‌ی callback را دوباره
-  بارگذاری می‌کند (bajet، novinopay و zibal).
+  بارگذاری می‌کند (bajet، novinopay، payping و zibal).
 - `TimeoutException`: درگاه پاسخی نداده است، پس معلوم نیست که پرداخت را اعتبارسنجی کرده است یا نه (snapppay).
 
 <a name="optional-features"></a>

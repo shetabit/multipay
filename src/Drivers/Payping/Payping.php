@@ -6,6 +6,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
@@ -140,6 +141,7 @@ class Payping extends Driver
      * Verify payment
      *
      * @throws InvalidPaymentException
+     * @throws PreviouslyVerifiedException
      */
     public function verify() : ReceiptInterface
     {
@@ -178,6 +180,10 @@ class Payping extends Driver
 
         if ($statusCode !== 200) {
             $code = $this->errorCode($body);
+
+            if ($statusCode === 409 && $code === 110) {
+                throw new PreviouslyVerifiedException('تراکنش قبلاً وریفای شده است', $code);
+            }
 
             $this->notVerified($this->errorMessage($body, $statusCode), $code ?? $statusCode);
         }
