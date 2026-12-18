@@ -95,47 +95,56 @@ class NanoTest extends DriverTestCase
         $this->assertSame(self::AMOUNT_RAW, $driver->getInvoice()->getDetail('nanoAmountRaw'));
     }
 
-    public function testThePaymentTermsAreAnExactRequirementOnNanoMainnet(): void
+    public function testPurchaseKeepsTheTermsOfTheSendOnTheInvoice(): void
     {
         $driver = $this->configuredDriver();
         $driver->detail('orderId', self::ORDER)->amount('0.05')->purchase();
 
-        $this->assertSame(
-            [
-                'scheme' => 'exact',
-                'network' => 'nano:mainnet',
-                'asset' => 'XNO',
-                'amount' => self::AMOUNT_RAW,
-                'payTo' => self::PAY_TO,
-                'extra' => [
-                    'binding' => 'xno-binding/v1/rep',
-                    'orderId' => self::ORDER,
-                    'representative' => self::REPRESENTATIVE,
-                ],
-            ],
-            $driver->paymentTerms()
-        );
+        $this->assertSame(self::PAY_TO, $driver->getInvoice()->getDetail('nanoPayTo'));
+        $this->assertSame(self::AMOUNT_RAW, $driver->getInvoice()->getDetail('nanoAmountRaw'));
+        $this->assertSame(self::REPRESENTATIVE, $driver->getInvoice()->getDetail('nanoRepresentative'));
     }
 
     public function testPayRedirectsToThePaymentPageWithTheTerms(): void
     {
-        $driver = $this->configuredDriver(['paymentPageUrl' => 'https://example.com/pay']);
+        $driver = $this->configuredDriver([
+            'paymentPageUrl' => 'https://example.com/pay',
+            'callbackUrl' => 'https://example.com/callback',
+        ]);
         $driver->detail('orderId', self::ORDER)->amount('0.05')->purchase();
 
         $form = $driver->pay();
 
         $this->assertSame('https://example.com/pay', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
-        $this->assertSame(self::AMOUNT_RAW, $form->getInputs()['amount']);
-        $this->assertSame(self::REPRESENTATIVE, $form->getInputs()['representative']);
-        $this->assertSame(self::PAY_TO, $form->getInputs()['account']);
+        $this->assertSame(
+            [
+                'account' => self::PAY_TO,
+                'amount' => self::AMOUNT_RAW,
+                'representative' => self::REPRESENTATIVE,
+                'order' => self::ORDER,
+                'callback' => 'https://example.com/callback',
+            ],
+            $form->getInputs()
+        );
     }
 
     public function testPayFailsBeforeTheInvoiceIsPurchased(): void
     {
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException(PurchaseFailedException::class);
 
         $this->configuredDriver()->pay();
+    }
+
+    public function testPayNeedsAPaymentPage(): void
+    {
+        $driver = $this->configuredDriver(['paymentPageUrl' => '']);
+        $driver->amount('0.05')->purchase();
+
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('payment page');
+
+        $driver->pay();
     }
 
     public function testVerifyReturnsAReceiptForABoundExactSend(): void
@@ -237,6 +246,18 @@ class NanoTest extends DriverTestCase
         $this->expectException(PreviouslyVerifiedException::class);
 
         $second->verify();
+    }
+
+    public function testVerifyNeedsTheTransactionIdOfThePayment(): void
+    {
+        $driver = $this->configuredDriver([], new Invoice()->amount('0.05'));
+        $this->fakeHttp($driver, []);
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('The transaction id of the payment is missing.');
+
+        $driver->verify();
     }
 
     public function testVerifyNeedsABlockHash(): void

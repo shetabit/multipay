@@ -33,20 +33,21 @@ send block's *representative* to an account derived from the invoice (xno-bindin
 representative = nano account of SHA-256("xno-binding/v1/rep|" + orderId + "|" + payTo + "|" + amountRaw)
 ```
 
-`purchase()` works this out and stores it on the invoice; `paymentTerms()` returns it, with the amount in raw, as
-an x402 `exact` requirement on the `nano:mainnet` network for clients that pay without a page:
+`purchase()` works this out and keeps the terms of the send in the details of the invoice: `nanoPayTo`,
+`nanoAmountRaw` (the amount in raw) and `nanoRepresentative`.
 
 ```php
-$invoice = (new Invoice)->amount('0.05')->detail('orderId', 'order-0001');
+$invoice = new Invoice()->amount('0.05')->detail('orderId', 'order-0001');
 
 $payment->via('nano')->purchase($invoice, function ($driver, $transactionId) {
     // Store $transactionId (the order id) with the order.
-    // $driver->paymentTerms() is the x402 requirement to hand to a client that pays by itself.
+    // A client that pays without the payment page needs the terms of the send:
+    $representative = $driver->getInvoice()->getDetail('nanoRepresentative');
 });
 ```
 
-`pay()` sends the payer to `paymentPageUrl` with `account`, `amount` (raw), `representative` and `order`, for your
-page to show.
+`pay()` sends the payer to `paymentPageUrl` with `account`, `amount` (raw), `representative`, `order` and
+`callback`, for your page to show.
 
 ## Verifying
 

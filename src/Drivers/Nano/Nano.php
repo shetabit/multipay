@@ -65,54 +65,27 @@ class Nano extends Driver
     /**
      * Send the payer to the payment page of the merchant with the terms of the send.
      *
-     * @throws InvalidPaymentException
+     * @throws PurchaseFailedException
      */
     public function pay(): RedirectionForm
     {
         if (empty($this->settings->paymentPageUrl)) {
-            throw new InvalidPaymentException('The Nano driver has no payment page configured.');
+            throw new PurchaseFailedException('The Nano driver has no payment page configured.');
         }
 
-        $terms = $this->paymentTerms();
-
-        return $this->redirectWithForm($this->settings->paymentPageUrl, [
-            'account' => $terms['payTo'],
-            'amount' => $terms['amount'],
-            'representative' => $terms['extra']['representative'],
-            'order' => $terms['extra']['orderId'],
-            'callback' => (string) ($this->settings->callbackUrl ?? ''),
-        ], 'GET');
-    }
-
-    /**
-     * The terms of the purchased invoice as an x402 `exact` payment requirement on the `nano:mainnet` network, for
-     * clients (agents among them) that pay without a payment page.
-     *
-     * @return array<string, mixed> scheme, network, asset, amount (raw), payTo and extra (binding, orderId,
-     *                              representative)
-     *
-     * @throws InvalidPaymentException
-     */
-    public function paymentTerms(): array
-    {
         $representative = $this->invoice->getDetail('nanoRepresentative');
 
         if (empty($this->invoice->getTransactionId()) || !is_string($representative)) {
-            throw new InvalidPaymentException('The invoice has no Nano payment terms yet, purchase it first.');
+            throw new PurchaseFailedException('The invoice has no Nano payment terms yet, purchase it first.');
         }
 
-        return [
-            'scheme' => 'exact',
-            'network' => 'nano:mainnet',
-            'asset' => 'XNO',
+        return $this->redirectWithForm($this->settings->paymentPageUrl, [
+            'account' => (string) $this->invoice->getDetail('nanoPayTo'),
             'amount' => (string) $this->invoice->getDetail('nanoAmountRaw'),
-            'payTo' => (string) $this->invoice->getDetail('nanoPayTo'),
-            'extra' => [
-                'binding' => 'xno-binding/v1/rep',
-                'orderId' => (string) $this->invoice->getTransactionId(),
-                'representative' => $representative,
-            ],
-        ];
+            'representative' => $representative,
+            'order' => (string) $this->invoice->getTransactionId(),
+            'callback' => (string) ($this->settings->callbackUrl ?? ''),
+        ], 'GET');
     }
 
     /**
@@ -123,12 +96,7 @@ class Nano extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $orderId = (string) $this->invoice->getTransactionId();
-
-        if ($orderId === '') {
-            throw new InvalidPaymentException('The invoice has no transaction id to verify.');
-        }
-
+        $orderId = (string) $this->requireTransactionId();
         $hash = strtoupper(trim((string) (Request::input('hash') ?? $this->invoice->getDetail('nanoBlockHash'))));
 
         if (preg_match('/^[0-9A-F]{64}$/', $hash) !== 1) {
