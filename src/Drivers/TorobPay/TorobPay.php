@@ -277,10 +277,24 @@ class TorobPay extends Driver implements
             && is_array($body['response'] ?? null);
 
         if (!$successful) {
-            throw new $exception($body['error']['message'] ?? $failureMessage, $response->getStatusCode());
+            throw new $exception($this->errorMessage($body, $failureMessage), $response->getStatusCode());
         }
 
         return $body;
+    }
+
+    /**
+     * The message of an error answer: the documentation wraps it in error, the gateway in errorData.
+     */
+    private function errorMessage(mixed $body, string $default): string
+    {
+        foreach ([$body['error']['message'] ?? null, $body['errorData']['message'] ?? null] as $message) {
+            if (is_string($message) && $message !== '') {
+                return $message;
+            }
+        }
+
+        return $default;
     }
 
     /**
@@ -333,7 +347,7 @@ class TorobPay extends Driver implements
         $token = $body['access_token'] ?? null;
 
         if ($response->getStatusCode() !== 200 || !is_string($token) || $token === '') {
-            throw new $exception($body['error']['message'] ?? 'خطا در هنگام احراز هویت.');
+            throw new $exception($this->errorMessage($body, 'خطا در هنگام احراز هویت.'));
         }
 
         return $token;

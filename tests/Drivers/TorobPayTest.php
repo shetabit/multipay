@@ -445,6 +445,72 @@ class TorobPayTest extends DriverTestCase
         $driver->amount(1000)->purchase();
     }
 
+    /**
+     * The documentation names the envelope of an error "error", the gateway sends "errorData".
+     */
+    #[DataProvider('errorEnvelopes')]
+    public function testAStageFailsWithTheMessageOfEitherErrorEnvelope(string $envelope): void
+    {
+        $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse(['successful' => false, $envelope => ['message' => 'invalid input']], 400),
+            $this->jsonResponse(['successful' => false, $envelope => ['message' => 'invalid token']], 400),
+        ]);
+
+        try {
+            $driver->amount(1000)->purchase();
+
+            $this->fail('The purchase did not fail.');
+        } catch (PurchaseFailedException $exception) {
+            $this->assertSame('invalid input', $exception->getMessage());
+        }
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('invalid token');
+
+        $driver->verify();
+    }
+
+    #[DataProvider('errorEnvelopes')]
+    public function testTheLoginFailsWithTheMessageOfEitherErrorEnvelope(string $envelope): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->jsonResponse(['successful' => false, $envelope => ['message' => 'merchant inactive']], 403),
+        ]);
+
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('merchant inactive');
+
+        $driver->amount(1000)->purchase();
+    }
+
+    public function testAStageFailsWithItsOwnMessageWhenTheGatewayGivesNone(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->tokenResponse(),
+            $this->jsonResponse([
+                'successful' => false,
+                'error' => ['code' => 400, 'message' => '', 'data' => null, 'user_message' => ''],
+            ], 400),
+        ]);
+
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('خطا در هنگام درخواست برای پرداخت رخ داده است.');
+
+        $driver->amount(1000)->purchase();
+    }
+
+    public static function errorEnvelopes(): array
+    {
+        return [
+            'the envelope of the documentation' => ['error'],
+            'the envelope of the gateway' => ['errorData'],
+        ];
+    }
+
     public function testPurchaseFailsWhenTheGatewayCannotBeReached(): void
     {
         $driver = $this->driver();
