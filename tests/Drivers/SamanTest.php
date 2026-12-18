@@ -107,7 +107,7 @@ class SamanTest extends DriverTestCase
         } catch (InvalidPaymentException $exception) {
             $this->assertSame(-100, $exception->getCode());
             $this->assertSame(
-                ['ReverseTransaction', ['ref-1', $settings['merchantId'], $settings['password'], 5000]],
+                ['reverseTransaction1', ['ref-1', $settings['merchantId'], $settings['password'], 5000]],
                 $this->soapCalls[1]
             );
         }

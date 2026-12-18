@@ -155,6 +155,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   a later request needs the token as `detail('token', $token)` instead of `transactionId($token)`, and an application
   that looks the payment up by the token on the callback gets the `ResNum` from `purchase()` now, which the callback
   sends back as `ResNum`.
+- **Saman:** a payment of another amount than the invoice is reversed with `reverseTransaction1`, which takes the
+  password and the amount. The driver called `ReverseTransaction`, which reached `reverseTransaction`: that one takes a
+  username and a password, so the password went as the username and the amount as the password.
 - **Asanpardakht:** the verification looks the transaction up with the local invoice id that the gateway sends back to
   the callback as `invoice`, instead of the RefID returned by the purchase, which the gateway refused with
   "400 bad request". A callback whose transaction has another RefID than the payment is refused.
