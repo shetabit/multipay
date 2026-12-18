@@ -9,6 +9,7 @@ use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
 use DateTimeZone;
@@ -32,9 +33,6 @@ class Pasargad extends Driver
     /**
      * Pasargad(PEP) constructor.
      * Construct the class with the relevant settings.
-     *
-     * @param Invoice $invoice
-     * @param array|object $settings
      */
     public function __construct(Invoice $invoice, array|object $settings)
     {
@@ -62,24 +60,30 @@ class Pasargad extends Driver
      * Pay the Invoice
      *
      * @throws \DateMalformedStringException
-     * @throws InvalidPaymentException|GuzzleException
+     * @throws PurchaseFailedException|GuzzleException
      */
     public function pay(): RedirectionForm
     {
         $baseUrl = $this->settings->baseUrl;
 
-        $paymentResult = $this->request($baseUrl.'/api/payment/purchase', $this->getPreparedInvoiceData());
+        // the gateway registers the purchase only now, so a refusal fails the purchase
+        $paymentResult = $this->request(
+            $baseUrl.'/api/payment/purchase',
+            $this->getPreparedInvoiceData(),
+            'POST',
+            PurchaseFailedException::class
+        );
 
         $statusCode = $paymentResult['resultCode'] ?? null;
 
         if ($statusCode !== 0) {
             $errorMessage = $this->translateStatus($statusCode, $paymentResult['resultMsg'] ?? null);
 
-            throw new InvalidPaymentException($errorMessage, (int) $statusCode);
+            throw new PurchaseFailedException($errorMessage, (int) $statusCode);
         }
 
         if (empty($paymentResult['data']['url'])) {
-            throw new InvalidPaymentException($paymentResult['resultMsg'] ?? $this->getDefaultExceptionMessage());
+            throw new PurchaseFailedException($paymentResult['resultMsg'] ?? $this->getDefaultExceptionMessage());
         }
 
         $paymentUrl = $paymentResult['data']['url'];
@@ -146,9 +150,6 @@ class Pasargad extends Driver
 
     /**
      * Generate the payment's receipt
-     *
-     * @param array $verifyResult
-     * @param array $invoiceDetails
      */
     protected function createReceipt(array $verifyResult, array $invoiceDetails): Receipt
     {
@@ -177,10 +178,6 @@ class Pasargad extends Driver
 
     /**
      * Return response status message
-     *
-     * @param int|string|null $status
-     * @param string|null $fallbackMessage
-     * @return string
      */
     protected function translateStatus(int|string|null $status, ?string $fallbackMessage = null): string
     {
@@ -425,7 +422,7 @@ class Pasargad extends Driver
         $terminalCode = $this->settings->terminalCode;
         $amount = $this->convertAmountToRial($this->invoice->getAmount());
         $redirectAddress = $this->settings->callbackUrl;
-        $invoiceNumber = crc32($this->invoice->getUuid()) . random_int(0, time());
+        $invoiceNumber = (string) $this->numericUuid();
 
         $iranTime = new DateTime('now', new DateTimeZone('Asia/Tehran'));
         $invoiceDate = $iranTime->format('Y/m/d H:i:s');
@@ -448,10 +445,12 @@ class Pasargad extends Driver
     /**
      * Get action token
      *
-     * @throws InvalidPaymentException
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the gateway refuses
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
      * @throws GuzzleException
      */
-    protected function getToken(): string
+    protected function getToken(string $exception = InvalidPaymentException::class): string
     {
         $baseUrl = $this->settings->baseUrl;
         $userName = $this->settings->userName;
@@ -476,11 +475,11 @@ class Pasargad extends Driver
         if ($statusCode !== 0) {
             $errorMessage = $this->translateStatus($statusCode, $result['resultMsg'] ?? 'Invalid Authentication');
 
-            throw new InvalidPaymentException($errorMessage, (int) $statusCode);
+            throw new $exception($errorMessage, (int) $statusCode);
         }
 
         if (empty($result['token'])) {
-            throw new InvalidPaymentException($result['resultMsg'] ?? 'Invalid Authentication');
+            throw new $exception($result['resultMsg'] ?? 'Invalid Authentication');
         }
 
         return $result['token'];
@@ -489,13 +488,19 @@ class Pasargad extends Driver
     /**
      * Make request to Pasargad's Api
      *
-     * @throws InvalidPaymentException
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the gateway refuses
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
      * @throws GuzzleException
      */
-    protected function request(string $url, array $body, string $method = 'POST'): array
-    {
+    protected function request(
+        string $url,
+        array $body,
+        string $method = 'POST',
+        string $exception = InvalidPaymentException::class
+    ): array {
         $body = json_encode($body);
-        $token = $this->getToken();
+        $token = $this->getToken($exception);
 
         $response = $this->client->request(
             'POST',
@@ -515,7 +520,7 @@ class Pasargad extends Driver
         $statusCode = $result['resultCode'] ?? null;
         if ($statusCode !== 0) {
             $errorMessage = $this->translateStatus($statusCode, $result['resultMsg'] ?? null);
-            throw new InvalidPaymentException($errorMessage, (int) $statusCode);
+            throw new $exception($errorMessage, (int) $statusCode);
         }
 
         return $result;

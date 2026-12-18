@@ -75,6 +75,17 @@ class SadadTest extends DriverTestCase
         $this->assertSame('09120000000', $body['UserId']);
     }
 
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsTheOrderId(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid(1234));
+        $this->fakeHttp($driver, [$this->jsonResponse(['ResCode' => 0, 'Token' => 'token-1'])]);
+
+        $driver->amount(1000)->purchase();
+
+        $this->assertSame(1234, $this->requestJson()['OrderId']);
+        $this->assertSame(1234, $driver->getInvoice()->getUuid());
+    }
+
     public function testPurchaseUsesThePaymentByIdentityEndpointInThatMode(): void
     {
         $driver = $this->driver(['mode' => 'paymentByIdentity']);

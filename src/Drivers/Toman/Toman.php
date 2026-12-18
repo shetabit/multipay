@@ -9,6 +9,7 @@ use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Request;
 
 class Toman extends Driver
@@ -62,7 +63,7 @@ class Toman extends Driver
             $this->invoice->transactionId($result['trace_number']);
             return $this->invoice->getTransactionId();
         }
-        throw new InvalidPaymentException('پرداخت با مشکل مواجه شد، لطفا با ما در ارتباط باشید');
+        throw new PurchaseFailedException('پرداخت با مشکل مواجه شد، لطفا با ما در ارتباط باشید');
     }
 
     // Redirect into bank using transactionId, to complete the payment.
@@ -106,7 +107,7 @@ class Toman extends Driver
      *
      * @param $referenceId
      */
-    public function createReceipt(string|int $referenceId): Receipt
+    protected function createReceipt(string|int $referenceId): Receipt
     {
         return new Receipt('toman', $referenceId);
     }

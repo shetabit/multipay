@@ -2,15 +2,17 @@
 
 namespace Shetabit\Multipay\Contracts;
 
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+
 /**
- * A driver whose gateway can reverse a payment as a whole.
+ * A driver that can reverse a verified payment, which most gateways allow until they settle it.
  */
 interface Reversible
 {
     /**
-     * Reverse the payment.
+     * Reverse the verified payment, which gives its whole amount back to the payer.
      *
-     * @return array the answer of the gateway
+     * @throws InvalidPaymentException
      */
-    public function reverse() : array;
+    public function reverse(): ReceiptInterface;
 }

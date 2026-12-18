@@ -2,6 +2,7 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Rayanpay\Rayanpay;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -128,16 +129,39 @@ class RayanpayTest extends DriverTestCase
         $driver->detail('mobile', '989121112233')->amount(10000)->purchase();
     }
 
-    public function testPurchaseFailsWithTheTranslatedStatusOfTheGateway(): void
-    {
-        $this->server->queue([$this->stubResponse(['error' => 'unauthorized'], 401)]);
+    #[DataProvider('refusedPurchaseRequests')]
+    public function testPurchaseFailsWithTheTranslatedStatusOfTheGateway(
+        array $answers,
+        string $message,
+        int $code
+    ): void {
+        $this->server->queue(array_map(fn (array $answer) => $this->stubResponse(...$answer), $answers));
 
         $driver = $this->driver();
 
-        $this->expectException(InvalidPaymentException::class);
-        $this->expectExceptionMessage('کد کاربری/رمز عبور /کلاینت/آی پی نامعتبر است');
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage($message);
+        $this->expectExceptionCode($code);
 
         $driver->detail('mobile', '989121112233')->amount(20000)->purchase();
+    }
+
+    public static function refusedPurchaseRequests(): array
+    {
+        $token = [['accessToken' => 'the-token'], 200];
+
+        return [
+            'token request' => [
+                [[['error' => 'unauthorized'], 401]],
+                'کد کاربری/رمز عبور /کلاینت/آی پی نامعتبر است',
+                401,
+            ],
+            'payment start request' => [
+                [$token, $token, [['error' => 'payment failed'], 601]],
+                'اتصال به درگاه خطا دارد (پرداخت ناموفق)',
+                601,
+            ],
+        ];
     }
 
     public function testPayPostsTheReferenceIdOfThePurchaseToTheGateway(): void
@@ -181,19 +205,34 @@ class RayanpayTest extends DriverTestCase
         $this->assertSame(http_build_query($_POST), $body['content']);
     }
 
-    public function testVerifyFailsWithTheTranslatedStatusOfTheGateway(): void
+    #[DataProvider('refusedVerificationRequests')]
+    public function testVerifyFailsWithTheTranslatedStatusOfTheGateway(array $answers, string $message, int $code): void
     {
-        $this->server->queue([
-            $this->stubResponse(['accessToken' => 'the-token']),
-            $this->stubResponse(['error' => 'payment failed'], 601),
-        ]);
+        $this->server->queue(array_map(fn (array $answer) => $this->stubResponse(...$answer), $answers));
 
         $driver = $this->driver([], (new Invoice)->transactionId('12345'));
 
         $this->expectException(InvalidPaymentException::class);
-        $this->expectExceptionMessage('پرداخت ناموفق');
+        $this->expectExceptionMessage($message);
+        $this->expectExceptionCode($code);
 
         $driver->verify();
+    }
+
+    public static function refusedVerificationRequests(): array
+    {
+        return [
+            'token request' => [
+                [[['error' => 'unauthorized'], 401]],
+                'کد کاربری/رمز عبور /کلاینت/آی پی نامعتبر است',
+                401,
+            ],
+            'payment parse request' => [
+                [[['accessToken' => 'the-token'], 200], [['error' => 'payment failed'], 601]],
+                'پرداخت ناموفق',
+                601,
+            ],
+        ];
     }
 
     /**

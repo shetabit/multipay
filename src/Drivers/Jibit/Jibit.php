@@ -86,19 +86,23 @@ class Jibit extends Driver
      * Verify payment
      *
      * @throws InvalidPaymentException
-     * @throws PurchaseFailedException
      */
     public function verify(): ReceiptInterface
     {
         $purchaseId = $this->invoice->getTransactionId();
 
-        $requestResult = $this->jibit->paymentVerify($purchaseId);
+        try {
+            $requestResult = $this->jibit->paymentVerify($purchaseId);
 
-        if (! empty($requestResult['status']) && $requestResult['status'] === 'SUCCESSFUL') {
-            $order = $this->jibit->getOrderById($purchaseId);
+            if (! empty($requestResult['status']) && $requestResult['status'] === 'SUCCESSFUL') {
+                $order = $this->jibit->getOrderById($purchaseId);
 
-            $receipt = new Receipt('jibit', $purchaseId);
-            return $receipt->detail('payerCard', $order['elements']['payerCardNumber'] ?? '');
+                $receipt = new Receipt('jibit', $purchaseId);
+                return $receipt->detail('payerCard', $order['elements']['payerCardNumber'] ?? '');
+            }
+        } catch (PurchaseFailedException $exception) {
+            // the client fails every request with a PurchaseFailedException, also during the verification
+            throw new InvalidPaymentException($exception->getMessage(), $exception->getCode(), $exception);
         }
 
         throw new InvalidPaymentException('Payment encountered an issue.');

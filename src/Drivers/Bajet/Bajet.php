@@ -8,12 +8,13 @@ use GuzzleHttp\RequestOptions;
 use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
-use Shetabit\Multipay\Contracts\Refundable;
-use Shetabit\Multipay\Contracts\Reversible;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
@@ -22,7 +23,7 @@ use UnitEnum;
 /**
  * Bajet credit payments, following the provider's WooCommerce API flow.
  */
-class Bajet extends Driver implements Refundable, Reversible
+class Bajet extends Driver implements Inquirable
 {
     /**
      * The statuses of a payment the gateway has settled, compared in lower case.
@@ -137,7 +138,8 @@ class Bajet extends Driver implements Refundable, Reversible
                 'orderId', 'status', 'finalStatus', 'amount', 'creditAmount', 'cashAmount',
             ]));
             $details['apiCurrency'] = $this->settings->apiCurrency;
-            return (new Receipt('bajet', $referenceId))->detail($details);
+
+            return new Receipt('bajet', $referenceId)->detail($details);
         } catch (RuntimeException $exception) {
             throw new InvalidPaymentException($exception->getMessage(), $exception->getCode());
         }
@@ -146,14 +148,24 @@ class Bajet extends Driver implements Refundable, Reversible
     /**
      * Read the gateway status using the stored reference, without settling a payment.
      */
-    public function inquiry(): array
+    public function inquiry(): Inquiry
     {
         try {
             $referenceId = $this->text($this->invoice->getTransactionId());
             $result = $this->authedRequest('inquiry', ['referenceId' => $referenceId]);
             $this->checkIdentity($result, $referenceId);
 
-            return $result;
+            $status = match ($result['finalStatus'] ?? null) {
+                'INIT', 'PEND' => PaymentStatus::PENDING,
+                'SUCCESS' => PaymentStatus::PAID,
+                'VERIFIED' => PaymentStatus::SETTLED,
+                'REVERSE' => PaymentStatus::REVERSED,
+                'REFUND' => PaymentStatus::REFUNDED,
+                'FAILED' => PaymentStatus::FAILED,
+                default => PaymentStatus::UNKNOWN,
+            };
+
+            return new Inquiry('bajet', $status)->detail($result);
         } catch (RuntimeException $exception) {
             throw new InvalidPaymentException($exception->getMessage(), $exception->getCode());
         }
@@ -293,7 +305,7 @@ class Bajet extends Driver implements Refundable, Reversible
         }
         try {
             return $this->client->request($method, rtrim($baseUrl, '/').'/api/v1/jetpay/'.$operation, $options);
-        } catch (GuzzleException $exception) {
+        } catch (GuzzleException) {
             // Do not expose credentials, tokens, or request bodies in exception messages.
             throw new RuntimeException('Unable to contact Bajet. Check transaction status before retrying.');
         }

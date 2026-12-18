@@ -191,23 +191,29 @@ try {
 
 ## استعلام و بازیابی وضعیت
 
-برای خواندن وضعیت تراکنش، یک نمونه درایور با شناسه ذخیره‌شده بسازید:
+برای خواندن وضعیت تراکنش، `inquiry()` را با شناسه ذخیره‌شده فراخوانی کنید:
 
 <div dir="ltr">
 
 ```php
-use Shetabit\Multipay\Drivers\Bajet\Bajet;
-use Shetabit\Multipay\Invoice;
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Payment;
 
-$invoice = (new Invoice)
+$inquiry = (new Payment($config))->via('bajet')
     ->transactionId($storedReferenceId)
-    ->detail('orderId', $storedOrderId);
+    ->detail('orderId', $storedOrderId)
+    ->inquiry();
 
-$driver = new Bajet($invoice, $config['drivers']['bajet']);
-$result = $driver->inquiry();
+if ($inquiry->getStatus() === PaymentStatus::PAID) {
+    // پرداخت انجام شده، اما هنوز تأیید نشده است.
+}
+
+$finalStatus = $inquiry->getDetail('finalStatus'); // پاسخ باجت، بدون تغییر.
 ```
 
 </div>
+
+وضعیت استعلام از `finalStatus` باجت گرفته می‌شود: `INIT` و `PEND` به `PENDING`، `SUCCESS` به `PAID`، `VERIFIED` به `SETTLED`، `REVERSE` به `REVERSED`، `REFUND` به `REFUNDED`، `FAILED` به `FAILED` و هر مقدار دیگر به `UNKNOWN`.
 
 `inquiry()` وضعیت را می‌خواند و جایگزین تأیید نهایی نیست. بعد از timeout ممکن است درخواست در سمت درگاه اجرا شده باشد؛ پیش از تکرار عملیات، وضعیت را بررسی کنید. اگر هنگام ایجاد سفارش هنوز `referenceId` دریافت نشده، پیگیری را با شناسه سفارش محلی و پشتیبانی باجت انجام دهید.
 

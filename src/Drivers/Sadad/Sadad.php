@@ -48,7 +48,7 @@ class Sadad extends Driver
     public function purchase(): string|int|null
     {
         $terminalId = $this->settings->terminalId;
-        $orderId = crc32($this->invoice->getUuid());
+        $orderId = $this->numericUuid();
         $amount = $this->convertAmountToRial($this->invoice->getAmount());
         $key = $this->settings->key;
 

@@ -4,16 +4,20 @@ namespace Shetabit\Multipay\Drivers\Xendit;
 
 use Exception;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
 
-class Xendit extends Driver
+class Xendit extends Driver implements Inquirable
 {
     protected Client $client;
     protected string $invoiceId;
@@ -193,18 +197,30 @@ class Xendit extends Driver
     }
 
     /**
-     * Retrieve the details of an invoice from the gateway.
-     *
-     * This must not be named `getInvoice()`: that method belongs to the driver
-     * contract, where it hands out the invoice the driver is working on.
+     * @throws InvalidPaymentException
      */
-    public function fetchInvoice(string|null $invoiceId = null): array
+    public function inquiry(): Inquiry
     {
+        $invoiceId = $this->requireTransactionId();
+
         try {
-            $response = $this->client->get("v2/invoices/{$invoiceId}");
-            return json_decode((string) $response->getBody(), true);
-        } catch (InvalidPaymentException $e) {
+            $result = json_decode((string) $this->client->get("v2/invoices/{$invoiceId}")->getBody(), true);
+        } catch (GuzzleException $e) {
             throw new InvalidPaymentException('Failed to get invoice: ' . $e->getMessage(), $e->getCode(), $e);
         }
+
+        if (!is_array($result)) {
+            throw new InvalidPaymentException('Invalid invoice response.');
+        }
+
+        $status = match (strtoupper((string) ($result['status'] ?? ''))) {
+            'PENDING' => PaymentStatus::PENDING,
+            'PAID' => PaymentStatus::PAID,
+            'SETTLED' => PaymentStatus::SETTLED,
+            'EXPIRED' => PaymentStatus::FAILED,
+            default => PaymentStatus::UNKNOWN,
+        };
+
+        return new Inquiry('xendit', $status)->detail($result);
     }
 }
