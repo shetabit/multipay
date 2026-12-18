@@ -1,8 +1,10 @@
 # Bajet credit payments (JETPAY)
 
-The `bajet` driver implements authentication, order creation, redirection, inquiry,
-and final verification from the JETPAY v1.3.2 merchant API. It does not implement
-refund or reversal endpoints, which are absent from that version.
+The `bajet` driver implements authentication, order creation, redirection, final
+verification and inquiry of Bajet's JETPAY merchant API. It does not implement
+refund or reversal endpoints, which are absent from v1.3.2 of that API.
+
+A step-by-step guide in Persian is available in [README-FA.md](README-FA.md).
 
 ## Configuration
 
@@ -57,10 +59,11 @@ $payment->via('bajet')->purchase($invoice, function ($driver, $referenceId) {
 echo $payment->pay()->render();
 ```
 
-The `mobile` detail is required. `orderId` is a string; when omitted, the driver
-uses the invoice UUID. Optional details are `nationalId` and `basketItems`, a list
-of items containing a string `brand`, numeric `productType`, and positive integer
-`count`. Obtain the product type values applicable to your merchant from Bajet.
+`orderId` is a string; when omitted, the driver uses the invoice UUID. Optional
+details are `mobile`, `nationalId` and `basketItems`, a list of items containing a
+string `brand`, numeric `productType`, and positive integer `count`. Obtain the
+product type values applicable to your merchant from Bajet. Leave an optional
+detail out rather than sending it empty.
 
 The API returns the transaction reference and a complete `referUrl`. The driver
 stores the latter as the invoice detail `bajetReferUrl`; preserve this detail if
@@ -122,13 +125,20 @@ The status of the inquiry maps the `finalStatus` of Bajet: `INIT` and `PEND` to
 
 Inquiry reads status and does not settle a payment. After an ambiguous timeout,
 reconcile using the stored reference before retrying. The driver does not
-automatically retry order creation or settlement. If order creation timed out
-before a reference was received, consult the provider using your local order ID.
+automatically retry order creation or settlement after a timeout or a network
+error. If order creation timed out before a reference was received, consult the
+provider using your local order ID.
 
-Authentication is lazy, with a fresh token for each public API operation and one
-shared token for inquiry plus verification. No token is cached across merchants
-or persisted to disk. HTTP redirects are disabled, TLS verification stays on,
-and requests have 10-second connection and 30-second total timeouts.
+Authentication is lazy: every request to the gateway logs in first and uses its
+token for that request only, so `verify()` logs in once for the inquiry and once
+for the verification. No token is kept on the driver, cached across merchants or
+persisted to disk. When the gateway answers `401`, the driver logs in again and
+sends the same request once more; a `403` is not sent again. HTTP redirects are
+disabled, TLS verification stays on, and requests have 10-second connection and
+80-second total timeouts. To check the credentials of a terminal on their own,
+extend the driver and call its protected `checkAuthentication()`: it logs in
+without creating an order, and throws `PurchaseFailedException` when the login
+fails.
 
 Purchase failures raise `PurchaseFailedException`; verification/inquiry failures
 raise `InvalidPaymentException`. Documented numeric gateway error codes are

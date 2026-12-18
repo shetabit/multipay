@@ -97,6 +97,13 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
   The features throw `InvalidPaymentException` when the gateway refuses them or can not be reached, also where they
   threw `PurchaseFailedException` before.
+- **Bajet:** the mobile number is optional when an order is created.
+- **Bajet:** every operation authenticates on its own and keeps no token in the driver, so a driver shared by an event
+  loop holds no state between requests. A `401` gets a new token and the request is sent once more; a `403` is not
+  retried.
+- **Bajet:** requests wait up to 80 seconds for the gateway instead of 30. An answer counts as successful with any `2xx`
+  status and `success: true`, unless its body has a `status` of 400 or more; before, it needed a `200` and a `status` of
+  `200`.
 - **Breaking:** the helper methods that were public by accident are `protected` or `private`: `token()`,
   `verifyTransaction()`, `settlement()`, `transactionResult()`, `cardHash()` and `getTime()` of Asanpardakht,
   `getPaymentUrl()`, `setPaymentUrl()` and `ApiCall()` (now `apiCall()`) of Azki, `token()` and `verifyTransaction()`
