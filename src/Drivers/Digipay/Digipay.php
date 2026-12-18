@@ -57,7 +57,6 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
         $this->invoice($invoice);
         $this->settings = (object) $settings;
         $this->client = new Client();
-        $this->oauthToken = $this->oauth();
     }
 
     /**
@@ -107,7 +106,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
                     RequestOptions::HEADERS => [
                         'Agent' => $this->invoice->getDetail('agent') ?? 'WEB',
                         'Content-Type' => 'application/json',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
+                        'Authorization' => 'Bearer '.$this->oauthToken(PurchaseFailedException::class),
                         'Digipay-Version' => self::VERSION,
                     ],
                     RequestOptions::HTTP_ERRORS => false,
@@ -152,7 +151,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
                 RequestOptions::QUERY => ['type' => $digipayTicketType],
                 RequestOptions::HEADERS => [
                     'Accept' => 'application/json',
-                    'Authorization' => 'Bearer '.$this->oauthToken,
+                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
                 ],
                 RequestOptions::HTTP_ERRORS => false,
             ]
@@ -169,49 +168,65 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
     }
 
     /**
-     * @throws PurchaseFailedException
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the login fails
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
      */
-    protected function oauth() : string
+    protected function oauth(string $exception) : string
     {
-        $response = $this
-            ->client
-            ->request(
-                'POST',
-                $this->settings->apiPaymentUrl.self::OAUTH_URL,
-                [
-                    RequestOptions::HEADERS => [
-                        'Authorization' => 'Basic '.base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}"),
-                    ],
-                    RequestOptions::MULTIPART => [
-                        [
-                            'name' => 'username',
-                            'contents' => $this->settings->username,
+        try {
+            $response = $this
+                ->client
+                ->request(
+                    'POST',
+                    $this->settings->apiPaymentUrl.self::OAUTH_URL,
+                    [
+                        RequestOptions::HEADERS => [
+                            'Authorization' => 'Basic '.base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}"),
                         ],
-                        [
-                            'name' => 'password',
-                            'contents' => $this->settings->password,
+                        RequestOptions::MULTIPART => [
+                            [
+                                'name' => 'username',
+                                'contents' => $this->settings->username,
+                            ],
+                            [
+                                'name' => 'password',
+                                'contents' => $this->settings->password,
+                            ],
+                            [
+                                'name' => 'grant_type',
+                                'contents' => 'password',
+                            ],
                         ],
-                        [
-                            'name' => 'grant_type',
-                            'contents' => 'password',
-                        ],
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
+                        RequestOptions::HTTP_ERRORS => false,
+                    ]
+                );
+        } catch (GuzzleException $guzzleException) {
+            throw new $exception('خطا در هنگام احراز هویت.', 0, $guzzleException);
+        }
 
         if ($response->getStatusCode() !== 200) {
             if ($response->getStatusCode() === 401) {
-                throw new PurchaseFailedException('خطا نام کاربری یا رمز عبور شما اشتباه می‌باشد.');
+                throw new $exception('خطا نام کاربری یا رمز عبور شما اشتباه می‌باشد.');
             }
-            throw new PurchaseFailedException('خطا در هنگام احراز هویت.');
+            throw new $exception('خطا در هنگام احراز هویت.');
         }
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        $this->oauthToken = $body['access_token'];
-
         return $body['access_token'];
+    }
+
+    /**
+     * The access token of the merchant, which logs in on the first request.
+     *
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the login fails
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
+     */
+    protected function oauthToken(string $exception): string
+    {
+        return $this->oauthToken ??= $this->oauth($exception);
     }
 
     /**
@@ -312,7 +327,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
             [
                 RequestOptions::HEADERS => [
                     'Accept' => 'application/json',
-                    'Authorization' => 'Bearer '.$this->oauthToken,
+                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
                 ],
                 RequestOptions::HTTP_ERRORS => false,
             ]
@@ -343,7 +358,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
                 RequestOptions::QUERY => ['type' => $type],
                 RequestOptions::HEADERS => [
                     'Content-Type' => 'application/json;charset=UTF-8',
-                    'Authorization' => 'Bearer '.$this->oauthToken,
+                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
                 ],
                 RequestOptions::HTTP_ERRORS => false,
             ]);

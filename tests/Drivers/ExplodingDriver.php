@@ -6,8 +6,8 @@ use LogicException;
 use Shetabit\Multipay\Invoice;
 
 /**
- * A driver that fails while it is being constructed, like the drivers that
- * authenticate with their gateway in their constructor when it is not reachable.
+ * A driver that fails while it is being constructed, like a custom driver that
+ * talks to its gateway in its constructor when the gateway is not reachable.
  */
 class ExplodingDriver extends BarDriver
 {

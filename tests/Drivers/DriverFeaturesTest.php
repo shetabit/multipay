@@ -68,8 +68,7 @@ class DriverFeaturesTest extends TestCase
     }
 
     /**
-     * Drivers that authenticate while they are being constructed are among
-     * these, so the features of a driver must be known without creating it.
+     * The features of a driver are known from its class, without creating it.
      */
     #[DataProvider('featuresOfTheDrivers')]
     public function testThePaymentKnowsTheFeaturesOfADriver(string $driver, array $features): void

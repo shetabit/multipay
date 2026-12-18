@@ -73,7 +73,6 @@ class SnappPay extends Driver implements
         $this->invoice($invoice);
         $this->settings = (object) $settings;
         $this->client = new Client();
-        $this->oauthToken = $this->oauth();
     }
 
     /**
@@ -122,7 +121,7 @@ class SnappPay extends Driver implements
                     RequestOptions::BODY => json_encode($data),
                     RequestOptions::HEADERS => [
                         'Content-Type' => 'application/json',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
+                        'Authorization' => 'Bearer '.$this->oauthToken(PurchaseFailedException::class),
                     ],
                     RequestOptions::HTTP_ERRORS => false,
                 ]
@@ -160,6 +159,9 @@ class SnappPay extends Driver implements
             'paymentToken' => $this->invoice->getTransactionId(),
         ];
 
+        // logs in first, so a failed login is not taken for a timeout of the verification
+        $token = $this->oauthToken(InvalidPaymentException::class);
+
         try {
             $response = $this
                 ->client
@@ -170,7 +172,7 @@ class SnappPay extends Driver implements
                         RequestOptions::BODY => json_encode($data),
                         RequestOptions::HEADERS => [
                             'Content-Type' => 'application/json',
-                            'Authorization' => 'Bearer '.$this->oauthToken,
+                            'Authorization' => 'Bearer '.$token,
                         ],
                         RequestOptions::HTTP_ERRORS => false,
                     ]
@@ -202,36 +204,54 @@ class SnappPay extends Driver implements
     }
 
     /**
-     * @throws PurchaseFailedException
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the login fails
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
      */
-    protected function oauth() : string
+    protected function oauth(string $exception) : string
     {
-        $response = $this
-            ->client
-            ->post(
-                $this->settings->apiPaymentUrl.self::OAUTH_URL,
-                [
-                    RequestOptions::HEADERS => [
-                        'Authorization' => 'Basic '.base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}"),
-                    ],
-                    RequestOptions::FORM_PARAMS => [
-                        'grant_type' => 'password',
-                        'scope' => 'online-merchant',
-                        'username' => $this->settings->username,
-                        'password' => $this->settings->password,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                    RequestOptions::TIMEOUT => 10, // 10 seconds
-                ]
-            );
+        try {
+            $response = $this
+                ->client
+                ->post(
+                    $this->settings->apiPaymentUrl.self::OAUTH_URL,
+                    [
+                        RequestOptions::HEADERS => [
+                            'Authorization' => 'Basic '.base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}"),
+                        ],
+                        RequestOptions::FORM_PARAMS => [
+                            'grant_type' => 'password',
+                            'scope' => 'online-merchant',
+                            'username' => $this->settings->username,
+                            'password' => $this->settings->password,
+                        ],
+                        RequestOptions::HTTP_ERRORS => false,
+                        RequestOptions::TIMEOUT => 10, // 10 seconds
+                    ]
+                );
+        } catch (GuzzleException $guzzleException) {
+            throw new $exception('خطا در هنگام احراز هویت.', 0, $guzzleException);
+        }
 
         if ($response->getStatusCode() !== 200) {
-            throw new PurchaseFailedException('خطا در هنگام احراز هویت.');
+            throw new $exception('خطا در هنگام احراز هویت.');
         }
 
         $body = json_decode($response->getBody()->getContents(), true);
 
         return $body['access_token'];
+    }
+
+    /**
+     * The access token of the merchant, which logs in on the first request.
+     *
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the login fails
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
+     */
+    protected function oauthToken(string $exception): string
+    {
+        return $this->oauthToken ??= $this->oauth($exception);
     }
 
     /**
@@ -371,7 +391,7 @@ class SnappPay extends Driver implements
             $response = $this->client->request($method, $this->settings->apiPaymentUrl.$path, $options + [
                 RequestOptions::HEADERS => [
                     'Accept' => 'application/json',
-                    'Authorization' => 'Bearer '.$this->oauthToken,
+                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
                 ],
                 RequestOptions::HTTP_ERRORS => false,
             ]);

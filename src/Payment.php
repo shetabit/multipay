@@ -446,8 +446,8 @@ class Payment
     /**
      * Retrieve the driver instance, provided its driver supports the given feature.
      *
-     * The support is checked before the driver is created, because some
-     * drivers talk to their gateway while they are being constructed.
+     * The support is checked before the driver is created, because a custom
+     * driver may talk to its gateway while it is being constructed.
      *
      * @throws FeatureNotSupportedException
      */
