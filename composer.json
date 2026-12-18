@@ -96,7 +96,7 @@
     "require-dev": {
         "phpstan/phpstan": "^2.2",
         "phpunit/phpunit": "^13.3",
-        "rector/rector": "^2.6",
+        "rector/rector": "^2.9",
         "squizlabs/php_codesniffer": "^4.0"
     },
     "conflict": {

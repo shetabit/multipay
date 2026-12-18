@@ -60,7 +60,7 @@ class Payment
      */
     public static function getDefaultConfigPath() : string
     {
-        return dirname(__DIR__).'/config/payment.php';
+        return __DIR__.'/../config/payment.php';
     }
 
     /**
