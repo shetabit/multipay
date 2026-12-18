@@ -372,6 +372,61 @@ class TorobPayTest extends DriverTestCase
         );
     }
 
+    public function testPurchaseReadsTheOldKeysOfTheCart(): void
+    {
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
+        $this->fakeHttp($driver, [$this->tokenResponse(), $this->purchaseResponse()]);
+
+        $driver
+            ->detail([
+                'tax_amount' => 90,
+                'shipping_amount' => 50,
+                'is_tax_included' => true,
+                'is_shipment_included' => false,
+                'cartItems' => [
+                    [
+                        'id' => 1,
+                        'title' => 'a product',
+                        'quantity' => '2',
+                        'price' => 500,
+                        'category' => 'books',
+                        'comission_type' => '0',
+                    ],
+                    [
+                        'id' => 2,
+                        'name' => 'the new name',
+                        'title' => 'the old name',
+                        'count' => 1,
+                        'amount' => 300,
+                        'category' => 'books',
+                    ],
+                ],
+            ])
+            ->amount(1000)
+            ->purchase();
+
+        $cart = $this->requestJson(1)['cartList'][0];
+
+        $this->assertSame(900, $cart['taxAmount']);
+        $this->assertSame(500, $cart['shippingAmount']);
+        $this->assertTrue($cart['isTaxIncluded']);
+        $this->assertFalse($cart['isShipmentIncluded']);
+        $this->assertArrayNotHasKey('tax_amount', $cart);
+        $this->assertSame(
+            [
+                'id' => '1',
+                'name' => 'a product',
+                'count' => 2,
+                'amount' => 5000,
+                'category' => 'books',
+                'commissionType' => 0,
+            ],
+            $cart['cartItems'][0]
+        );
+        $this->assertSame('the new name', $cart['cartItems'][1]['name']);
+        $this->assertArrayNotHasKey('commissionType', $cart['cartItems'][1]);
+    }
+
     public function testPurchaseFailsWithTheMessageOfTheGateway(): void
     {
         $driver = $this->driver();

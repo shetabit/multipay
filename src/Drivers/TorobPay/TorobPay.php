@@ -49,15 +49,15 @@ class TorobPay extends Driver implements
     private const int TIMEOUT = 10;
 
     /**
-     * Optional cart fields: amounts are converted to rial, the others are cast to bool.
+     * Optional cart fields, with the old name of their detail: amounts go out in rial, the others as bool.
      *
-     * @var array<string, bool> field => is an amount
+     * @var array<string, array{string, bool}> field => [old name, is an amount]
      */
     private const array OPTIONAL_CART_FIELDS = [
-        'taxAmount' => true,
-        'shippingAmount' => true,
-        'isTaxIncluded' => false,
-        'isShipmentIncluded' => false,
+        'taxAmount' => ['tax_amount', true],
+        'shippingAmount' => ['shipping_amount', true],
+        'isTaxIncluded' => ['is_tax_included', false],
+        'isShipmentIncluded' => ['is_shipment_included', false],
     ];
 
     /**
@@ -355,8 +355,8 @@ class TorobPay extends Driver implements
     {
         $optionalCartFields = [];
 
-        foreach (self::OPTIONAL_CART_FIELDS as $field => $isAmount) {
-            $value = $this->invoice->getDetail($field);
+        foreach (self::OPTIONAL_CART_FIELDS as $field => [$oldName, $isAmount]) {
+            $value = $this->invoice->getDetail($field) ?? $this->invoice->getDetail($oldName);
 
             if ($value !== null) {
                 $optionalCartFields[$field] = $isAmount ? $this->toRial($value) : (bool) $value;
@@ -368,20 +368,25 @@ class TorobPay extends Driver implements
                 'cartId' => (string) $this->invoice->getUuid(),
                 'totalAmount' => $this->invoiceAmount(),
                 ...$optionalCartFields,
-                'cartItems' => array_map(
-                    fn (array $item): array => [
-                        'id' => (string) $item['id'],
-                        'name' => $item['name'],
-                        'count' => (int) $item['count'],
-                        'amount' => $this->toRial($item['amount']),
-                        'category' => $item['category'],
-                        ...(isset($item['commissionType']) && $item['commissionType'] !== ''
-                            ? ['commissionType' => (int) $item['commissionType']]
-                            : []),
-                    ],
-                    $this->invoice->getDetail('cartItems') ?? []
-                ),
+                'cartItems' => array_map($this->cartItem(...), $this->invoice->getDetail('cartItems') ?? []),
             ],
+        ];
+    }
+
+    /**
+     * An item of the cart, read from its documented keys or from the old ones.
+     */
+    private function cartItem(array $item): array
+    {
+        $commissionType = $item['commissionType'] ?? $item['comission_type'] ?? '';
+
+        return [
+            'id' => (string) $item['id'],
+            'name' => $item['name'] ?? $item['title'],
+            'count' => (int) ($item['count'] ?? $item['quantity']),
+            'amount' => $this->toRial($item['amount'] ?? $item['price']),
+            'category' => $item['category'],
+            ...($commissionType !== '' ? ['commissionType' => (int) $commissionType] : []),
         ];
     }
 
