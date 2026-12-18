@@ -167,7 +167,7 @@ class Irankish extends Driver
         // the callback only says that the customer paid: the payment is verified when the gateway confirms it
         $response = json_decode($result, true);
         if (!is_array($response)
-            || ($response['responseCode'] ?? null) != '00'
+            || ($response['responseCode'] ?? null) !== '00'
             || ($response['status'] ?? true) === false
         ) {
             $this->notVerified(is_array($response) ? ($response['responseCode'] ?? null) : null);
@@ -253,7 +253,7 @@ class Irankish extends Driver
             929 => 'شناسه پرداخت ارائه شده با توجه به الگوریتم متناظر نا معتبر می باشد)Tokenization(',
             930 => 'کد ملی ارائه شده نا معتبر می باشد)Tokenization('
         ];
-        if (array_key_exists($status, $translations)) {
+        if ($status !== null && array_key_exists($status, $translations)) {
             throw new InvalidPaymentException($translations[$status], (int)$status);
         }
         throw new InvalidPaymentException('خطای ناشناخته ای رخ داده است.', (int)$status);
