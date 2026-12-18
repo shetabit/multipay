@@ -301,7 +301,7 @@ class DigipayTest extends DriverTestCase
 
     public function testVerifyReturnsAReceipt(): void
     {
-        $this->fakeRequest(['type' => 11, 'trackingCode' => 'tracking-1']);
+        $this->fakeRequest(['type' => 11, 'trackingCode' => 'tracking-1', 'providerId' => 'order-1']);
 
         $driver = $this->driver();
         $this->fakeHttp($driver, [
@@ -314,10 +314,41 @@ class DigipayTest extends DriverTestCase
         $this->assertSame('digipay', $receipt->getDriver());
         $this->assertSame('tracking-1', $receipt->getReferenceId());
         $this->assertSame('IPG', $receipt->getDetail('paymentMethod'));
-        $this->assertRequestedUrl(
-            $this->settings()['apiPaymentUrl'].'/digipay/api/purchases/verify/tracking-1?type=11',
-            1
-        );
+        $this->assertRequestedUrl($this->settings()['apiPaymentUrl'].'/digipay/api/purchases/verify?type=11', 1);
+    }
+
+    public function testVerifySendsTheTrackingCodeAndTheProviderIdOfTheCallback(): void
+    {
+        $this->fakeRequest(['type' => 13, 'trackingCode' => 'tracking-1', 'providerId' => 'order-1']);
+
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['trackingCode' => 'tracking-1', 'providerId' => 'order-1']),
+        ]);
+
+        $driver->verify();
+
+        $this->assertSame('POST', $this->request(1)->getMethod());
+        $this->assertRequestedUrl($this->settings()['apiPaymentUrl'].'/digipay/api/purchases/verify?type=13', 1);
+        $this->assertSame(['trackingCode' => 'tracking-1', 'providerId' => 'order-1'], $this->requestJson(1));
+        $this->assertSame('application/json; charset=UTF-8', $this->request(1)->getHeaderLine('Content-Type'));
+        $this->assertSame('Bearer oauth-token', $this->request(1)->getHeaderLine('Authorization'));
+    }
+
+    public function testVerifySendsTheProviderIdDetailOfTheInvoice(): void
+    {
+        $this->fakeRequest(['type' => 11, 'trackingCode' => 'tracking-1', 'providerId' => 'order-2']);
+
+        $driver = $this->driver([], (new Invoice)->detail('providerId', 'order-1'));
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['trackingCode' => 'tracking-1', 'providerId' => 'order-1']),
+        ]);
+
+        $driver->verify();
+
+        $this->assertSame(['trackingCode' => 'tracking-1', 'providerId' => 'order-1'], $this->requestJson(1));
     }
 
     public function testVerifyFailsWithTheMessageOfTheGateway(): void

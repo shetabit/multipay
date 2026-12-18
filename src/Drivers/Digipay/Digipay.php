@@ -138,6 +138,8 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
     }
 
     /**
+     * @see https://www.mydigipay.com/developers/docs/upg/#verify
+     *
      * @throws InvalidPaymentException
      */
     public function verify(): ReceiptInterface
@@ -147,7 +149,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
          */
         $digipayTicketType = Request::input('type');
         $tracingId = Request::input('trackingCode');
-        $providerId = Request::input('providerId');
+        $providerId = $this->invoice->getDetail('providerId') ?? Request::input('providerId');
 
         $response = $this->client->request(
             'POST',
