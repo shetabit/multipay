@@ -57,7 +57,7 @@
 - [آسان‌پرداخت](https://asanpardakht.ir/) :heavy_check_mark:
 - [آتی‌پی](https://www.atipay.net/) :heavy_check_mark:
 - [ازکی‌وام (پرداخت اقساطی)](https://www.azkivam.com/) :heavy_check_mark:
-- [bajet (پرداخت اعتباری باجت بانک تجارت)](src/Drivers/Bajet/README.md) :heavy_check_mark:
+- [bajet (پرداخت اعتباری باجت بانک تجارت)](src/Drivers/Bajet/README-FA.md) :heavy_check_mark:
 - [به‌پرداخت (ملت)](http://www.behpardakht.com/) :heavy_check_mark:
 - [بیت‌پی](https://bitpay.ir/) :heavy_check_mark:
 - [کریپتوموس](https://cryptomus.com/) :heavy_check_mark:
@@ -72,6 +72,7 @@
 - [جیبیت](https://jibit.ir/) :heavy_check_mark:
 - [لوکال](#local-driver) :heavy_check_mark:
 - [مینی پی](https://minipay.me/) :heavy_check_mark:
+- [نانو (XNO)](src/Drivers/Nano/README.md) :heavy_check_mark:
 - [نکست‌پی](https://nextpay.ir/) :heavy_check_mark:
 - [نوینوپی](https://novinopay.com/) :heavy_check_mark:
 - [امیدپی](https://omidpayment.ir/) :heavy_check_mark:
@@ -80,7 +81,7 @@
 - [پارس‌پال](https://parspal.com/) :heavy_check_mark:
 - [پاسارگاد](https://bpi.ir/) :heavy_check_mark:
 - [پی‌فا](https://payfa.com/) :heavy_check_mark:
-- [پی‌پال](http://www.paypal.com/) (به زودی در ورژن بعدی اضافه می‌شود)
+- [پی‌پال](http://www.paypal.com/) :heavy_check_mark:
 - [پی‌پینگ](https://www.payping.ir/) :heavy_check_mark:
 - [پی‌استار](http://paystar.ir/) :heavy_check_mark:
 - [پرداخت نوین](https://www.pna.co.ir/) :heavy_check_mark:
@@ -393,8 +394,9 @@ try {
 می‌کنند، پس برای اینکه آن‌ها را از هم تشخیص دهید، اول آن‌ها را catch کنید:
 
 - `PreviouslyVerifiedException`: درگاه پرداخت را قبلا اعتبارسنجی کرده است، برای مثال وقتی پرداخت‌کننده صفحه‌ی callback را دوباره
-  بارگذاری می‌کند (bajet، novinopay و zibal).
-- `TimeoutException`: درگاه پاسخی نداده است، پس معلوم نیست که پرداخت را اعتبارسنجی کرده است یا نه (snapppay).
+  بارگذاری می‌کند (bajet، nano، novinopay، payping و zibal).
+- `TimeoutException`: درگاه پاسخی نداده است، پس معلوم نیست که پرداخت را اعتبارسنجی کرده است یا نه (snapppay)، یا
+  شبکه‌ی نانو هنوز پرداخت را تأیید نکرده است (nano).
 
 <a name="optional-features"></a>
 #### قابلیت‌های اختیاری
@@ -405,13 +407,13 @@ try {
 | قابلیت | متد `Payment` | قرارداد | کاربرد | درایورها |
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | وضعیت پرداخت را از درگاه استعلام می‌کند، بدون اینکه آن را تغییر دهد. | bajet, snapppay, torobpay, xendit, zarinpal |
-| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | پیش از ثبت درخواست پرداخت، از درگاه می‌پرسد که آیا مبلغ صورتحساب با آن قابل پرداخت است یا نه. | snapppay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | یک پرداخت اعتبارسنجی‌شده را تسویه می‌کند؛ برای درگاه‌هایی که بدون تسویه، پرداخت را نهایی نمی‌کنند. | snapppay |
+| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | پیش از ثبت درخواست پرداخت، از درگاه می‌پرسد که آیا مبلغ صورتحساب با آن قابل پرداخت است یا نه. | snapppay, torobpay |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | یک پرداخت اعتبارسنجی‌شده را تسویه می‌کند؛ برای درگاه‌هایی که بدون تسویه، پرداخت را نهایی نمی‌کنند. | snapppay, torobpay |
 | `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | یک پرداخت اعتبارسنجی‌شده را برگشت می‌دهد: کل مبلغ آن به پرداخت‌کننده برمی‌گردد. بیشتر درگاه‌ها این کار را فقط تا پیش از تسویه‌ی پرداخت امکان‌پذیر می‌کنند. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | کل پرداخت را لغو می‌کند. | asanpardakht, snapppay, torobpay |
 | `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | مبلغ داده‌شده از یک پرداخت تسویه‌شده را به پرداخت‌کننده پس می‌دهد؛ اگر مبلغی داده نشود، کل مبلغ آن را. | digipay |
 | `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | به درگاه اعلام می‌کند که کالاهای این پرداخت تحویل داده شده‌اند. | digipay |
-| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | سفارش تغییرکرده‌ی یک پرداخت تسویه‌شده را به درگاه می‌فرستد؛ برای مثال بعد از اینکه پرداخت‌کننده کالایی را مرجوع کرده است. | snapppay |
+| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | سفارش تغییرکرده‌ی یک پرداخت تسویه‌شده را به درگاه می‌فرستد؛ برای مثال بعد از اینکه پرداخت‌کننده کالایی را مرجوع کرده است. | snapppay, torobpay |
 
 ##### پیش از استفاده از یک قابلیت، پشتیبانی از آن را بررسی کنید
 
@@ -522,7 +524,12 @@ if ($payment->supports(Feature::INQUIRY)) {
   (`Y-m-d`) و `products` نیاز دارد و فقط برای تیکت‌های نوع ۵ و ۱۳ کار می‌کند.
 - **snapppay**: پرداخت را بعد از اعتبارسنجی آن تسویه کنید؛ پیش از تسویه، می‌توان آن را برگشت داد. `update()` مانند ثبت درخواست پرداخت، مبلغ
   صورتحساب و جزئیات `cartList` آن را می‌فرستد، به همراه جزئیات اختیاری `discountAmount` و `externalSourceAmount`.
-- **torobpay** و **xendit**: قابلیت‌ها از شناسه تراکنش استفاده می‌کنند.
+- **torobpay**: قابلیت‌ها از شناسه تراکنش استفاده می‌کنند. `reverse()` فقط پیش از اعتبارسنجی کار می‌کند؛ بعد از آن، پرداخت
+  را با `cancel()` لغو کنید. `update()` فقط می‌تواند مبلغ را کم کند و سفارشی را که تخفیف دارد نمی‌پذیرد: مانند ثبت درخواست
+  پرداخت، مبلغ صورتحساب و جزئیات `cartItems` آن را می‌فرستد. ثبت درخواست پرداخت به کلیدهای `address`، `postalCode`،
+  `customer_full_name`، `city`، `province` و `registration_phone_number` در جزئیات `optionalField` نیاز دارد؛ این
+  جزئیات، کلیدهای اختیاری `discountAmount` و `externalSourceAmount` را هم می‌پذیرد.
+- **xendit**: قابلیت‌ها از شناسه تراکنش استفاده می‌کنند.
 - **zarinpal**: `inquiry()` و `reverse()` در همه‌ی حالت‌ها (mode) از شناسه تراکنش (همان authority پرداخت) استفاده می‌کنند.
   Zarinpal یک پرداخت را فقط تا ۳۰ دقیقه بعد از پرداخت برگشت می‌دهد، آن هم فقط وقتی که آدرس IP سرور شما روی ترمینال در پنل Zarinpal
   تنظیم شده باشد. `inquiry()` فقط وضعیت یک پرداخت را گزارش می‌کند: هیچ‌وقت از آن به جای `verify()` استفاده نکنید.
@@ -689,6 +696,37 @@ $payment->config(['wages' => [use Zarinpal documentation for values], 'key1' => 
               'ResNum3' => $someValue,
               'ResNum4' => $someOtherValue,
               ]);
+  ```
+
+<div dir="rtl">
+
+- `jibit details`: درایور jibit این جزئیات صورتحساب را همراه با ثبت درخواست پرداخت به درگاه می‌فرستد و همه‌ی آن‌ها اختیاری هستند.
+  جیبیت بررسی‌هایی روی پرداخت‌کننده را که برای حساب شما فعال نکرده است، نادیده می‌گیرد.
+
+</div>
+
+  ```php
+  // Send more about the payment to Jibit with the purchase.
+  $invoice->detail([
+      // The mobile number of the payer, filled in on the payment page. The `mobile` detail works too.
+      'payerMobileNumber' => '09120000000',
+      // Only a card of the owner of this mobile number can pay.
+      'checkPayerMobileNumber' => true,
+      // Only this card can pay. `payerCardNumbers` takes a list of cards instead.
+      'payerCardNumber' => '6037990000000000',
+      // Only a card of the owner of this national code can pay.
+      'payerNationalCode' => '0012345678',
+      // Paid on top of the amount, in the currency of the invoice: at most 15% of the amount.
+      'wage' => 50,
+      // Your id of the payer, at most 50 characters. The mobile number of the payer when missing.
+      'userIdentifier' => 'user-12',
+      // At most 256 characters. The description of the configuration when missing.
+      'description' => 'Order 12',
+      // Your own data, which Jibit keeps with the payment.
+      'additionalData' => ['orderId' => 12],
+      // The terminals to try first, in this order. With `autoSwitching` false, only these.
+      'switching' => ['terminalIds' => ['terminal-1', 'terminal-2'], 'autoSwitching' => false],
+  ]);
   ```
 
 <div dir="rtl">

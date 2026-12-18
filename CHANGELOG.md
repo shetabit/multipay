@@ -37,9 +37,16 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   of another payment.
 - `Driver::requireTransactionId()` and `Driver::requireReferenceId()` for the features of custom drivers.
 - `Driver::numericUuid()`: the uuid of the invoice as a number, for the gateways that only take numbers as order ids.
+- **Nano:** a driver for payments in XNO, the currency of the Nano network. The payer sends the exact amount straight
+  to your account, and `verify()` reads the send block from a Nano node you choose, with no API key, private key or
+  seed. See `src/Drivers/Nano/README.md`.
 - **Zarinpal:** `inquiry()` asks the gateway for the state of a payment, and `reverse()` reverses a successful one, in
   every mode. New settings: `apiInquiryUrl`, `apiReverseUrl`, `sandboxApiInquiryUrl` and
   `sandboxApiReverseUrl`.
+- **TorobPay:** `checkEligibility()`, `settle()` and `update()`, as v1.3.31 of the gateway's documentation describes
+  them. The purchase and `update()` send the documented keys of the `optionalField` detail (`discountAmount`,
+  `externalSourceAmount`, `address`, `postalCode`, `customer_full_name`, `city`, `province` and
+  `registration_phone_number`), with the two amounts in rial.
 - A test that keeps the public methods of every driver to the driver contract and the feature contracts it implements.
 - The readme is available in Turkish, Arabic and Hindi, and the Persian and Chinese readme files cover the whole
   English one again.
@@ -93,6 +100,13 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
   The features throw `InvalidPaymentException` when the gateway refuses them or can not be reached, also where they
   threw `PurchaseFailedException` before.
+- **Bajet:** the mobile number is optional when an order is created.
+- **Bajet:** every operation authenticates on its own and keeps no token in the driver, so a driver shared by an event
+  loop holds no state between requests. A `401` gets a new token and the request is sent once more; a `403` is not
+  retried.
+- **Bajet:** requests wait up to 80 seconds for the gateway instead of 30. An answer counts as successful with any `2xx`
+  status and `success: true`, unless its body has a `status` of 400 or more; before, it needed a `200` and a `status` of
+  `200`.
 - **Breaking:** the helper methods that were public by accident are `protected` or `private`: `token()`,
   `verifyTransaction()`, `settlement()`, `transactionResult()`, `cardHash()` and `getTime()` of Asanpardakht,
   `getPaymentUrl()`, `setPaymentUrl()` and `ApiCall()` (now `apiCall()`) of Azki, `token()` and `verifyTransaction()`
@@ -141,6 +155,23 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   after `verify()` on the same driver object. Both send the reference id of the payment now, which `verify()` keeps on
   the invoice.
 - **TorobPay:** the payment token of the status request is encoded into the query string.
+- **TorobPay:** the requests follow v1.3.31 of the gateway's documentation, except the login, which sends the form of
+  TorobPay's WooCommerce plugin: urlencoded, with the `scope` `online-merchant`, instead of a multipart form without
+  one. The documentation shows JSON. The cart goes out with the documented keys `taxAmount`, `shippingAmount`,
+  `isTaxIncluded` and `isShipmentIncluded`, only when they are given, and its items with `commissionType`. The old
+  keys of the details are still read: `tax_amount`, `shipping_amount`, `is_tax_included` and `is_shipment_included`,
+  and `title`, `quantity`, `price` and `comission_type` of the items.
+- **TorobPay:** **Breaking:** `totalAmount`, `taxAmount`, `shippingAmount` and the `amount` of the cart items go out
+  in rial, like the amount of the invoice. They went out unconverted, so for a toman shop they are 10 times bigger
+  now. If you passed them in rial to work around it, pass them in the currency of the invoice.
+- **TorobPay:** a failed request carries the message of the gateway, from the `error` envelope of the documentation
+  or the `errorData` envelope the gateway answers with; the purchase looked for a `result.message`. The purchase and
+  the verification throw `PurchaseFailedException` and `InvalidPaymentException` when the gateway can not be
+  reached, instead of an exception of Guzzle, and a login answer without an access token no longer ends in a
+  `TypeError`.
+- **TorobPay:** `verify()` fails without asking the gateway when the callback reports a `state` other than `OK`. It
+  no longer sends the `transactionId` of the callback as the payment token when the invoice has no transaction id:
+  that is the id the shop gave the purchase (the uuid of the invoice), which the gateway does not take.
 - **Xendit:** a failed request for the invoice throws `InvalidPaymentException`; the exception of Guzzle escaped before.
 - **Digipay:** `getRefundConfig()` read the HTTP response as an array, and always failed.
 - **Digipay:** the verification follows the current API of Digipay: it sends the tracking code and the providerId of
@@ -158,6 +189,17 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   and expect the token there. The driver now sends the payer to that page, and keeps using `apiPaymentUrl` when the
   header is missing, so existing configurations keep working. The messages of the verification result codes `2`,
   `5`, `-104`, `-105` and `-106` and of the token error code `21` now follow SEP's documentation (v3.6).
+- **Saman:** the verification compared the token of the purchase with the `ResNum` that the gateway sends back to the
+  callback, so with the transaction id that `purchase()` returned, it verified the payment, asked the gateway to reverse
+  it and failed. `purchase()` returns the `ResNum` it sends, the uuid of the invoice, as the transaction id now, and
+  keeps the token in the `token` detail of the invoice for `pay()`. A callback with another `ResNum` is refused before
+  the gateway is asked, and the gateway is no longer asked to reverse the payment it names. **Breaking:** a `pay()` in
+  a later request needs the token as `detail('token', $token)` instead of `transactionId($token)`, and an application
+  that looks the payment up by the token on the callback gets the `ResNum` from `purchase()` now, which the callback
+  sends back as `ResNum`.
+- **Saman:** a payment of another amount than the invoice is reversed with `reverseTransaction1`, which takes the
+  password and the amount. The driver called `ReverseTransaction`, which reached `reverseTransaction`: that one takes a
+  username and a password, so the password went as the username and the amount as the password.
 - **Asanpardakht:** the verification looks the transaction up with the local invoice id that the gateway sends back to
   the callback as `invoice`, instead of the RefID returned by the purchase, which the gateway refused with
   "400 bad request". A callback whose transaction has another RefID than the payment is refused.
@@ -193,9 +235,25 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   option was still passed under its name of `chillerlan/php-cache` v4. Access tokens and payment links were written
   relative to the current working directory instead - inside the document root of the application in a typical setup.
   The directory is now created if it does not exist yet.
+- **Jibit:** the purchase sent the `mobile` detail only as the `userIdentifier`. It sends it as `payerMobileNumber`
+  too now, which the bank fills in on its payment page and Jibit refuses when it is invalid. The `payerMobileNumber`,
+  `checkPayerMobileNumber`, `payerCardNumber`, `payerCardNumbers`, `payerNationalCode`, `wage` (in the currency of
+  the invoice), `userIdentifier`, `description`, `additionalData` and `switching` details of the invoice go to Jibit
+  as well, see the readme; without a `description` detail, the description of the configuration does.
+  `JibitClient::paymentRequest()` takes the fields that have no parameter of their own in its new last parameter,
+  `$payload`. The message of a failed purchase puts each error code of the gateway on a line of its own.
 - **Payping:** the purchase never found the payment code of the gateway, because the driver lower cased the whole
   response body - keys included - before reading `paymentCode` out of it. The response is now read case insensitively,
   and a purchase without a payment code fails instead of returning no transaction id.
+- **Payping:** the verification follows the v3 api of the gateway. It reads the `paymentRefId` out of the `data` that
+  the gateway posts to the callback, and falls back to the `refid` of older callbacks. It sends the `paymentCode` (the
+  transaction id of the invoice, which it requires now) and the amount in Toman along with it, so the reference id of
+  another payment can no longer verify the invoice. A failed verification carries the messages and the error code
+  (`metaData.code`) of the gateway instead of ending in a `TypeError`, and a gateway that can not be reached throws
+  `InvalidPaymentException` instead of the exception of Guzzle.
+- **Payping:** a payment that the gateway verified before (`409` with the code `110`) throws
+  `PreviouslyVerifiedException`. It extends `InvalidPaymentException`, so catch it before `InvalidPaymentException`
+  to tell a repeated callback apart from a failed payment.
 - **Sepordeh:** the verification passed `http_errors` inside the `headers` option, which Guzzle 8 rejects outright.
 - **Xendit:** the driver declared its own `getInvoice()`, which overrode `Driver::getInvoice()` - the method the
   payment manager and the payment events use to read the invoice of a driver. Reading the invoice of the driver called

@@ -75,6 +75,7 @@
 - [jibit](https://jibit.ir/) :heavy_check_mark:
 - [local](#local-driver) :heavy_check_mark:
 - [minipay](https://minipay.me/) :heavy_check_mark:
+- [nano (XNO)](src/Drivers/Nano/README.md) :heavy_check_mark:
 - [nextpay](https://nextpay.ir/) :heavy_check_mark:
 - [novinopay](https://novinopay.com/) :heavy_check_mark:
 - [omidpay](https://omidpayment.ir/) :heavy_check_mark:
@@ -83,7 +84,7 @@
 - [parspal](https://parspal.com/) :heavy_check_mark:
 - [pasargad](https://bpi.ir/) :heavy_check_mark:
 - [payfa](https://payfa.com/) :heavy_check_mark:
-- [paypal](http://www.paypal.com/) (ستُضاف قريبًا في الإصدار القادم)
+- [paypal](http://www.paypal.com/) :heavy_check_mark:
 - [payping](https://www.payping.ir/) :heavy_check_mark:
 - [paystar](http://paystar.ir/) :heavy_check_mark:
 - [pna](https://www.pna.co.ir/) :heavy_check_mark:
@@ -403,8 +404,9 @@ try {
 التقطهما أولًا لتمييزهما عنه:
 
 - `PreviouslyVerifiedException`: سبق أن تحققت البوابة من الدفع، مثلًا عندما يُعيد الدافع تحميل صفحة callback
-  (bajet، novinopay وzibal).
-- `TimeoutException`: لم تستجب البوابة، لذا لا يُعرف ما إذا كانت قد تحققت من الدفع (snapppay).
+  (bajet، nano، novinopay، payping وzibal).
+- `TimeoutException`: لم تستجب البوابة، لذا لا يُعرف ما إذا كانت قد تحققت من الدفع (snapppay)، أو لم تؤكد
+  شبكة Nano الدفع بعد (nano).
 
 <a name="optional-features"></a>
 #### الميزات الاختيارية
@@ -415,13 +417,13 @@ try {
 | الميزة | دالة `Payment` | العقد | ما تفعله | المشغّلات |
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | تسأل البوابة عن حالة الدفعة دون أن تُغيّرها. | bajet، snapppay، torobpay، xendit، zarinpal |
-| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | تسأل البوابة، قبل إنشاء طلب الدفع، عمّا إذا كان بالإمكان دفع مبلغ الفاتورة من خلالها. | snapppay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | تُسوّي دفعةً تم التحقق منها، وذلك في البوابات التي لا تُتمّ الدفع من دون تسوية. | snapppay |
+| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | تسأل البوابة، قبل إنشاء طلب الدفع، عمّا إذا كان بالإمكان دفع مبلغ الفاتورة من خلالها. | snapppay، torobpay |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | تُسوّي دفعةً تم التحقق منها، وذلك في البوابات التي لا تُتمّ الدفع من دون تسوية. | snapppay، torobpay |
 | `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | تعكس دفعةً تم التحقق منها: يُعاد كامل مبلغها إلى الدافع. تسمح معظم البوابات بذلك فقط إلى أن تُسوّي الدفعة. | asanpardakht، digipay، snapppay، torobpay، zarinpal |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | تُلغي الدفعة بالكامل. | asanpardakht، snapppay، torobpay |
 | `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | تردّ إلى الدافع المبلغ المُحدَّد من دفعة مُسوّاة، أو كامل مبلغها إذا لم يُحدَّد أي مبلغ. | digipay |
 | `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | تُبلغ البوابة بأن البضائع الخاصة بالدفعة قد سُلِّمت. | digipay |
-| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | تُرسل إلى البوابة الطلبَ المُعدَّل لدفعة مُسوّاة، مثلًا بعد أن يُعيد الدافع أحد المنتجات. | snapppay |
+| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | تُرسل إلى البوابة الطلبَ المُعدَّل لدفعة مُسوّاة، مثلًا بعد أن يُعيد الدافع أحد المنتجات. | snapppay، torobpay |
 
 ##### تحقّق من دعم الميزة قبل استخدامها
 
@@ -541,7 +543,12 @@ if ($payment->supports(Feature::INQUIRY)) {
 - **snapppay**: قم بتسوية الدفعة بعد التحقق منها؛ وقبل التسوية يمكن عكسها. ترسل `update()` مبلغ الفاتورة وقيمة
   `cartList` من تفاصيلها، كما يحدث عند إنشاء طلب الدفع، بالإضافة إلى القيمتين الاختياريتين `discountAmount`
   و`externalSourceAmount` من التفاصيل.
-- **torobpay** و**xendit**: تستخدم الميزات مُعرّف المعاملة.
+- **torobpay**: تستخدم الميزات مُعرّف المعاملة. لا تعمل `reverse()` إلا قبل التحقق؛ وبعد ذلك ألغِ الدفعة باستخدام
+  `cancel()`. لا تستطيع `update()` إلا تخفيض المبلغ، ولا تقبل طلبًا عليه خصم: ترسل مبلغ الفاتورة وقيمة `cartItems` من
+  تفاصيلها، كما يحدث عند إنشاء طلب الدفع. يحتاج إنشاء طلب الدفع إلى المفاتيح `address`، `postalCode`،
+  `customer_full_name`، `city`، `province` و`registration_phone_number` في قيمة `optionalField` من التفاصيل، والتي
+  تقبل أيضًا المفتاحين الاختياريين `discountAmount` و`externalSourceAmount`.
+- **xendit**: تستخدم الميزات مُعرّف المعاملة.
 - **zarinpal**: تستخدم `inquiry()` و`reverse()` مُعرّف المعاملة (قيمة authority الخاصة بالدفعة)، في جميع الأوضاع.
   ولا تعكس Zarinpal الدفعة إلا خلال 30 دقيقة من إجرائها، وبشرط أن يكون عنوان IP الخاص بخادمك مُعيَّنًا على الطرفية
   (terminal) في لوحة تحكم Zarinpal. تكتفي `inquiry()` بالإبلاغ عن حالة الدفعة: لا تستخدمها أبدًا بدلًا
@@ -712,6 +719,37 @@ $payment->config(['wages' => [use Zarinpal documentation for values], 'key1' => 
               'ResNum3' => $someValue,
               'ResNum4' => $someOtherValue,
               ]);
+  ```
+
+<div dir="rtl">
+
+- `jibit details`: يرسل المشغّل jibit تفاصيل الفاتورة التالية مع طلب الدفع، وجميعها اختيارية.
+  وتتجاهل Jibit أي تحقّق من الدافع لم تفعّله لحسابك.
+
+</div>
+
+  ```php
+  // Send more about the payment to Jibit with the purchase.
+  $invoice->detail([
+      // The mobile number of the payer, filled in on the payment page. The `mobile` detail works too.
+      'payerMobileNumber' => '09120000000',
+      // Only a card of the owner of this mobile number can pay.
+      'checkPayerMobileNumber' => true,
+      // Only this card can pay. `payerCardNumbers` takes a list of cards instead.
+      'payerCardNumber' => '6037990000000000',
+      // Only a card of the owner of this national code can pay.
+      'payerNationalCode' => '0012345678',
+      // Paid on top of the amount, in the currency of the invoice: at most 15% of the amount.
+      'wage' => 50,
+      // Your id of the payer, at most 50 characters. The mobile number of the payer when missing.
+      'userIdentifier' => 'user-12',
+      // At most 256 characters. The description of the configuration when missing.
+      'description' => 'Order 12',
+      // Your own data, which Jibit keeps with the payment.
+      'additionalData' => ['orderId' => 12],
+      // The terminals to try first, in this order. With `autoSwitching` false, only these.
+      'switching' => ['terminalIds' => ['terminal-1', 'terminal-2'], 'autoSwitching' => false],
+  ]);
   ```
 
 <div dir="rtl">
