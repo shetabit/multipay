@@ -9,6 +9,7 @@ use Shetabit\Multipay\Drivers\Payping\Payping;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Constants\IranCurrency;
 
@@ -335,6 +336,34 @@ class PaypingTest extends DriverTestCase
                 'metaData' => ['code' => 121],
             ], 'the payment is not paid', 121],
             'a translated status code' => [503, '', 'سرور درگاه پرداخت در حال حاضر قادر به پاسخگویی نمی باشد', 503],
+        ];
+    }
+
+    #[DataProvider('verificationsInProgress')]
+    public function testVerifyReportsAVerificationThatIsStillInProgress(int $status): void
+    {
+        $this->fakeRequest(['data' => $this->callbackData()]);
+
+        $driver = $this->driver([], $this->paidInvoice());
+        $this->fakeHttp($driver, [$this->response('', $status)]);
+
+        try {
+            $driver->verify();
+            $this->fail('The verification did not fail.');
+        } catch (TimeoutException $exception) {
+            $this->assertSame(
+                'عملیات تایید تراکنش در حال پردازش است. لطفا مجددا تلاش نمایید.',
+                $exception->getMessage()
+            );
+            $this->assertSame($status, $exception->getCode());
+        }
+    }
+
+    public static function verificationsInProgress(): array
+    {
+        return [
+            'accepted' => [202],
+            'bad gateway' => [502],
         ];
     }
 

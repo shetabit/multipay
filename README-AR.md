@@ -405,8 +405,8 @@ try {
 
 - `PreviouslyVerifiedException`: سبق أن تحققت البوابة من الدفع، مثلًا عندما يُعيد الدافع تحميل صفحة callback
   (bajet، nano، novinopay، payping وzibal).
-- `TimeoutException`: لم تستجب البوابة، لذا لا يُعرف ما إذا كانت قد تحققت من الدفع (snapppay)، أو لم تؤكد
-  شبكة Nano الدفع بعد (nano).
+- `TimeoutException`: لم تستجب البوابة، لذا لا يُعرف ما إذا كانت قد تحققت من الدفع (snapppay)، أو ما زالت البوابة
+  تتحقق من الدفع وتطلب منك التحقق منه مرة أخرى (payping)، أو لم تؤكد شبكة Nano الدفع بعد (nano).
 
 <a name="optional-features"></a>
 #### الميزات الاختيارية

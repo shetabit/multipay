@@ -8,6 +8,7 @@ use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
@@ -143,6 +144,7 @@ class Payping extends Driver
      *
      * @throws InvalidPaymentException
      * @throws PreviouslyVerifiedException
+     * @throws TimeoutException when the gateway is still verifying the payment
      */
     public function verify() : ReceiptInterface
     {
@@ -178,6 +180,11 @@ class Payping extends Driver
         $body = @json_decode($response->getBody()->getContents(), true);
 
         $statusCode = $response->getStatusCode();
+
+        // the gateway is still verifying the payment, and asks to verify it again
+        if ($statusCode === 202 || $statusCode === 502) {
+            throw new TimeoutException('عملیات تایید تراکنش در حال پردازش است. لطفا مجددا تلاش نمایید.', $statusCode);
+        }
 
         if ($statusCode !== 200) {
             $code = $this->errorCode($body);

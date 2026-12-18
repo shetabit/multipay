@@ -268,6 +268,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - **Payping:** a payment that the gateway verified before (`409` with the code `110`) throws
   `PreviouslyVerifiedException`. It extends `InvalidPaymentException`, so catch it before `InvalidPaymentException`
   to tell a repeated callback apart from a failed payment.
+- **Payping:** a verification that the gateway is still processing (`202` or `502`) throws `TimeoutException`, which
+  extends `InvalidPaymentException`. Payping asks to call the verification again then, and not to start a new
+  payment.
 - **Sepordeh:** the verification passed `http_errors` inside the `headers` option, which Guzzle 8 rejects outright.
 - **Xendit:** the driver declared its own `getInvoice()`, which overrode `Driver::getInvoice()` - the method the
   payment manager and the payment events use to read the invoice of a driver. Reading the invoice of the driver called

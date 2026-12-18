@@ -358,8 +358,9 @@ catch them first to tell them apart:
 
 - `PreviouslyVerifiedException`: the gateway verified the payment before, for example when the payer reloads the
   callback page (bajet, nano, novinopay, payping and zibal).
-- `TimeoutException`: the gateway did not answer, so it is unknown whether it verified the payment (snapppay), or the
-  Nano network has not confirmed the payment yet (nano).
+- `TimeoutException`: the gateway did not answer, so it is unknown whether it verified the payment (snapppay), the
+  gateway is still verifying the payment and asks you to verify it again (payping), or the Nano network has not
+  confirmed the payment yet (nano).
 
 #### Optional features
 
