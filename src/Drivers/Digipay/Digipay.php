@@ -260,8 +260,8 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
 
         $answer = $this->call(self::REVERSE_URL, [
             'trackingCode' => $trackingCode,
-            'providerId' => $this->invoice->getTransactionId()
-                ?? $this->invoice->getDetail('providerId')
+            'providerId' => $this->invoice->getDetail('providerId')
+                ?? $this->invoice->getTransactionId()
                 ?? throw new InvalidPaymentException('"providerId" is required for this method.'),
         ], 'خطا در هنگام درخواست برای برگشت وجه رخ داده است.');
 

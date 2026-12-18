@@ -426,11 +426,9 @@ class DigipayTest extends DriverTestCase
         $this->assertSame('Bearer oauth-token', $this->request(1)->getHeaderLine('Authorization'));
     }
 
-    public function testReverseSendsTheProviderIdOfTheInvoiceWithoutATransactionId(): void
+    public function testReverseSendsTheProviderIdDetailOfTheInvoice(): void
     {
-        $invoice = (new Invoice)->referenceId('tracking-1')->detail(['type' => 11, 'providerId' => 'order-1']);
-
-        $driver = $this->driver([], $invoice);
+        $driver = $this->driver([], $this->paidInvoice()->detail('providerId', 'order-1'));
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
             $this->jsonResponse(['result' => ['code' => 0]]),
