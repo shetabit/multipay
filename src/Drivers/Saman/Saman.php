@@ -51,18 +51,7 @@ class Saman extends Driver
             $data['CellNumber'] = $this->invoice->getDetails()['mobile'];
         }
 
-        $soap = new SoapClient(
-            $this->settings->apiPurchaseUrl,
-            [
-                'encoding'       => 'UTF-8',
-                'cache_wsdl'     => WSDL_CACHE_NONE,
-                'stream_context' => stream_context_create([
-                    'ssl' => [
-                        'ciphers' => 'DEFAULT:!DH',
-                    ],
-                ]),
-            ]
-        );
+        $soap = $this->soapClient($this->settings->apiPurchaseUrl);
 
         $response = $soap->RequestToken($data['MID'], $data['ResNum'], $data['Amount'], $data['CellNumber']);
 
@@ -111,18 +100,7 @@ class Saman extends Driver
             'password' => $this->settings->password,
         ];
 
-        $soap = new SoapClient(
-            $this->settings->apiVerificationUrl,
-            [
-                'encoding'       => 'UTF-8',
-                'cache_wsdl'     => WSDL_CACHE_NONE,
-                'stream_context' => stream_context_create([
-                    'ssl' => [
-                        'ciphers' => 'DEFAULT:!DH',
-                    ],
-                ]),
-            ]
-        );
+        $soap = $this->soapClient($this->settings->apiVerificationUrl);
         $status = (int)$soap->VerifyTransaction($data['RefNum'], $data['merchantId']);
 
         if ($status < 0) {
@@ -151,6 +129,25 @@ class Saman extends Driver
         ]);
 
         return $receipt;
+    }
+
+    /**
+     * The soap client of the given web service.
+     */
+    protected function soapClient(string $wsdl): SoapClient
+    {
+        return new SoapClient(
+            $wsdl,
+            [
+                'encoding'       => 'UTF-8',
+                'cache_wsdl'     => WSDL_CACHE_NONE,
+                'stream_context' => stream_context_create([
+                    'ssl' => [
+                        'ciphers' => 'DEFAULT:!DH',
+                    ],
+                ]),
+            ]
+        );
     }
 
     /**
