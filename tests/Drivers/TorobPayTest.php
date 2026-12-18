@@ -261,8 +261,8 @@ class TorobPayTest extends DriverTestCase
         $this->assertRequestedUrl($this->settings()['api_url'].'/api/online/payment/v1/token', 1);
         $this->assertSame('Bearer jwt-token', $this->request(1)->getHeaderLine('Authorization'));
         $this->assertSame(10000, $body['amount']);
-        $this->assertSame(500, $body['discountAmount']);
-        $this->assertSame(200, $body['externalSourceAmount']);
+        $this->assertSame(5000, $body['discountAmount']);
+        $this->assertSame(2000, $body['externalSourceAmount']);
         $this->assertSame('ONLINE_CREDIT', $body['paymentMethodTypeDto']);
         $this->assertSame('09120000000', $body['mobile']);
         $this->assertSame('Tehran, Valiasr St', $body['address']);
@@ -277,6 +277,33 @@ class TorobPayTest extends DriverTestCase
         $this->assertArrayNotHasKey('shippingAmount', $body['cartList'][0]);
         $this->assertArrayNotHasKey('isTaxIncluded', $body['cartList'][0]);
         $this->assertArrayNotHasKey('isShipmentIncluded', $body['cartList'][0]);
+    }
+
+    public function testPurchaseSendsOnlyTheDocumentedOptionalFields(): void
+    {
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
+        $this->fakeHttp($driver, [$this->tokenResponse(), $this->purchaseResponse()]);
+
+        $driver
+            ->detail('optionalField', [
+                'amount' => 1,
+                'transactionId' => 'another-transaction',
+                'returnURL' => 'https://example.com/elsewhere',
+                'paymentMethodTypeDto' => 'SOMETHING_ELSE',
+                'something' => 'else',
+                'address' => 'Tehran, Valiasr St',
+            ])
+            ->amount(1000)
+            ->purchase();
+
+        $body = $this->requestJson(1);
+
+        $this->assertSame(10000, $body['amount']);
+        $this->assertSame((string) $driver->getInvoice()->getUuid(), $body['transactionId']);
+        $this->assertSame($this->settings()['callbackUrl'], $body['returnURL']);
+        $this->assertSame('ONLINE_CREDIT', $body['paymentMethodTypeDto']);
+        $this->assertSame('Tehran, Valiasr St', $body['address']);
+        $this->assertArrayNotHasKey('something', $body);
     }
 
     #[DataProvider('phoneDetails')]
@@ -577,7 +604,11 @@ class TorobPayTest extends DriverTestCase
         $receipt = $driver
             ->amount(800)
             ->detail([
-                'optionalField' => ['address' => 'Tehran, Azadi St'],
+                'optionalField' => [
+                    'discountAmount' => 0,
+                    'externalSourceAmount' => 100,
+                    'address' => 'Tehran, Azadi St',
+                ],
                 'cartItems' => [
                     ['id' => 2, 'name' => 'a product', 'count' => 1, 'amount' => 800, 'category' => 'books'],
                 ],
@@ -593,6 +624,8 @@ class TorobPayTest extends DriverTestCase
         $this->assertRequestedUrl($this->settings()['api_url'].'/api/online/payment/v1/update', 1);
         $this->assertSame('payment-token-1', $body['paymentToken']);
         $this->assertSame(8000, $body['amount']);
+        $this->assertSame(0, $body['discountAmount']);
+        $this->assertSame(1000, $body['externalSourceAmount']);
         $this->assertSame('ONLINE_CREDIT', $body['paymentMethodTypeDto']);
         $this->assertSame('Tehran, Azadi St', $body['address']);
         $this->assertSame(8000, $body['cartList'][0]['totalAmount']);

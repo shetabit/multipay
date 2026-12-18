@@ -61,6 +61,21 @@ class TorobPay extends Driver implements
     ];
 
     /**
+     * The fields of the optionalField detail that the gateway takes.
+     */
+    private const array OPTIONAL_FIELDS = [
+        'discountAmount',
+        'externalSourceAmount',
+        // required by the purchase, optional for the update
+        'address',
+        'postalCode',
+        'customer_full_name',
+        'city',
+        'province',
+        'registration_phone_number',
+    ];
+
+    /**
      * TorobPay Client.
      */
     protected Client $client;
@@ -371,24 +386,25 @@ class TorobPay extends Driver implements
     }
 
     /**
-     * can pass optionalField in the invoice's details,
-     * and it will be merged with the data
-     *
-     * supported optionalFields:
-     * - discountAmount
-     * - externalSourceAmount
-     * - address
-     * - postalCode
-     * - customer_full_name
-     * - city
-     * - province
-     * - registration_phone_number
+     * The documented fields of the optionalField detail, with the amounts in rial.
      */
     protected function optionalFields(): array
     {
         $optionalField = $this->invoice->getDetail('optionalField');
 
-        return is_array($optionalField) ? $optionalField : [];
+        if (!is_array($optionalField)) {
+            return [];
+        }
+
+        $fields = array_intersect_key($optionalField, array_flip(self::OPTIONAL_FIELDS));
+
+        foreach (['discountAmount', 'externalSourceAmount'] as $amount) {
+            if (isset($fields[$amount])) {
+                $fields[$amount] = $this->toRial($fields[$amount]);
+            }
+        }
+
+        return $fields;
     }
 
     private function invoiceAmount(): int
