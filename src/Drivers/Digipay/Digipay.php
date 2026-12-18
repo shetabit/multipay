@@ -171,7 +171,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        if ($response->getStatusCode() !== 200) {
+        if ($response->getStatusCode() !== 200 || ($body['result']['status'] ?? 0) != 0) {
             $message = $body['result']['message'] ?? 'تراکنش تایید نشد';
             throw new InvalidPaymentException($message, (int) $response->getStatusCode());
         }

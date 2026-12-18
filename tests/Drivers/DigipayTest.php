@@ -324,7 +324,11 @@ class DigipayTest extends DriverTestCase
         $driver = $this->driver();
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            $this->jsonResponse(['trackingCode' => 'tracking-1', 'providerId' => 'order-1']),
+            $this->jsonResponse([
+                'result' => ['status' => 0, 'message' => 'عملیات با موفقیت انجام شد'],
+                'trackingCode' => 'tracking-1',
+                'providerId' => 'order-1',
+            ]),
         ]);
 
         $driver->verify();
@@ -363,6 +367,25 @@ class DigipayTest extends DriverTestCase
 
         $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('the ticket was not paid');
+
+        $driver->verify();
+    }
+
+    public function testVerifyFailsWhenTheGatewayDoesNotConfirmThePayment(): void
+    {
+        $this->fakeRequest(['type' => 13, 'trackingCode' => 'tracking-1', 'providerId' => 'order-1']);
+
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse([
+                'result' => ['status' => 9011, 'message' => 'نتیجه تایید خرید نامشخص است'],
+                'trackingCode' => 'tracking-1',
+            ]),
+        ]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('نتیجه تایید خرید نامشخص است');
 
         $driver->verify();
     }
