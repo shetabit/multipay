@@ -592,6 +592,8 @@ return [
             'maxAge' => 86400, // Seconds a send block stays acceptable after the node first saw it
             'confirmationTries' => 3, // How often verify() reads a send block that is not confirmed yet
             'confirmationDelay' => 1, // Seconds between two of those reads
+            'timeout' => 10, // Seconds a read of the node may take, after which the node counts as not reachable
+            'connectTimeout' => 3, // Seconds the connection to the node may take
             'paymentPageUrl' => 'http://yoursite.com/path/to', // Your page that shows the payer what to send
             'callbackUrl' => 'http://yoursite.com/path/to',
         ],

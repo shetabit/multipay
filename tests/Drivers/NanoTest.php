@@ -4,6 +4,7 @@ namespace Shetabit\Multipay\Tests\Drivers;
 
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Nano\Nano;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
@@ -286,16 +287,53 @@ class NanoTest extends DriverTestCase
         $driver->verify();
     }
 
-    public function testVerifyFailsWhenTheNodeIsNotReachable(): void
+    #[DataProvider('unreachableNodes')]
+    public function testVerifyFailsWhenTheNodeIsNotReachable(string $error): void
     {
         $driver = $this->verifyingDriver();
-        $this->fakeHttp($driver, [new ConnectException('connection refused', new Request('POST', 'rpc'))]);
+        $this->fakeHttp($driver, [new ConnectException($error, new Request('POST', 'rpc'))]);
         $this->fakeRequest(['hash' => self::HASH]);
 
-        $this->expectException(InvalidPaymentException::class);
-        $this->expectExceptionMessage('could not be reached');
+        try {
+            $driver->verify();
+            $this->fail('The verification did not fail.');
+        } catch (InvalidPaymentException $e) {
+            $this->assertNotInstanceOf(TimeoutException::class, $e);
+            $this->assertSame('The Nano node could not be reached.', $e->getMessage());
+            $this->assertInstanceOf(ConnectException::class, $e->getPrevious());
+        }
+    }
+
+    public static function unreachableNodes(): array
+    {
+        return [
+            'a refused connection' => ['cURL error 7: Failed to connect to node.example.com: Connection refused'],
+            'a timeout' => ['cURL error 28: Operation timed out after 10001 milliseconds'],
+        ];
+    }
+
+    public function testTheNodeRequestTimesOutAfterTenSecondsByDefault(): void
+    {
+        $driver = $this->verifyingDriver();
+        $this->fakeHttp($driver, [$this->jsonResponse($this->block())]);
+        $this->fakeRequest(['hash' => self::HASH]);
 
         $driver->verify();
+
+        $this->assertSame(10.0, $this->httpHistory[0]['options']['timeout']);
+        $this->assertSame(3.0, $this->httpHistory[0]['options']['connect_timeout']);
+    }
+
+    public function testTheTimeoutsOfTheNodeRequestAreConfigurable(): void
+    {
+        $driver = $this->verifyingDriver(['timeout' => 4, 'connectTimeout' => 1.5]);
+        $this->fakeHttp($driver, [$this->jsonResponse($this->block())]);
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        $driver->verify();
+
+        $this->assertSame(4.0, $this->httpHistory[0]['options']['timeout']);
+        $this->assertSame(1.5, $this->httpHistory[0]['options']['connect_timeout']);
     }
 
     public function testVerifyNeedsANode(): void

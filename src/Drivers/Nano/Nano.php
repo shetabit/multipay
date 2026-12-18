@@ -256,6 +256,9 @@ class Nano extends Driver
                 RequestOptions::HTTP_ERRORS => false,
                 // The node is the merchant's own choice: a redirect is never followed to another host.
                 RequestOptions::ALLOW_REDIRECTS => false,
+                // a node that does not answer in time counts as not reachable
+                RequestOptions::CONNECT_TIMEOUT => (float) ($this->settings->connectTimeout ?? 3),
+                RequestOptions::TIMEOUT => (float) ($this->settings->timeout ?? 10),
             ]);
         } catch (GuzzleException $e) {
             throw new InvalidPaymentException('The Nano node could not be reached.', 0, $e);

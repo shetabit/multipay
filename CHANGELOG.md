@@ -39,7 +39,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - `Driver::numericUuid()`: the uuid of the invoice as a number, for the gateways that only take numbers as order ids.
 - **Nano:** a driver for payments in XNO, the currency of the Nano network. The payer sends the exact amount straight
   to your account, and `verify()` reads the send block from a Nano node you choose, with no API key, private key or
-  seed. See `src/Drivers/Nano/README.md`.
+  seed. A read of the node gives up after `timeout` seconds (10 by default), and its connection after
+  `connectTimeout` seconds (3). See `src/Drivers/Nano/README.md`.
 - **Zarinpal:** `inquiry()` asks the gateway for the state of a payment, and `reverse()` reverses a successful one, in
   every mode. New settings: `apiInquiryUrl`, `apiReverseUrl`, `sandboxApiInquiryUrl` and
   `sandboxApiReverseUrl`.
