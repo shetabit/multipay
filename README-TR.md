@@ -73,6 +73,7 @@ Bu paketi beğendiyseniz [bağış yaparak destek olabilirsiniz](https://yekpay.
 - [jibit](https://jibit.ir/) :heavy_check_mark:
 - [local](#local-driver) :heavy_check_mark:
 - [minipay](https://minipay.me/) :heavy_check_mark:
+- [nano (XNO)](src/Drivers/Nano/README.md) :heavy_check_mark:
 - [nextpay](https://nextpay.ir/) :heavy_check_mark:
 - [novinopay](https://novinopay.com/) :heavy_check_mark:
 - [omidpay](https://omidpayment.ir/) :heavy_check_mark:
@@ -366,8 +367,9 @@ try {
 vardır; bunları ayırt edebilmek için önce bu ikisini yakalayın:
 
 - `PreviouslyVerifiedException`: ödeme geçidi ödemeyi daha önce doğrulamıştır; örneğin ödeme yapan kişi callback
-  sayfasını yeniden yüklediğinde (bajet, novinopay, payping ve zibal).
-- `TimeoutException`: ödeme geçidi yanıt vermemiştir, bu yüzden ödemeyi doğrulayıp doğrulamadığı bilinmez (snapppay).
+  sayfasını yeniden yüklediğinde (bajet, nano, novinopay, payping ve zibal).
+- `TimeoutException`: ödeme geçidi yanıt vermemiştir, bu yüzden ödemeyi doğrulayıp doğrulamadığı bilinmez (snapppay);
+  ya da Nano ağı ödemeyi henüz onaylamamıştır (nano).
 
 <a name="optional-features"></a>
 #### İsteğe bağlı özellikler

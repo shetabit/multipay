@@ -70,6 +70,7 @@ For **Laravel** integration you can use [shetabit/payment](https://github.com/sh
 - [jibit](https://jibit.ir/) :heavy_check_mark:
 - [local](#local-driver) :heavy_check_mark:
 - [minipay](https://minipay.me/) :heavy_check_mark:
+- [nano (XNO)](src/Drivers/Nano/README.md) :heavy_check_mark:
 - [nextpay](https://nextpay.ir/) :heavy_check_mark:
 - [novinopay](https://novinopay.com/) :heavy_check_mark:
 - [omidpay](https://omidpayment.ir/) :heavy_check_mark:
@@ -356,8 +357,9 @@ Every driver throws an `InvalidPaymentException` when the payment is not verifie
 catch them first to tell them apart:
 
 - `PreviouslyVerifiedException`: the gateway verified the payment before, for example when the payer reloads the
-  callback page (bajet, novinopay, payping and zibal).
-- `TimeoutException`: the gateway did not answer, so it is unknown whether it verified the payment (snapppay).
+  callback page (bajet, nano, novinopay, payping and zibal).
+- `TimeoutException`: the gateway did not answer, so it is unknown whether it verified the payment (snapppay), or the
+  Nano network has not confirmed the payment yet (nano).
 
 #### Optional features
 

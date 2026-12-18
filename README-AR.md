@@ -75,6 +75,7 @@
 - [jibit](https://jibit.ir/) :heavy_check_mark:
 - [local](#local-driver) :heavy_check_mark:
 - [minipay](https://minipay.me/) :heavy_check_mark:
+- [nano (XNO)](src/Drivers/Nano/README.md) :heavy_check_mark:
 - [nextpay](https://nextpay.ir/) :heavy_check_mark:
 - [novinopay](https://novinopay.com/) :heavy_check_mark:
 - [omidpay](https://omidpayment.ir/) :heavy_check_mark:
@@ -403,8 +404,9 @@ try {
 التقطهما أولًا لتمييزهما عنه:
 
 - `PreviouslyVerifiedException`: سبق أن تحققت البوابة من الدفع، مثلًا عندما يُعيد الدافع تحميل صفحة callback
-  (bajet، novinopay، payping وzibal).
-- `TimeoutException`: لم تستجب البوابة، لذا لا يُعرف ما إذا كانت قد تحققت من الدفع (snapppay).
+  (bajet، nano، novinopay، payping وzibal).
+- `TimeoutException`: لم تستجب البوابة، لذا لا يُعرف ما إذا كانت قد تحققت من الدفع (snapppay)، أو لم تؤكد
+  شبكة Nano الدفع بعد (nano).
 
 <a name="optional-features"></a>
 #### الميزات الاختيارية

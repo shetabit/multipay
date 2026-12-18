@@ -72,6 +72,7 @@
 - [جیبیت](https://jibit.ir/) :heavy_check_mark:
 - [لوکال](#local-driver) :heavy_check_mark:
 - [مینی پی](https://minipay.me/) :heavy_check_mark:
+- [نانو (XNO)](src/Drivers/Nano/README.md) :heavy_check_mark:
 - [نکست‌پی](https://nextpay.ir/) :heavy_check_mark:
 - [نوینوپی](https://novinopay.com/) :heavy_check_mark:
 - [امیدپی](https://omidpayment.ir/) :heavy_check_mark:
@@ -393,8 +394,9 @@ try {
 می‌کنند، پس برای اینکه آن‌ها را از هم تشخیص دهید، اول آن‌ها را catch کنید:
 
 - `PreviouslyVerifiedException`: درگاه پرداخت را قبلا اعتبارسنجی کرده است، برای مثال وقتی پرداخت‌کننده صفحه‌ی callback را دوباره
-  بارگذاری می‌کند (bajet، novinopay، payping و zibal).
-- `TimeoutException`: درگاه پاسخی نداده است، پس معلوم نیست که پرداخت را اعتبارسنجی کرده است یا نه (snapppay).
+  بارگذاری می‌کند (bajet، nano، novinopay، payping و zibal).
+- `TimeoutException`: درگاه پاسخی نداده است، پس معلوم نیست که پرداخت را اعتبارسنجی کرده است یا نه (snapppay)، یا
+  شبکه‌ی نانو هنوز پرداخت را تأیید نکرده است (nano).
 
 <a name="optional-features"></a>
 #### قابلیت‌های اختیاری

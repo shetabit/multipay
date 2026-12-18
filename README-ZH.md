@@ -73,6 +73,7 @@
 - [jibit](https://jibit.ir/) :heavy_check_mark:
 - [local](#local-driver) :heavy_check_mark:
 - [minipay](https://minipay.me/) :heavy_check_mark:
+- [nano (XNO)](src/Drivers/Nano/README.md) :heavy_check_mark:
 - [nextpay](https://nextpay.ir/) :heavy_check_mark:
 - [novinopay](https://novinopay.com/) :heavy_check_mark:
 - [omidpay](https://omidpayment.ir/) :heavy_check_mark:
@@ -357,8 +358,8 @@ try {
 
 支付未通过验证时，所有驱动都会抛出 `InvalidPaymentException`。有两种特殊情况的异常继承自它，因此请先捕获它们，以便加以区分：
 
-- `PreviouslyVerifiedException`：网关之前已经验证过这笔支付，例如付款人刷新了回调页面（bajet、novinopay、payping 和 zibal）。
-- `TimeoutException`：网关没有响应，因此无法确定它是否已经验证了这笔支付（snapppay）。
+- `PreviouslyVerifiedException`：网关之前已经验证过这笔支付，例如付款人刷新了回调页面（bajet、nano、novinopay、payping 和 zibal）。
+- `TimeoutException`：网关没有响应，因此无法确定它是否已经验证了这笔支付（snapppay）；或者 Nano 网络还没有确认这笔支付（nano）。
 
 <a name="optional-features"></a>
 #### 可选功能
