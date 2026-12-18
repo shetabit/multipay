@@ -379,13 +379,13 @@ try {
 | फ़ीचर | `Payment` मेथड | कॉन्ट्रैक्ट | यह क्या करता है | ड्राइवर |
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | गेटवे से पेमेंट की स्थिति पूछता है, उसमें कोई बदलाव किए बिना। | bajet, snapppay, torobpay, xendit, zarinpal |
-| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | पर्चेज़ से पहले गेटवे से पूछता है कि क्या इनवॉइस की राशि का पेमेंट उस गेटवे से हो सकता है। | snapppay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | वेरिफ़ाई हो चुके पेमेंट को सेटल करता है। यह उन गेटवे के लिए है, जो इसके बिना पेमेंट पूरा नहीं करते। | snapppay |
+| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | पर्चेज़ से पहले गेटवे से पूछता है कि क्या इनवॉइस की राशि का पेमेंट उस गेटवे से हो सकता है। | snapppay, torobpay |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | वेरिफ़ाई हो चुके पेमेंट को सेटल करता है। यह उन गेटवे के लिए है, जो इसके बिना पेमेंट पूरा नहीं करते। | snapppay, torobpay |
 | `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | वेरिफ़ाई हो चुके पेमेंट को रिवर्स करता है: उसकी पूरी राशि पेमेंट करने वाले को वापस चली जाती है। ज़्यादातर गेटवे ऐसा सिर्फ़ तब तक करने देते हैं, जब तक वे पेमेंट को सेटल नहीं कर देते। | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | पूरे पेमेंट को कैंसल करता है। | asanpardakht, snapppay, torobpay |
 | `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | सेटल हो चुके पेमेंट में से दी गई राशि पेमेंट करने वाले को लौटाता है; कोई राशि न दी जाए, तो पूरी राशि लौटाता है। | digipay |
 | `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | गेटवे को बताता है कि पेमेंट से खरीदा गया सामान डिलीवर हो चुका है। | digipay |
-| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | सेटल हो चुके पेमेंट का बदला हुआ ऑर्डर गेटवे को भेजता है, जैसे तब, जब पेमेंट करने वाले ने कोई आइटम लौटा दिया हो। | snapppay |
+| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | सेटल हो चुके पेमेंट का बदला हुआ ऑर्डर गेटवे को भेजता है, जैसे तब, जब पेमेंट करने वाले ने कोई आइटम लौटा दिया हो। | snapppay, torobpay |
 
 <a name="check-a-feature-before-you-use-it"></a>
 ##### इस्तेमाल से पहले फ़ीचर की जाँच करें
@@ -494,7 +494,12 @@ if ($payment->supports(Feature::INQUIRY)) {
   काम करता है।
 - **snapppay**: पेमेंट को उसके वेरिफ़िकेशन के बाद सेटल करें; उससे पहले उसे रिवर्स किया जा सकता है। `update()` पर्चेज़ की तरह ही
   इनवॉइस की राशि और उसकी `cartList` डिटेल भेजता है, साथ ही वैकल्पिक `discountAmount` और `externalSourceAmount` डिटेल्स भी।
-- **torobpay** और **xendit**: फ़ीचर्स ट्रांज़ैक्शन आईडी इस्तेमाल करते हैं।
+- **torobpay**: फ़ीचर्स ट्रांज़ैक्शन आईडी इस्तेमाल करते हैं। `reverse()` सिर्फ़ वेरिफ़िकेशन से पहले काम करता है; उसके बाद पेमेंट
+  को `cancel()` से कैंसल करें। `update()` सिर्फ़ राशि घटा सकता है और डिस्काउंट वाले ऑर्डर को स्वीकार नहीं करता: वह पर्चेज़
+  की तरह ही इनवॉइस की राशि और उसकी `cartItems` डिटेल भेजता है। पर्चेज़ के लिए `optionalField` डिटेल में `address`,
+  `postalCode`, `customer_full_name`, `city`, `province` और `registration_phone_number` keys ज़रूरी हैं; यह डिटेल
+  वैकल्पिक `discountAmount` और `externalSourceAmount` भी लेती है।
+- **xendit**: फ़ीचर्स ट्रांज़ैक्शन आईडी इस्तेमाल करते हैं।
 - **zarinpal**: `inquiry()` और `reverse()` हर मोड में ट्रांज़ैक्शन आईडी (पेमेंट की authority) इस्तेमाल करते हैं। Zarinpal किसी
   पेमेंट को, पेमेंट होने के 30 मिनट के अंदर ही रिवर्स करता है, और वह भी तभी, जब आपके सर्वर का IP एड्रेस Zarinpal पैनल में
   टर्मिनल पर सेट हो। `inquiry()` सिर्फ़ पेमेंट की स्थिति बताता है: इसे `verify()` की जगह कभी इस्तेमाल न करें।

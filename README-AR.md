@@ -415,13 +415,13 @@ try {
 | الميزة | دالة `Payment` | العقد | ما تفعله | المشغّلات |
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | تسأل البوابة عن حالة الدفعة دون أن تُغيّرها. | bajet، snapppay، torobpay، xendit، zarinpal |
-| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | تسأل البوابة، قبل إنشاء طلب الدفع، عمّا إذا كان بالإمكان دفع مبلغ الفاتورة من خلالها. | snapppay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | تُسوّي دفعةً تم التحقق منها، وذلك في البوابات التي لا تُتمّ الدفع من دون تسوية. | snapppay |
+| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | تسأل البوابة، قبل إنشاء طلب الدفع، عمّا إذا كان بالإمكان دفع مبلغ الفاتورة من خلالها. | snapppay، torobpay |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | تُسوّي دفعةً تم التحقق منها، وذلك في البوابات التي لا تُتمّ الدفع من دون تسوية. | snapppay، torobpay |
 | `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | تعكس دفعةً تم التحقق منها: يُعاد كامل مبلغها إلى الدافع. تسمح معظم البوابات بذلك فقط إلى أن تُسوّي الدفعة. | asanpardakht، digipay، snapppay، torobpay، zarinpal |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | تُلغي الدفعة بالكامل. | asanpardakht، snapppay، torobpay |
 | `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | تردّ إلى الدافع المبلغ المُحدَّد من دفعة مُسوّاة، أو كامل مبلغها إذا لم يُحدَّد أي مبلغ. | digipay |
 | `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | تُبلغ البوابة بأن البضائع الخاصة بالدفعة قد سُلِّمت. | digipay |
-| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | تُرسل إلى البوابة الطلبَ المُعدَّل لدفعة مُسوّاة، مثلًا بعد أن يُعيد الدافع أحد المنتجات. | snapppay |
+| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | تُرسل إلى البوابة الطلبَ المُعدَّل لدفعة مُسوّاة، مثلًا بعد أن يُعيد الدافع أحد المنتجات. | snapppay، torobpay |
 
 ##### تحقّق من دعم الميزة قبل استخدامها
 
@@ -537,7 +537,12 @@ if ($payment->supports(Feature::INQUIRY)) {
 - **snapppay**: قم بتسوية الدفعة بعد التحقق منها؛ وقبل التسوية يمكن عكسها. ترسل `update()` مبلغ الفاتورة وقيمة
   `cartList` من تفاصيلها، كما يحدث عند إنشاء طلب الدفع، بالإضافة إلى القيمتين الاختياريتين `discountAmount`
   و`externalSourceAmount` من التفاصيل.
-- **torobpay** و**xendit**: تستخدم الميزات مُعرّف المعاملة.
+- **torobpay**: تستخدم الميزات مُعرّف المعاملة. لا تعمل `reverse()` إلا قبل التحقق؛ وبعد ذلك ألغِ الدفعة باستخدام
+  `cancel()`. لا تستطيع `update()` إلا تخفيض المبلغ، ولا تقبل طلبًا عليه خصم: ترسل مبلغ الفاتورة وقيمة `cartItems` من
+  تفاصيلها، كما يحدث عند إنشاء طلب الدفع. يحتاج إنشاء طلب الدفع إلى المفاتيح `address`، `postalCode`،
+  `customer_full_name`، `city`، `province` و`registration_phone_number` في قيمة `optionalField` من التفاصيل، والتي
+  تقبل أيضًا المفتاحين الاختياريين `discountAmount` و`externalSourceAmount`.
+- **xendit**: تستخدم الميزات مُعرّف المعاملة.
 - **zarinpal**: تستخدم `inquiry()` و`reverse()` مُعرّف المعاملة (قيمة authority الخاصة بالدفعة)، في جميع الأوضاع.
   ولا تعكس Zarinpal الدفعة إلا خلال 30 دقيقة من إجرائها، وبشرط أن يكون عنوان IP الخاص بخادمك مُعيَّنًا على الطرفية
   (terminal) في لوحة تحكم Zarinpal. تكتفي `inquiry()` بالإبلاغ عن حالة الدفعة: لا تستخدمها أبدًا بدلًا

@@ -405,13 +405,13 @@ try {
 | قابلیت | متد `Payment` | قرارداد | کاربرد | درایورها |
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | وضعیت پرداخت را از درگاه استعلام می‌کند، بدون اینکه آن را تغییر دهد. | bajet, snapppay, torobpay, xendit, zarinpal |
-| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | پیش از ثبت درخواست پرداخت، از درگاه می‌پرسد که آیا مبلغ صورتحساب با آن قابل پرداخت است یا نه. | snapppay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | یک پرداخت اعتبارسنجی‌شده را تسویه می‌کند؛ برای درگاه‌هایی که بدون تسویه، پرداخت را نهایی نمی‌کنند. | snapppay |
+| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | پیش از ثبت درخواست پرداخت، از درگاه می‌پرسد که آیا مبلغ صورتحساب با آن قابل پرداخت است یا نه. | snapppay, torobpay |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | یک پرداخت اعتبارسنجی‌شده را تسویه می‌کند؛ برای درگاه‌هایی که بدون تسویه، پرداخت را نهایی نمی‌کنند. | snapppay, torobpay |
 | `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | یک پرداخت اعتبارسنجی‌شده را برگشت می‌دهد: کل مبلغ آن به پرداخت‌کننده برمی‌گردد. بیشتر درگاه‌ها این کار را فقط تا پیش از تسویه‌ی پرداخت امکان‌پذیر می‌کنند. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | کل پرداخت را لغو می‌کند. | asanpardakht, snapppay, torobpay |
 | `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | مبلغ داده‌شده از یک پرداخت تسویه‌شده را به پرداخت‌کننده پس می‌دهد؛ اگر مبلغی داده نشود، کل مبلغ آن را. | digipay |
 | `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | به درگاه اعلام می‌کند که کالاهای این پرداخت تحویل داده شده‌اند. | digipay |
-| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | سفارش تغییرکرده‌ی یک پرداخت تسویه‌شده را به درگاه می‌فرستد؛ برای مثال بعد از اینکه پرداخت‌کننده کالایی را مرجوع کرده است. | snapppay |
+| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | سفارش تغییرکرده‌ی یک پرداخت تسویه‌شده را به درگاه می‌فرستد؛ برای مثال بعد از اینکه پرداخت‌کننده کالایی را مرجوع کرده است. | snapppay, torobpay |
 
 ##### پیش از استفاده از یک قابلیت، پشتیبانی از آن را بررسی کنید
 
@@ -519,7 +519,12 @@ if ($payment->supports(Feature::INQUIRY)) {
   `deliveryDate` (`Y-m-d`) و `products` نیاز دارد و فقط برای تیکت‌های نوع ۵ و ۱۳ کار می‌کند.
 - **snapppay**: پرداخت را بعد از اعتبارسنجی آن تسویه کنید؛ پیش از تسویه، می‌توان آن را برگشت داد. `update()` مانند ثبت درخواست پرداخت، مبلغ
   صورتحساب و جزئیات `cartList` آن را می‌فرستد، به همراه جزئیات اختیاری `discountAmount` و `externalSourceAmount`.
-- **torobpay** و **xendit**: قابلیت‌ها از شناسه تراکنش استفاده می‌کنند.
+- **torobpay**: قابلیت‌ها از شناسه تراکنش استفاده می‌کنند. `reverse()` فقط پیش از اعتبارسنجی کار می‌کند؛ بعد از آن، پرداخت
+  را با `cancel()` لغو کنید. `update()` فقط می‌تواند مبلغ را کم کند و سفارشی را که تخفیف دارد نمی‌پذیرد: مانند ثبت درخواست
+  پرداخت، مبلغ صورتحساب و جزئیات `cartItems` آن را می‌فرستد. ثبت درخواست پرداخت به کلیدهای `address`، `postalCode`،
+  `customer_full_name`، `city`، `province` و `registration_phone_number` در جزئیات `optionalField` نیاز دارد؛ این
+  جزئیات، کلیدهای اختیاری `discountAmount` و `externalSourceAmount` را هم می‌پذیرد.
+- **xendit**: قابلیت‌ها از شناسه تراکنش استفاده می‌کنند.
 - **zarinpal**: `inquiry()` و `reverse()` در همه‌ی حالت‌ها (mode) از شناسه تراکنش (همان authority پرداخت) استفاده می‌کنند.
   Zarinpal یک پرداخت را فقط تا ۳۰ دقیقه بعد از پرداخت برگشت می‌دهد، آن هم فقط وقتی که آدرس IP سرور شما روی ترمینال در پنل Zarinpal
   تنظیم شده باشد. `inquiry()` فقط وضعیت یک پرداخت را گزارش می‌کند: هیچ‌وقت از آن به جای `verify()` استفاده نکنید.
