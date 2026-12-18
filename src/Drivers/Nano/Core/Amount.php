@@ -16,7 +16,7 @@ final class Amount
     /**
      * The raw of a decimal XNO amount ("0.05" is "50000000000000000000000000000"), refusing digits below one raw.
      *
-     * @throws InvalidArgumentException when the amount is not a non-negative decimal of at most 30 decimals
+     * @throws InvalidArgumentException when it is not a decimal, finer than one raw or over 39 digits of raw
      */
     public static function xnoToRaw(string $xno): string
     {
@@ -31,6 +31,10 @@ final class Amount
 
         $digits = $m[1] . str_pad($fraction, self::RAW_DECIMALS, '0');
         $digits = ltrim($digits, '0');
+
+        if (strlen($digits) > 39) {
+            throw new InvalidArgumentException('A XNO amount cannot be more than 39 digits of raw.');
+        }
 
         return $digits === '' ? '0' : $digits;
     }

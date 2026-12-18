@@ -116,6 +116,15 @@ class NanoCoreTest extends TestCase
         Amount::xnoToRaw('0.'.str_repeat('0', 30).'1');
     }
 
+    public function testAnAmountOfMoreThan39DigitsOfRawIsRefused(): void
+    {
+        $this->assertSame(str_repeat('9', 39), Amount::xnoToRaw('999999999.'.str_repeat('9', 30)));
+
+        $this->expectException(InvalidArgumentException::class);
+
+        Amount::xnoToRaw('1000000000');
+    }
+
     public function testANegativeAmountIsRefused(): void
     {
         $this->expectException(InvalidArgumentException::class);

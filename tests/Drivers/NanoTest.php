@@ -90,6 +90,13 @@ class NanoTest extends DriverTestCase
         $this->configuredDriver()->amount('0.'.str_repeat('0', 30).'1')->purchase();
     }
 
+    public function testPurchaseRefusesAnAmountNoAccountCanHold(): void
+    {
+        $this->expectException(PurchaseFailedException::class);
+
+        $this->configuredDriver()->amount('1000000000')->purchase();
+    }
+
     public function testAFloatAmountIsDerivedWithoutTheNoiseOfFloatArithmetic(): void
     {
         $driver = $this->configuredDriver();
