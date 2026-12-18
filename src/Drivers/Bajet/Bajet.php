@@ -30,16 +30,6 @@ class Bajet extends Driver implements Inquirable
      */
     private const SUCCESS_STATUSES = ['success', 'successful', 'completed'];
 
-    /**
-     * The operations whose answer may come without its "result" envelope.
-     */
-    private const UNWRAPPED_OPERATIONS = ['reverse', 'refund', 'refund-inquiry', self::REFUND_CHECK];
-
-    /**
-     * The operation that may answer without a "success" flag at all.
-     */
-    private const REFUND_CHECK = 'terminal/check-refund';
-
     protected Client $client;
 
     public function __construct(Invoice $invoice, mixed $settings)
@@ -173,17 +163,12 @@ class Bajet extends Driver implements Inquirable
 
     private function checkIdentity(array $result, string $referenceId): void
     {
-        $this->checkReference($result, $referenceId);
+        if (($result['referenceId'] ?? null) !== $referenceId) {
+            throw new RuntimeException('Bajet transaction reference does not match the invoice.');
+        }
         $expectedOrder = $this->invoice->getDetail('orderId');
         if ($expectedOrder !== null && ($result['orderId'] ?? null) !== $this->text($expectedOrder)) {
             throw new RuntimeException('Bajet order does not match the invoice.');
-        }
-    }
-
-    private function checkReference(array $result, string $referenceId): void
-    {
-        if (($result['referenceId'] ?? null) !== $referenceId) {
-            throw new RuntimeException('Bajet transaction reference does not match the invoice.');
         }
     }
 
@@ -194,61 +179,6 @@ class Bajet extends Driver implements Inquirable
             return true;
         } catch (RuntimeException $exception) {
             throw new PurchaseFailedException($exception->getMessage(), $exception->getCode());
-        }
-    }
-
-    public function reverse(): array
-    {
-        return $this->transactionOperation('reverse');
-    }
-
-    /** Amount is in invoice currency; reuse the same trackId when reconciling a refund. */
-    public function refund(?int $amount = null, ?string $trackId = null): array
-    {
-        try {
-            $payload = [
-                'trackId' => $this->text($trackId ?? $this->invoice->getDetail('trackId')),
-                'amount' => (string) $this->apiAmount($amount),
-            ];
-            return $this->transactionOperation('refund', $payload);
-        } catch (RuntimeException $exception) {
-            throw new InvalidPaymentException($exception->getMessage(), $exception->getCode());
-        }
-    }
-
-    public function refundInquiry(?string $trackId = null): array
-    {
-        try {
-            return $this->transactionOperation('refund-inquiry', [
-                'trackId' => $this->text($trackId ?? $this->invoice->getDetail('trackId')),
-            ]);
-        } catch (RuntimeException $exception) {
-            throw new InvalidPaymentException($exception->getMessage(), $exception->getCode());
-        }
-    }
-
-    public function isRefundEnabled(): bool
-    {
-        try {
-            $result = $this->authedRequest(self::REFUND_CHECK, [], 'GET');
-            return ($result['refundEnabled'] ?? false) === true;
-        } catch (RuntimeException $exception) {
-            throw new InvalidPaymentException($exception->getMessage(), $exception->getCode());
-        }
-    }
-
-    private function transactionOperation(string $operation, array $payload = []): array
-    {
-        try {
-            $referenceId = $this->text($this->invoice->getTransactionId());
-            $result = $this->authedRequest($operation, ['referenceId' => $referenceId] + $payload);
-            if (array_key_exists('referenceId', $result)) {
-                $this->checkReference($result, $referenceId);
-            }
-
-            return $result;
-        } catch (RuntimeException $exception) {
-            throw new InvalidPaymentException($exception->getMessage(), $exception->getCode());
         }
     }
 
@@ -269,22 +199,18 @@ class Bajet extends Driver implements Inquirable
      * Only a 401 is retried: the gateway refused the token there, not the operation, so even an operation that
      * moves money is safe to send again.
      */
-    private function authedRequest(string $operation, array $payload, string $method = 'POST'): array
+    private function authedRequest(string $operation, array $payload): array
     {
-        $response = $this->send($operation, $payload, $this->token(), $method);
+        $response = $this->send($operation, $payload, $this->token());
         if ($response->getStatusCode() === 401) {
-            $response = $this->send($operation, $payload, $this->token(), $method);
+            $response = $this->send($operation, $payload, $this->token());
         }
 
         return $this->result($operation, $response);
     }
 
-    private function send(
-        string $operation,
-        array $payload,
-        ?string $token = null,
-        string $method = 'POST'
-    ): ResponseInterface {
+    private function send(string $operation, array $payload, string|null $token = null): ResponseInterface
+    {
         $baseUrl = $this->httpsUrl($this->settings->apiUrl ?? null);
         if (parse_url($baseUrl, PHP_URL_QUERY) !== null || parse_url($baseUrl, PHP_URL_FRAGMENT) !== null) {
             throw new RuntimeException('Bajet apiUrl must not contain a query or fragment.');
@@ -293,18 +219,15 @@ class Bajet extends Driver implements Inquirable
         if ($token !== null) {
             $headers['Authorization'] = 'Bearer '.$token;
         }
-        $options = [
-            RequestOptions::HEADERS => $headers,
-            RequestOptions::HTTP_ERRORS => false,
-            RequestOptions::ALLOW_REDIRECTS => false,
-            RequestOptions::CONNECT_TIMEOUT => 10,
-            RequestOptions::TIMEOUT => 80,
-        ];
-        if ($method !== 'GET') {
-            $options[RequestOptions::JSON] = $payload;
-        }
         try {
-            return $this->client->request($method, rtrim($baseUrl, '/').'/api/v1/jetpay/'.$operation, $options);
+            return $this->client->request('POST', rtrim($baseUrl, '/').'/api/v1/jetpay/'.$operation, [
+                RequestOptions::JSON => $payload,
+                RequestOptions::HEADERS => $headers,
+                RequestOptions::HTTP_ERRORS => false,
+                RequestOptions::ALLOW_REDIRECTS => false,
+                RequestOptions::CONNECT_TIMEOUT => 10,
+                RequestOptions::TIMEOUT => 80,
+            ]);
         } catch (GuzzleException) {
             // Do not expose credentials, tokens, or request bodies in exception messages.
             throw new RuntimeException('Unable to contact Bajet. Check transaction status before retrying.');
@@ -317,12 +240,9 @@ class Bajet extends Driver implements Inquirable
         if (!is_array($body)) {
             throw new RuntimeException('Bajet returned an invalid JSON response.', $response->getStatusCode());
         }
-        if (!$this->isSuccessful($response, $body, $operation)) {
+        if (!$this->isSuccessful($response, $body)) {
             $code = $body['result']['error']['code'] ?? $response->getStatusCode();
             throw new RuntimeException('Bajet '.$operation.' request failed.', is_int($code) ? $code : 0);
-        }
-        if (!array_key_exists('result', $body) && in_array($operation, self::UNWRAPPED_OPERATIONS, true)) {
-            return $body;
         }
         if (!isset($body['result']) || !is_array($body['result'])) {
             throw new RuntimeException('Bajet returned an invalid result.');
@@ -331,7 +251,7 @@ class Bajet extends Driver implements Inquirable
         return $body['result'];
     }
 
-    private function isSuccessful(ResponseInterface $response, array $body, string $operation): bool
+    private function isSuccessful(ResponseInterface $response, array $body): bool
     {
         if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
             return false;
@@ -339,16 +259,13 @@ class Bajet extends Driver implements Inquirable
         if (isset($body['status']) && is_numeric($body['status']) && (int) $body['status'] >= 400) {
             return false;
         }
-        if (array_key_exists('success', $body)) {
-            return $body['success'] === true;
-        }
 
-        return $operation === self::REFUND_CHECK;
+        return ($body['success'] ?? null) === true;
     }
 
-    private function apiAmount(?int $requestedAmount = null): int
+    private function apiAmount(): int
     {
-        $amount = $this->integer($requestedAmount ?? $this->invoice->getAmount());
+        $amount = $this->integer($this->invoice->getAmount());
         $source = $this->currencyRatio($this->settings->currency ?? null);
         $target = $this->currencyRatio($this->settings->apiCurrency ?? null);
         if ($amount === 0 || $amount > intdiv(PHP_INT_MAX, $source)) {

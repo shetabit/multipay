@@ -7,8 +7,6 @@ use GuzzleHttp\Psr7\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Constants\IranCurrency;
 use Shetabit\Multipay\Constants\PaymentStatus;
-use Shetabit\Multipay\Contracts\Refundable;
-use Shetabit\Multipay\Contracts\Reversible;
 use Shetabit\Multipay\Drivers\Bajet\Bajet;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
@@ -535,8 +533,8 @@ class BajetTest extends DriverTestCase
         $driver = $this->bajet([], $this->invoice()->transactionId('ref-1'));
         $this->fakeHttp($driver, [$this->auth(), $this->response('', 403)]);
         try {
-            $driver->refund(100, 'refund-1');
-            $this->fail('Forbidden refund accepted.');
+            $driver->verify();
+            $this->fail('Forbidden verification accepted.');
         } catch (InvalidPaymentException $exception) {
             $this->assertSame(2, $this->requestCount());
             $this->assertSame(403, $exception->getCode());
@@ -568,88 +566,5 @@ class BajetTest extends DriverTestCase
         $this->assertTrue($driver->checkAuthentication());
         $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/token', 1);
         $this->assertSame(2, $this->requestCount());
-    }
-
-    public function testRefundsAndReversalsAreReachableThroughTheirContracts(): void
-    {
-        $driver = $this->bajet();
-        $this->assertInstanceOf(Refundable::class, $driver);
-        $this->assertInstanceOf(Reversible::class, $driver);
-    }
-
-    public function testReverseAndRefundUseStoredReferenceAndStableTrackId(): void
-    {
-        $driver = $this->bajet([], $this->invoice()->transactionId('ref-1')->detail('trackId', 'refund-1'));
-        $this->fakeHttp($driver, [
-            $this->auth(), $this->success(['referenceId' => 'ref-1']),
-            $this->auth(), $this->jsonResponse(['success' => true]),
-            $this->auth(), $this->success(['trackId' => 'refund-1']),
-        ]);
-        $driver->reverse();
-        $driver->refund(250);
-        $driver->refundInquiry();
-        $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/reverse', 1);
-        $this->assertSame(['referenceId' => 'ref-1'], $this->requestJson(1));
-        $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/refund', 3);
-        $this->assertSame(
-            ['referenceId' => 'ref-1', 'trackId' => 'refund-1', 'amount' => '2500'],
-            $this->requestJson(3)
-        );
-        $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/refund-inquiry', 5);
-        $this->assertSame(['referenceId' => 'ref-1', 'trackId' => 'refund-1'], $this->requestJson(5));
-    }
-
-    #[DataProvider('refundPermissions')]
-    public function testRefundCapabilityUsesGetWithoutJsonBody(array $response, bool $enabled): void
-    {
-        $driver = $this->bajet();
-        $this->fakeHttp($driver, [$this->auth(), $this->jsonResponse($response)]);
-        $this->assertSame($enabled, $driver->isRefundEnabled());
-        $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/terminal/check-refund', 1);
-        $this->assertSame('GET', $this->request(1)->getMethod());
-        $this->assertSame('', $this->requestBody(1));
-    }
-
-    public static function refundPermissions(): array
-    {
-        return [
-            [['result' => ['refundEnabled' => true]], true],
-            [['refundEnabled' => true], true], [['refundEnabled' => false], false],
-        ];
-    }
-
-    #[DataProvider('invalidRefunds')]
-    public function testRefundRejectsMissingIdentityOrInvalidAmountBeforeNetwork(
-        ?string $reference,
-        ?string $track,
-        int $amount
-    ): void {
-        $driver = $this->bajet([], $this->invoice()->transactionId($reference));
-        $this->fakeHttp($driver, []);
-        try {
-            $driver->refund($amount, $track);
-            $this->fail('Invalid refund accepted.');
-        } catch (InvalidPaymentException $exception) {
-            $this->assertSame(0, $this->requestCount());
-        }
-    }
-
-    public static function invalidRefunds(): array
-    {
-        return [[null, 'refund-1', 100], ['ref-1', null, 100], ['ref-1', 'refund-1', 0], ['ref-1', 'refund-1', -1]];
-    }
-
-    public function testRefundTransportFailureIsNeverRetried(): void
-    {
-        $driver = $this->bajet([], $this->invoice()->transactionId('ref-1'));
-        $error = new ConnectException('private body', new Request('POST', 'https://bajet.example'));
-        $this->fakeHttp($driver, [$this->auth(), $error]);
-        try {
-            $driver->refund(100, 'refund-1');
-            $this->fail('Transport failure accepted.');
-        } catch (InvalidPaymentException $exception) {
-            $this->assertSame(2, $this->requestCount());
-            $this->assertStringNotContainsString('private body', $exception->getMessage());
-        }
     }
 }
