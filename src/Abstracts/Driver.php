@@ -2,8 +2,10 @@
 
 namespace Shetabit\Multipay\Abstracts;
 
+use Shetabit\Multipay\Constants\IranCurrency;
 use Shetabit\Multipay\Contracts\DriverInterface;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
 
@@ -75,6 +77,56 @@ abstract class Driver implements DriverInterface
     public function redirectWithForm(string $action, array $inputs = [], string $method = 'POST') : RedirectionForm
     {
         return new RedirectionForm($action, $inputs, $method);
+    }
+
+    /**
+     * Retrieve the transaction id the gateway gave the purchase of the invoice.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function requireTransactionId() : string|int
+    {
+        $id = $this->invoice->getTransactionId();
+
+        if ($id === null || $id === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
+        return $id;
+    }
+
+    /**
+     * Retrieve the reference id the gateway gave the payment when it was verified.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function requireReferenceId() : string|int
+    {
+        $id = $this->invoice->getReferenceId();
+
+        if ($id === null || $id === '') {
+            throw new InvalidPaymentException('The reference id of the payment is missing.');
+        }
+
+        return $id;
+    }
+
+    /**
+     * The uuid of the invoice as a number, for the gateways that take nothing else as an order id.
+     *
+     * A uuid that is a whole number of at most 18 digits is sent as it is. Any other uuid becomes a
+     * 15 digit number derived from its SHA-256 hash: always the same number, and practically never
+     * the number of another uuid.
+     */
+    protected function numericUuid(string|int|null $uuid = null) : int
+    {
+        $uuid = (string) ($uuid ?? $this->invoice->getUuid());
+
+        if (preg_match('/^[1-9]\d{0,17}$/', $uuid) === 1) {
+            return (int) $uuid;
+        }
+
+        return 10 ** 14 + (int) hexdec(substr(hash('sha256', $uuid), 0, 15)) % (9 * 10 ** 14);
     }
 
     /**

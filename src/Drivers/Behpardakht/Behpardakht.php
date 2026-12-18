@@ -11,10 +11,13 @@ use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\Request;
 use Carbon\Carbon;
 use Shetabit\Multipay\RedirectionForm;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 use SoapClient;
 
 class Behpardakht extends Driver
 {
+    use HasIranCurrency;
+
     /**
      * Behpardakht constructor.
      * Construct the class with the relevant settings.
@@ -56,7 +59,7 @@ class Behpardakht extends Driver
         $data = explode(',', $response->return);
 
         // purchase was not successful
-        if ($data[0] !== "0") {
+        if ($data[0] !== '0') {
             throw new PurchaseFailedException($this->translateStatus($data[0]), (int)$data[0]);
         }
 
@@ -128,11 +131,11 @@ class Behpardakht extends Driver
         $receipt = $this->createReceipt($data['saleReferenceId']);
 
         $receipt->detail([
-            "RefId" => Request::input('RefId'),
-            "SaleOrderId" => Request::input('SaleOrderId'),
-            "CardHolderPan" => Request::input('CardHolderPan'),
-            "CardHolderInfo" => Request::input('CardHolderInfo'),
-            "SaleReferenceId" => Request::input('SaleReferenceId'),
+            'RefId' => Request::input('RefId'),
+            'SaleOrderId' => Request::input('SaleOrderId'),
+            'CardHolderPan' => Request::input('CardHolderPan'),
+            'CardHolderInfo' => Request::input('CardHolderInfo'),
+            'SaleReferenceId' => Request::input('SaleReferenceId'),
         ]);
 
         return $receipt;
@@ -185,10 +188,10 @@ class Behpardakht extends Driver
             'userName' => $this->settings->username,
             'userPassword' => $this->settings->password,
             'callBackUrl' => $this->settings->callbackUrl,
-            'amount' => $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1), // convert to rial
+            'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'localDate' => Carbon::now()->format('Ymd'),
             'localTime' => Carbon::now()->format('Gis'),
-            'orderId' => crc32($this->invoice->getUuid()),
+            'orderId' => $this->numericUuid(),
             'additionalData' => $description,
             'payerId' => $payerId
         ];
@@ -196,7 +199,7 @@ class Behpardakht extends Driver
 
     private function client(string $url): SoapClient
     {
-        if (isset($_SERVER['SERVER_PROTOCOL']) && $_SERVER['SERVER_PROTOCOL'] == "HTTP/2.0") {
+        if (isset($_SERVER['SERVER_PROTOCOL']) && $_SERVER['SERVER_PROTOCOL'] == 'HTTP/2.0') {
             $context = stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
 
             return new SoapClient($url, ['stream_context' => $context]);

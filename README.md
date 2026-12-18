@@ -21,6 +21,9 @@ For **Laravel** integration you can use [shetabit/payment](https://github.com/sh
 - [داکیومنت فارسی][link-fa]
 - [English documents][link-en]
 - [中文文档][link-zh]
+- [Türkçe belgeler][link-tr]
+- [الوثائق العربية][link-ar]
+- [हिन्दी दस्तावेज़][link-hi]
 
 # List of contents
 
@@ -34,6 +37,7 @@ For **Laravel** integration you can use [shetabit/payment](https://github.com/sh
     - [Purchase invoice](#purchase-invoice)
     - [Pay invoice](#pay-invoice)
     - [Verify payment](#verify-payment)
+    - [Optional features](#optional-features)
     - [Useful methods](#useful-methods)
     - [Create custom drivers:](#create-custom-drivers)
     - [Events](#events)
@@ -51,8 +55,10 @@ For **Laravel** integration you can use [shetabit/payment](https://github.com/sh
 - [asanpardakht](https://asanpardakht.ir/) :heavy_check_mark:
 - [atipay](https://www.atipay.net/) :heavy_check_mark:
 - [azkiVam (Installment payment)](https://www.azkivam.com/) :heavy_check_mark:
+- [bajet (Bajet / JETPAY credit payment)](src/Drivers/Bajet/README.md) :heavy_check_mark:
 - [behpardakht (mellat)](http://www.behpardakht.com/) :heavy_check_mark:
 - [bitpay](https://bitpay.ir/) :heavy_check_mark:
+- [cryptomus](https://cryptomus.com/) :heavy_check_mark:
 - [daracard](https://daracard.co/) :heavy_check_mark:
 - [digify](https://digify.ir/) :heavy_check_mark:
 - [digipay](https://www.mydigipay.com/) :heavy_check_mark:
@@ -86,6 +92,7 @@ For **Laravel** integration you can use [shetabit/payment](https://github.com/sh
 - [sepordeh](https://sepordeh.com/) :heavy_check_mark:
 - [shepa](https://shepa.com/) :heavy_check_mark:
 - [sizpay](https://www.sizpay.ir/) :heavy_check_mark:
+- [skrill](https://www.skrill.com/) :heavy_check_mark:
 - [snapppay](https://snapppay.ir/) :heavy_check_mark:
 - [stripe](https://stripe.com/) :heavy_check_mark:
 - [toman](https://tomanpay.net/) :heavy_check_mark:
@@ -103,7 +110,6 @@ For **Laravel** integration you can use [shetabit/payment](https://github.com/sh
 - authorize
 - 2checkout
 - braintree
-- skrill
 - payU
 - amazon payments
 - wepay
@@ -204,8 +210,21 @@ Available methods:
 - `getAmount`: retrieve invoice amount
 - `transactionId`: set invoice payment transaction id
 - `getTransactionId`: retrieve payment transaction id
+- `referenceId`: set the reference id the gateway gave the verified payment, after the transaction id
+- `getReferenceId`: retrieve the reference id
 - `via`: set a driver we use to pay the invoice
 - `getDriver`: retrieve the driver
+
+Some gateways only take a number as the order id of a payment: asanpardakht, behpardakht, etebarino, fanavacard,
+gooyapay, nextpay, parsian, pasargad, pna, refah, sadad, snapppay and yekpay. They get the uuid of the invoice as it
+is when it is a whole number of at most 18 digits, and any other uuid as a 15 digit number derived from it, the same
+every time. The drivers never change the uuid itself. To see your own id at the gateway, give the invoice a numeric
+uuid, a new one for every payment: many of these gateways refuse an order id they have seen before, even when its
+payment failed.
+
+```php
+$invoice->uuid(1234); // For example the id of the payment in your database.
+```
 
 #### Purchase invoice
 
@@ -290,6 +309,9 @@ return $payment->purchase(
 )->pay()->toJson();
 ```
 
+When the gateway refuses the payment, `purchase()` throws a `PurchaseFailedException`. Pasargad registers the
+payment only in `pay()`, which throws it there.
+
 #### Verify payment
 
 When user has completed the payment, the bank redirects them to your website, then you need to **verify your payment** in order to ensure the `invoice` has been **paid**.
@@ -329,6 +351,158 @@ try {
     echo $exception->getMessage();
 }
 ```
+
+Every driver throws an `InvalidPaymentException` when the payment is not verified. Two special cases extend it, so
+catch them first to tell them apart:
+
+- `PreviouslyVerifiedException`: the gateway verified the payment before, for example when the payer reloads the
+  callback page (bajet, novinopay and zibal).
+- `TimeoutException`: the gateway did not answer, so it is unknown whether it verified the payment (snapppay).
+
+#### Optional features
+
+Besides purchase, pay and verify, some gateways can do more: look a payment up, reverse it, refund it, and so on.
+These are the optional features of the drivers. Each feature is a case of the `Shetabit\Multipay\Constants\Feature`
+enum, a small contract in `Shetabit\Multipay\Contracts` that a driver implements, and a method of `Payment` with the
+same name.
+
+| Feature | `Payment` method | Contract | What it does | Drivers |
+|---|---|---|---|---|
+| `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | Asks the gateway for the state of the payment, without changing it. | bajet, snapppay, torobpay, xendit, zarinpal |
+| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | Asks the gateway, before the purchase, whether the amount of the invoice can be paid with it. | snapppay |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | Settles a verified payment, for the gateways that do not finish a payment without it. | snapppay |
+| `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | Reverses a verified payment: its whole amount goes back to the payer. Most gateways allow it only until they settle the payment. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | Cancels the whole payment. | asanpardakht, snapppay, torobpay |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | Gives the given amount of a settled payment back to the payer, or its whole amount when none is given. | digipay |
+| `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | Tells the gateway that the goods of the payment were delivered. | digipay |
+| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | Sends the changed order of a settled payment to the gateway, for example after the payer returned an item. | snapppay |
+
+##### Check a feature before you use it
+
+Not every driver supports every feature, and the driver of your payments may change later. Ask the payment first:
+
+```php
+use Shetabit\Multipay\Constants\Feature;
+use Shetabit\Multipay\Payment;
+
+$payment = new Payment($paymentConfig);
+
+if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
+    $eligibility = $payment->amount(1000)->checkEligibility();
+
+    if ($eligibility->isEligible()) {
+        echo $eligibility->getTitle(); // The offer of the gateway, for example "pay in 4 installments".
+    }
+}
+
+// Or list the features of a driver.
+$features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature::REFUND, Feature::DELIVER]
+```
+
+`supports()` and `features()` only look at the class of the driver: they do not create the driver, so they never send
+a request to the gateway.
+
+Using a feature that the driver does not support throws a `Shetabit\Multipay\Exceptions\FeatureNotSupportedException`
+(a `BadMethodCallException`) before anything is sent to the gateway. When the gateway refuses a feature, the method
+throws an `InvalidPaymentException` with the message of the gateway.
+
+##### Use a feature
+
+A feature finds the payment by the ids of the invoice:
+
+- **The transaction id**: the id the gateway gave the purchase, which you store when you purchase the invoice.
+- **The reference id**: the id the gateway gave the payment when it was verified, the reference id of the receipt.
+  `verify()` keeps it on the invoice, so a feature right after the verification needs nothing more. To use a feature
+  later, store it after the verification and give it back with `referenceId()`. Another transaction id forgets the
+  reference id of the previous payment, so give the reference id after the transaction id.
+- **The amount and the details of the invoice**, for the features that need them (see the notes on the drivers below).
+
+```php
+use Shetabit\Multipay\Constants\Feature;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+
+// In the callback, right after the verification.
+$receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
+
+// Store $receipt->getReferenceId() with the transaction id of the order.
+
+if ($orderCanNotBeShipped && $payment->supports(Feature::REVERSE)) {
+    $payment->reverse();
+}
+
+// Later, in another request: give 300 of the 1000 back.
+$payment = new Payment($paymentConfig);
+$payment->via($order->driver)
+    ->amount($order->amount)
+    ->transactionId($order->transactionId)
+    ->referenceId($order->referenceId);
+
+if ($payment->supports(Feature::REFUND)) {
+    try {
+        $receipt = $payment->refund(300);
+    } catch (InvalidPaymentException $exception) {
+        echo $exception->getMessage();
+    }
+}
+```
+
+`inquiry()` returns an `Inquiry`. Its `getStatus()` gives a case of the `Shetabit\Multipay\Constants\PaymentStatus`
+enum, the same for every driver: `PENDING`, `PAID`, `VERIFIED`, `SETTLED`, `REVERSED`, `CANCELED`, `REFUNDED`,
+`FAILED` or `UNKNOWN`. Its details hold the answer of the gateway, as it is.
+A `VERIFIED` payment still waits for `settle()`. A `SETTLED` one is complete: a gateway without a settlement
+reports a verified payment as `SETTLED`.
+
+```php
+use Shetabit\Multipay\Constants\PaymentStatus;
+
+if ($payment->supports(Feature::INQUIRY)) {
+    $inquiry = $payment->transactionId($transactionId)->inquiry();
+
+    if ($inquiry->getStatus() === PaymentStatus::PAID) {
+        // The payer paid, but the payment is not verified yet.
+    }
+
+    $answer = $inquiry->getDetails();
+}
+```
+
+`checkEligibility()` returns an `Eligibility` (`isEligible()`, `getTitle()`, `getDescription()` and the answer of the
+gateway in its details). The other features return a receipt, like `verify()` does, with the answer of the gateway
+in its details.
+
+##### Notes on the drivers
+
+- **asanpardakht**: `verify()` settles the payment already. `reverse()` and `cancel()` use the reference id, which is
+  the `payGateTranID` of the gateway.
+- **bajet**: `inquiry()` uses the transaction id, and does not settle the payment.
+- **digipay**: the features use the reference id (the tracking code) and need the `type` detail, the type of the
+  ticket that the gateway sends to your callback: `$payment->detail('type', $type)`. `reverse()` sends the
+  transaction id as the `providerId`, or the `providerId` detail when there is no transaction id. `refund()` needs the
+  `providerId` detail. `deliver()` also needs the `invoiceNumber`, `deliveryDate` (`Y-m-d`) and `products` details,
+  and works for tickets of type 5 and 13 only.
+- **snapppay**: settle a payment after its verification; before that, it can be reversed. `update()` sends the
+  amount of the invoice and its `cartList` detail, like the purchase does, and the optional `discountAmount` and
+  `externalSourceAmount` details.
+- **torobpay** and **xendit**: the features use the transaction id.
+- **zarinpal**: `inquiry()` and `reverse()` use the transaction id (the authority of the payment), in every mode.
+  Zarinpal reverses a payment only within 30 minutes of the payment, and only when the IP address of your server is
+  set on the terminal in the Zarinpal panel. `inquiry()` only reports the state of a payment: never use it instead
+  of `verify()`.
+
+##### Keep your code ready for another driver
+
+The features are made so that you can switch to another driver later without rewriting your code:
+
+- Check `supports()` before you use a feature, or catch `FeatureNotSupportedException`, so a driver without the
+  feature does not break your flow.
+- Store the driver, the transaction id and the reference id of every payment: the features of a later request need
+  them, whichever driver it is.
+- Decide on `Inquiry::getStatus()` and the `PaymentStatus` cases, not on the details: the details are different for
+  every gateway.
+- Give amounts in the currency of the invoice, as everywhere in the package: the drivers convert them for their
+  gateway.
+- Catch `PurchaseFailedException` around the purchase, and `InvalidPaymentException` around the verification and the
+  features: every driver throws them when the gateway refuses.
 
 #### Useful methods
 
@@ -557,6 +731,51 @@ Once you create that class you have to specify it in the `payment.php` config fi
 
 **Note:** You have to make sure that the key of the `map` array is identical to the key of the `drivers` array.
 
+To offer an [optional feature](#optional-features), implement its contract in your driver. `supports()`,
+`features()` and the methods of `Payment` find it on their own.
+
+```php
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Contracts\Inquirable;
+use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Inquiry;
+
+class MyDriver extends Driver implements Inquirable, Refundable
+{
+    ...
+
+    public function inquiry(): Inquiry
+    {
+        // Throws an InvalidPaymentException when the invoice has no transaction id.
+        $transactionId = $this->requireTransactionId();
+
+        // Ask the gateway for the state of the payment.
+        ...
+
+        return new Inquiry('my_driver', PaymentStatus::SETTLED)->detail($answer);
+    }
+
+    public function refund(int|float|null $amount = null): ReceiptInterface
+    {
+        // Throws an InvalidPaymentException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId();
+        $amount ??= $this->invoice->getAmount();
+
+        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        ...
+
+        return new Receipt('my_driver', $referenceId)->detail($answer);
+    }
+}
+```
+
+Keep the other methods of your driver `protected` or `private`. A public method that only one driver has ties the code
+of your users to that driver. If your gateway can do something that no feature covers yet, please open an issue, so
+that a feature can be added for every driver.
+
+If your gateway only takes a number as the order id, send `$this->numericUuid()` instead of the uuid of the invoice.
+Never change the uuid: the application that gave it needs it back.
+
 #### Events:
 
 **Notice 1:** event listeners will be registered globaly for all payments.
@@ -655,7 +874,7 @@ In case of succesful payment, `$receipt` will contains the following parameters
 ]
 ```
 
-In case of canceled payment, `PurchaseFailedException` will be thrown to simulate the failed verification of gateway.
+In case of canceled payment, `InvalidPaymentException` will be thrown to simulate the failed verification of gateway.
 
 Driver functionalities can be configured via `Invoice` detail bag.
 
@@ -771,6 +990,9 @@ The MIT License (MIT). Please see [License File](LICENSE.md) for more informatio
 [link-fa]: README-FA.md
 [link-en]: README.md
 [link-zh]: README-ZH.md
+[link-tr]: README-TR.md
+[link-ar]: README-AR.md
+[link-hi]: README-HI.md
 [link-packagist]: https://packagist.org/packages/shetabit/multipay
 [link-actions]: https://github.com/shetabit/multipay/actions
 [link-tests]: https://github.com/shetabit/multipay/actions/workflows/tests.yml

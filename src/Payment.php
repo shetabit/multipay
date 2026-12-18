@@ -2,9 +2,20 @@
 
 namespace Shetabit\Multipay;
 
+use Shetabit\Multipay\Constants\Feature;
+use Shetabit\Multipay\Contracts\Cancelable;
+use Shetabit\Multipay\Contracts\Deliverable;
 use Shetabit\Multipay\Contracts\DriverInterface;
+use Shetabit\Multipay\Contracts\EligibilityCheckable;
+use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Contracts\Reversible;
+use Shetabit\Multipay\Contracts\Settleable;
+use Shetabit\Multipay\Contracts\Updatable;
 use Shetabit\Multipay\Exceptions\DriverNotFoundException;
+use Shetabit\Multipay\Exceptions\FeatureNotSupportedException;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -60,7 +71,7 @@ class Payment
      */
     public static function getDefaultConfigPath() : string
     {
-        return dirname(__DIR__).'/config/payment.php';
+        return __DIR__.'/../config/payment.php';
     }
 
     /**
@@ -132,7 +143,7 @@ class Payment
     }
 
     /**
-     * Set transaction's id
+     * Set the transaction id, which forgets the reference id of another payment.
      */
     public function transactionId(string|int|null $id): static
     {
@@ -142,12 +153,28 @@ class Payment
     }
 
     /**
+     * Set the reference id the gateway gave the verified payment, after its transaction id.
+     */
+    public function referenceId(string|int|null $id): static
+    {
+        $this->invoice->referenceId($id);
+
+        return $this;
+    }
+
+    /**
      * Change the driver on the fly.
+     *
+     * Another driver starts afresh, while the current one keeps the payment it is working on.
      *
      * @throws \Exception
      */
     public function via(string $driver): static
     {
+        if ($driver !== $this->driver) {
+            $this->driverInstance = null;
+        }
+
         $this->driver = $driver;
         $this->validateDriver();
         $this->invoice->via($driver);
@@ -159,6 +186,7 @@ class Payment
     /**
      * Purchase the invoice
      *
+     * @throws PurchaseFailedException
      * @throws \Exception
      */
     public function purchase(Invoice|null $invoice = null, callable|null $finalizeCallback = null): static
@@ -212,7 +240,7 @@ class Payment
     /**
      * Verifies the payment
      *
-     * @throws PurchaseFailedException
+     * @throws InvalidPaymentException
      * @throws PreviouslyVerifiedException
      * @throws TimeoutException
      */
@@ -220,6 +248,7 @@ class Payment
     {
         $this->driverInstance = $this->getDriverInstance();
         $receipt = $this->driverInstance->verify();
+        $this->driverInstance->getInvoice()->referenceId($receipt->getReferenceId());
 
         if ($finalizeCallback !== null) {
             $finalizeCallback($receipt, $this->driverInstance);
@@ -234,6 +263,142 @@ class Payment
         );
 
         return $receipt;
+    }
+
+    /**
+     * Whether the current driver supports the given feature.
+     *
+     * @throws DriverNotFoundException
+     */
+    public function supports(Feature $feature): bool
+    {
+        $this->validateDriver();
+
+        return $feature->isSupportedBy($this->config['map'][$this->driver]);
+    }
+
+    /**
+     * The features the current driver supports.
+     *
+     * @return list<Feature>
+     */
+    public function features(): array
+    {
+        return array_values(array_filter(Feature::cases(), $this->supports(...)));
+    }
+
+    /**
+     * Ask the gateway for the state of the payment, without changing it.
+     *
+     * @throws FeatureNotSupportedException
+     * @throws InvalidPaymentException
+     */
+    public function inquiry(): Inquiry
+    {
+        $driver = $this->driverSupporting(Feature::INQUIRY);
+        assert($driver instanceof Inquirable);
+
+        return $driver->inquiry();
+    }
+
+    /**
+     * Ask the gateway whether the amount of the invoice can be paid with it.
+     *
+     * @throws FeatureNotSupportedException
+     * @throws InvalidPaymentException
+     */
+    public function checkEligibility(): Eligibility
+    {
+        $driver = $this->driverSupporting(Feature::CHECK_ELIGIBILITY);
+        assert($driver instanceof EligibilityCheckable);
+
+        return $driver->checkEligibility();
+    }
+
+    /**
+     * Settle the verified payment.
+     *
+     * @throws FeatureNotSupportedException
+     * @throws InvalidPaymentException
+     */
+    public function settle(): ReceiptInterface
+    {
+        $driver = $this->driverSupporting(Feature::SETTLE);
+        assert($driver instanceof Settleable);
+
+        return $driver->settle();
+    }
+
+    /**
+     * Reverse the verified payment, which gives its whole amount back to the payer.
+     *
+     * @throws FeatureNotSupportedException
+     * @throws InvalidPaymentException
+     */
+    public function reverse(): ReceiptInterface
+    {
+        $driver = $this->driverSupporting(Feature::REVERSE);
+        assert($driver instanceof Reversible);
+
+        return $driver->reverse();
+    }
+
+    /**
+     * Cancel the whole payment at the gateway.
+     *
+     * @throws FeatureNotSupportedException
+     * @throws InvalidPaymentException
+     */
+    public function cancel(): ReceiptInterface
+    {
+        $driver = $this->driverSupporting(Feature::CANCEL);
+        assert($driver instanceof Cancelable);
+
+        return $driver->cancel();
+    }
+
+    /**
+     * Give the given amount of the settled payment back to the payer.
+     *
+     * @param int|float|null $amount in the currency of the invoice; the amount of the invoice when null
+     *
+     * @throws FeatureNotSupportedException
+     * @throws InvalidPaymentException
+     */
+    public function refund(int|float|null $amount = null): ReceiptInterface
+    {
+        $driver = $this->driverSupporting(Feature::REFUND);
+        assert($driver instanceof Refundable);
+
+        return $driver->refund($amount);
+    }
+
+    /**
+     * Tell the gateway that the goods of the payment were delivered.
+     *
+     * @throws FeatureNotSupportedException
+     * @throws InvalidPaymentException
+     */
+    public function deliver(): ReceiptInterface
+    {
+        $driver = $this->driverSupporting(Feature::DELIVER);
+        assert($driver instanceof Deliverable);
+
+        return $driver->deliver();
+    }
+
+    /**
+     * Send the changed order of the settled payment, as the invoice holds it now, to the gateway.
+     *
+     * @throws FeatureNotSupportedException
+     * @throws InvalidPaymentException
+     */
+    public function update(): ReceiptInterface
+    {
+        $driver = $this->driverSupporting(Feature::UPDATE);
+        assert($driver instanceof Updatable);
+
+        return $driver->update();
     }
 
     /**
@@ -279,6 +444,23 @@ class Payment
     }
 
     /**
+     * Retrieve the driver instance, provided its driver supports the given feature.
+     *
+     * The support is checked before the driver is created, because a custom
+     * driver may talk to its gateway while it is being constructed.
+     *
+     * @throws FeatureNotSupportedException
+     */
+    protected function driverSupporting(Feature $feature): DriverInterface
+    {
+        if (!$this->supports($feature)) {
+            throw new FeatureNotSupportedException($this->driver, $feature);
+        }
+
+        return $this->driverInstance = $this->getDriverInstance();
+    }
+
+    /**
      * Get new driver instance
      *
      * @throws \Exception
@@ -313,7 +495,7 @@ class Payment
         $reflect = new ReflectionClass($this->config['map'][$this->driver]);
 
         if (!$reflect->implementsInterface(DriverInterface::class)) {
-            throw new Exception("Driver must be an instance of Contracts\DriverInterface.");
+            throw new Exception('Driver must be an instance of Contracts\DriverInterface.');
         }
     }
 }

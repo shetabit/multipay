@@ -11,9 +11,12 @@ use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Payfa extends Driver
 {
+    use HasIranCurrency;
+
     /**
      * Payfa Client.
      */
@@ -48,7 +51,7 @@ class Payfa extends Driver
         $cardNumber = $this->extractDetails('cardNumber');
 
         $data = [
-            'amount' => $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1), // convert to rial
+            'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'callbackUrl' => $this->settings->callbackUrl,
             'mobileNumber' => $mobile,
             'invoiceId' => $this->invoice->getUuid(),
@@ -59,10 +62,10 @@ class Payfa extends Driver
             'POST',
             $this->settings->apiPurchaseUrl,
             [
-                "json" => $data,
-                "http_errors" => false,
-                "headers" => [
-                    "X-API-Key" => $this->settings->apiKey,
+                'json' => $data,
+                'http_errors' => false,
+                'headers' => [
+                    'X-API-Key' => $this->settings->apiKey,
                     'Content-Type' => 'application/json',
                 ]
             ]
@@ -71,7 +74,7 @@ class Payfa extends Driver
 
 
         if ($response->getStatusCode() !== 200) {
-            throw new PurchaseFailedException($body["title"]);
+            throw new PurchaseFailedException($body['title']);
         }
 
         $this->invoice->transactionId($body['paymentId']);
@@ -107,9 +110,9 @@ class Payfa extends Driver
             'POST',
             $this->settings->apiVerificationUrl . $paymentId,
             [
-                "http_errors" => false,
-                "headers" => [
-                    "X-API-Key" => $this->settings->apiKey,
+                'http_errors' => false,
+                'headers' => [
+                    'X-API-Key' => $this->settings->apiKey,
                     'Content-Type' => 'application/json',
                 ]
             ]
@@ -117,7 +120,7 @@ class Payfa extends Driver
         $body = json_decode($response->getBody()->getContents(), true);
 
         if ($response->getStatusCode() !== 200) {
-            $this->notVerified($body["message"], $response->getStatusCode());
+            $this->notVerified($body['message'], $response->getStatusCode());
         }
 
         return $this->createReceipt($body['transactionId']);

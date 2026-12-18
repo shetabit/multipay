@@ -39,7 +39,7 @@ class RedirectionForm implements JsonSerializable, Stringable
      */
     public static function getDefaultViewPath() : string
     {
-        return dirname(__DIR__).'/resources/views/redirect-form.php';
+        return __DIR__.'/../resources/views/redirect-form.php';
     }
 
     /**
@@ -124,10 +124,10 @@ class RedirectionForm implements JsonSerializable, Stringable
     public function render() : string
     {
         $data = [
-            "view" => static::getViewPath(),
-            "action" => $this->getAction(),
-            "inputs" => $this->getInputs(),
-            "method" => $this->getMethod(),
+            'view' => static::getViewPath(),
+            'action' => $this->getAction(),
+            'inputs' => $this->getInputs(),
+            'method' => $this->getMethod(),
         ];
 
         $renderer = static::$viewRenderer ?? $this->getDefaultViewRenderer();
@@ -186,6 +186,8 @@ class RedirectionForm implements JsonSerializable, Stringable
      */
     private function sendJsonHeader(): void
     {
-        header('Content-Type: application/json');
+        if (!headers_sent()) {
+            header('Content-Type: application/json');
+        }
     }
 }

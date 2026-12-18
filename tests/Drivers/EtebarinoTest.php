@@ -3,6 +3,7 @@
 namespace Shetabit\Multipay\Tests\Drivers;
 
 use Shetabit\Multipay\Drivers\Etebarino\Etebarino;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Tests\Support\StubServer;
@@ -85,14 +86,28 @@ class EtebarinoTest extends DriverTestCase
         $this->assertSame(json_encode($response), $driver->amount(1000)->purchase());
     }
 
-    public function testPurchaseTurnsTheUuidOfTheInvoiceIntoANumber(): void
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsANumber(): void
     {
         $this->server->queue([$this->stubResponse(['token' => 'token-1'])]);
 
-        $driver = $this->driver();
+        $driver = $this->driver([], (new Invoice)->uuid('order-1'));
         $driver->amount(1000)->purchase();
 
-        $this->assertMatchesRegularExpression('/^\d+$/', (string) $driver->getInvoice()->getUuid());
+        $this->assertSame(533768010000024, json_decode($this->server->requests()[0]['body'], true)['merchantRefCode']);
+        $this->assertSame('order-1', $driver->getInvoice()->getUuid());
+    }
+
+    public function testVerifySendsTheNumberThePurchaseSentForTheUuid(): void
+    {
+        $this->server->queue([$this->stubResponse(['token' => 'token-1']), $this->stubResponse(['status' => 'OK'])]);
+
+        $this->driver([], (new Invoice)->uuid('order-1'))->amount(1000)->purchase();
+        $this->driver()->detail(['referenceCode' => 'reference-1', 'uuid' => 'order-1'])->verify();
+
+        $this->assertSame(
+            json_decode($this->server->requests()[0]['body'], true)['merchantRefCode'],
+            json_decode($this->server->requests()[1]['body'], true)['merchantRefCode']
+        );
     }
 
     public function testPurchaseFailsWhenTheGatewayRefusesTheRequest(): void
@@ -124,7 +139,7 @@ class EtebarinoTest extends DriverTestCase
 
         $driver = $this->driver();
 
-        $receipt = $driver->detail(['referenceCode' => 'reference-1', 'uuid' => 'uuid-1'])->verify();
+        $receipt = $driver->detail(['referenceCode' => 'reference-1', 'uuid' => 3271625171])->verify();
 
         $this->assertSame('etebarino', $receipt->getDriver());
         $this->assertSame('reference-1', $receipt->getReferenceId());
@@ -135,7 +150,7 @@ class EtebarinoTest extends DriverTestCase
 
         $this->assertSame('/verify', $request['uri']);
         $this->assertSame('reference-1', $body['referenceCode']);
-        $this->assertSame('uuid-1', $body['merchantRefCode']);
+        $this->assertSame(3271625171, $body['merchantRefCode']);
     }
 
     public function testVerifyFailsWhenTheGatewayRefusesTheConfirmation(): void
@@ -144,7 +159,7 @@ class EtebarinoTest extends DriverTestCase
 
         $driver = $this->driver();
 
-        $this->expectException(PurchaseFailedException::class);
+        $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('the reference code is not valid');
 
         $driver->verify();

@@ -2,10 +2,13 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Azki\Azki;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Constants\IranCurrency;
 
 class AzkiTest extends DriverTestCase
 {
@@ -48,7 +51,7 @@ class AzkiTest extends DriverTestCase
 
     public function testPurchaseSendsTheAmountInRial(): void
     {
-        $driver = $this->driver(['currency' => 'T']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
         $this->fakeHttp($driver, [
             $this->jsonResponse([
                 'rsCode' => 0,
@@ -106,9 +109,11 @@ class AzkiTest extends DriverTestCase
     public function testPurchaseFailsWhenTheGatewayReportsAnError(): void
     {
         $driver = $this->driver();
-        $this->fakeHttp($driver, [$this->jsonResponse(['rsCode' => 3])]);
+        $this->fakeHttp($driver, [$this->jsonResponse(['rsCode' => 51])]);
 
         $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('Request data is not valid');
+        $this->expectExceptionCode(51);
 
         $this->purchase($driver);
     }
@@ -156,10 +161,36 @@ class AzkiTest extends DriverTestCase
         $driver = $this->driver([], $invoice);
         $this->fakeHttp($driver, [$this->jsonResponse(['rsCode' => 0, 'result' => ['status' => 5]])]);
 
-        $this->expectException(PurchaseFailedException::class);
+        $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('Canceled');
+        $this->expectExceptionCode(5);
 
         $driver->verify();
+    }
+
+    #[DataProvider('refusedVerifications')]
+    public function testVerifyFailsWhenTheGatewayRefusesARequest(array $answers, string $message, int $code): void
+    {
+        $driver = $this->driver([], (new Invoice)->transactionId('ticket-1'));
+        $this->fakeHttp($driver, array_map(fn (array $answer) => $this->jsonResponse($answer), $answers));
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage($message);
+        $this->expectExceptionCode($code);
+
+        $driver->verify();
+    }
+
+    public static function refusedVerifications(): array
+    {
+        return [
+            'status request' => [[['rsCode' => 5]], 'Data Not Found', 5],
+            'verify request' => [
+                [['rsCode' => 0, 'result' => ['status' => 8]], ['rsCode' => 28]],
+                'Unverifiable ticket due to status',
+                28,
+            ],
+        ];
     }
 
     /**

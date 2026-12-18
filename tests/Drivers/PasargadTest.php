@@ -4,15 +4,18 @@ namespace Shetabit\Multipay\Tests\Drivers;
 
 use Shetabit\Multipay\Drivers\Pasargad\Pasargad;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Invoice;
+use Shetabit\Multipay\Constants\IranCurrency;
 
 class PasargadTest extends DriverTestCase
 {
-    protected function driverName() : string
+    protected function driverName(): string
     {
         return 'pasargad';
     }
 
-    protected function driverClass() : string
+    protected function driverClass(): string
     {
         return Pasargad::class;
     }
@@ -29,13 +32,22 @@ class PasargadTest extends DriverTestCase
         $this->assertSame(0, $this->requestCount());
     }
 
+    public function testPurchaseUsesTheUuidOfTheInvoiceAsTheInvoiceNumber(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid(1234));
+        $this->fakeHttp($driver, []);
+
+        $this->assertSame('1234', $driver->amount(1000)->purchase());
+        $this->assertSame(0, $this->requestCount());
+    }
+
     public function testPayAsksTheGatewayForThePaymentUrl(): void
     {
         $driver = $this->driver([
             'userName' => 'pasargad-user',
             'password' => 'pasargad-password',
             'terminalCode' => 'terminal-1',
-            'currency' => 'T',
+            'currency' => IranCurrency::TOMAN,
         ]);
         $this->fakeHttp($driver, [
             $this->jsonResponse(['resultCode' => 0, 'token' => 'the-token']),
@@ -78,10 +90,11 @@ class PasargadTest extends DriverTestCase
     public function testPayFailsWhenTheAuthenticationIsRefused(): void
     {
         $driver = $this->driver();
-        $this->fakeHttp($driver, [$this->jsonResponse(['resultCode' => 1, 'resultMsg' => 'wrong credentials'])]);
+        $this->fakeHttp($driver, [$this->jsonResponse(['resultCode' => 401, 'resultMsg' => 'wrong credentials'])]);
 
-        $this->expectException(InvalidPaymentException::class);
-        $this->expectExceptionMessage('wrong credentials');
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('مجاز به استفاده از سرویس نیستید');
+        $this->expectExceptionCode(401);
 
         $driver->amount(1000)->pay();
     }
@@ -94,8 +107,23 @@ class PasargadTest extends DriverTestCase
             $this->jsonResponse(['resultCode' => 0, 'data' => []]),
         ]);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException(PurchaseFailedException::class);
         $this->expectExceptionMessage('مشکلی در دریافت اطلاعات از بانک به وجود آمده‌است.');
+
+        $driver->amount(1000)->pay();
+    }
+
+    public function testPayFailsWithTheTranslatedStatusOfTheGateway(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->jsonResponse(['resultCode' => 0, 'token' => 'the-token']),
+            $this->jsonResponse(['resultCode' => 13000, 'resultMsg' => 'Invalid Input']),
+        ]);
+
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('ورودی نامعتبر است');
+        $this->expectExceptionCode(13000);
 
         $driver->amount(1000)->pay();
     }
@@ -104,13 +132,13 @@ class PasargadTest extends DriverTestCase
     {
         $this->fakeRequest(['invoiceId' => 'invoice-1']);
 
-        $driver = $this->driver(['currency' => 'T']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
         $this->fakeHttp($driver, [
             $this->jsonResponse(['resultCode' => 0, 'token' => 'the-token']),
             $this->jsonResponse([
                 'resultCode' => 0,
                 'data' => [
-                    'status' => 13032,
+                    'status' => 0,
                     'amount' => 10000,
                     'url' => 'url-id-1',
                     'transactionId' => 'transaction-1',
@@ -141,6 +169,20 @@ class PasargadTest extends DriverTestCase
         );
     }
 
+    public function testVerifyFailsWhenTheAuthenticationIsRefused(): void
+    {
+        $this->fakeRequest(['invoiceId' => 'invoice-1']);
+
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [$this->jsonResponse(['resultCode' => 401, 'resultMsg' => 'wrong credentials'])]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('مجاز به استفاده از سرویس نیستید');
+        $this->expectExceptionCode(401);
+
+        $driver->amount(1000)->verify();
+    }
+
     public function testVerifyFailsWithTheTranslatedStatusOfTheGateway(): void
     {
         $this->fakeRequest(['invoiceId' => 'invoice-1']);
@@ -152,7 +194,7 @@ class PasargadTest extends DriverTestCase
         ]);
 
         $this->expectException(InvalidPaymentException::class);
-        $this->expectExceptionMessage('تراکنش پرداخت نشده‌است!');
+        $this->expectExceptionMessage('تراکنش پرداخت نشده است');
 
         $driver->amount(1000)->verify();
     }
@@ -161,10 +203,10 @@ class PasargadTest extends DriverTestCase
     {
         $this->fakeRequest(['invoiceId' => 'invoice-1']);
 
-        $driver = $this->driver(['currency' => 'T']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
         $this->fakeHttp($driver, [
             $this->jsonResponse(['resultCode' => 0, 'token' => 'the-token']),
-            $this->jsonResponse(['resultCode' => 0, 'data' => ['status' => 13032, 'amount' => 5000]]),
+            $this->jsonResponse(['resultCode' => 0, 'data' => ['status' => 0, 'amount' => 5000]]),
         ]);
 
         $this->expectException(InvalidPaymentException::class);

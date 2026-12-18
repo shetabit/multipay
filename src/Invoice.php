@@ -26,6 +26,11 @@ class Invoice
     protected string|int|null $transactionId = null;
 
     /**
+     * invoice's reference id, which the gateway gives the payment when it is verified
+     */
+    protected string|int|null $referenceId = null;
+
+    /**
      * Name of the driver the invoice is paid with.
      */
     protected string|null $driver = null;
@@ -89,10 +94,14 @@ class Invoice
     }
 
     /**
-     * set transaction id
+     * Set the transaction id, which forgets the reference id of another transaction.
      */
     public function transactionId(string|int|null $id): static
     {
+        if ((string) $id !== (string) $this->transactionId) {
+            $this->referenceId = null;
+        }
+
         $this->transactionId = $id;
 
         return $this;
@@ -104,6 +113,24 @@ class Invoice
     public function getTransactionId(): string|int|null
     {
         return $this->transactionId;
+    }
+
+    /**
+     * Set the reference id the gateway gave the transaction, after its transaction id.
+     */
+    public function referenceId(string|int|null $id): static
+    {
+        $this->referenceId = $id;
+
+        return $this;
+    }
+
+    /**
+     * Get the value of the reference id
+     */
+    public function getReferenceId(): string|int|null
+    {
+        return $this->referenceId;
     }
 
     /**

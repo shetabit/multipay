@@ -8,9 +8,11 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Receipt;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Jibit extends Driver
 {
+    use HasIranCurrency;
     /**
      * Jibit client
      */
@@ -39,9 +41,9 @@ class Jibit extends Driver
      * @return int|string|null
      * @throws PurchaseFailedException
      */
-        public function purchase(): int|null|string
-        {
-        $amount = $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1); // Convert to Rial
+    public function purchase() : string|int|null
+    {
+        $amount = $this->convertAmountToRial($this->invoice->getAmount());
 
         $payerMobileNumber = $this->invoice->getDetail('payerMobileNumber')
             ?? $this->invoice->getDetail('mobile');
@@ -100,19 +102,23 @@ class Jibit extends Driver
      * Verify payment
      *
      * @throws InvalidPaymentException
-     * @throws PurchaseFailedException
      */
     public function verify(): ReceiptInterface
     {
         $purchaseId = $this->invoice->getTransactionId();
 
-        $requestResult = $this->jibit->paymentVerify($purchaseId);
+        try {
+            $requestResult = $this->jibit->paymentVerify($purchaseId);
 
-        if (! empty($requestResult['status']) && $requestResult['status'] === 'SUCCESSFUL') {
-            $order = $this->jibit->getOrderById($purchaseId);
+            if (! empty($requestResult['status']) && $requestResult['status'] === 'SUCCESSFUL') {
+                $order = $this->jibit->getOrderById($purchaseId);
 
-            $receipt = new Receipt('jibit', $purchaseId);
-            return $receipt->detail('payerCard', $order['elements']['payerCardNumber'] ?? '');
+                $receipt = new Receipt('jibit', $purchaseId);
+                return $receipt->detail('payerCard', $order['elements']['payerCardNumber'] ?? '');
+            }
+        } catch (PurchaseFailedException $exception) {
+            // the client fails every request with a PurchaseFailedException, also during the verification
+            throw new InvalidPaymentException($exception->getMessage(), $exception->getCode(), $exception);
         }
 
         throw new InvalidPaymentException('Payment encountered an issue.');

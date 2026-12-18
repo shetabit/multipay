@@ -2,10 +2,12 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Poolam\Poolam;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
+use Shetabit\Multipay\Constants\IranCurrency;
 
 class PoolamTest extends DriverTestCase
 {
@@ -31,7 +33,7 @@ class PoolamTest extends DriverTestCase
 
     public function testPurchaseSendsTheAmountInRial(): void
     {
-        $driver = $this->driver(['currency' => 'T', 'merchantId' => 'poolam-key']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN, 'merchantId' => 'poolam-key']);
         $this->fakeHttp($driver, [$this->jsonResponse(['status' => 1, 'invoice_key' => 'invoice-1'])]);
 
         $driver->amount(1000)->purchase();
@@ -45,7 +47,7 @@ class PoolamTest extends DriverTestCase
 
     public function testPurchaseKeepsTheAmountWhenTheCurrencyIsRial(): void
     {
-        $driver = $this->driver(['currency' => 'R']);
+        $driver = $this->driver(['currency' => IranCurrency::RIAL]);
         $this->fakeHttp($driver, [$this->jsonResponse(['status' => 1, 'invoice_key' => 'invoice-1'])]);
 
         $driver->amount(1000)->purchase();
@@ -53,14 +55,28 @@ class PoolamTest extends DriverTestCase
         $this->assertSame('1000', $this->requestForm()['amount']);
     }
 
-    public function testPurchaseFailsWhenTheGatewayReportsAnError(): void
+    #[DataProvider('refusedPurchases')]
+    public function testPurchaseFailsWhenTheGatewayReportsAnError(array $answer, string $message): void
     {
         $driver = $this->driver();
-        $this->fakeHttp($driver, [$this->jsonResponse(['status' => 0])]);
+        $this->fakeHttp($driver, [$this->jsonResponse($answer)]);
 
         $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage($message);
+        $this->expectExceptionCode(0);
 
         $driver->amount(1000)->purchase();
+    }
+
+    public static function refusedPurchases(): array
+    {
+        return [
+            'message of the gateway' => [
+                ['status' => 0, 'errorDescription' => 'the api key is not valid'],
+                'the api key is not valid',
+            ],
+            'silent gateway' => [['status' => 0], 'خطای ناشناخته ای رخ داده است.'],
+        ];
     }
 
     public function testPayRedirectsToTheGatewayWithTheInvoiceKey(): void

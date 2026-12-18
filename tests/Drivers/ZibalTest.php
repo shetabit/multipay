@@ -2,11 +2,13 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Zibal\Zibal;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
+use Shetabit\Multipay\Constants\IranCurrency;
 
 class ZibalTest extends DriverTestCase
 {
@@ -34,7 +36,7 @@ class ZibalTest extends DriverTestCase
 
     public function testPurchaseSendsTheAmountInRial(): void
     {
-        $driver = $this->driver(['currency' => 'T', 'merchantId' => 'zibal-merchant']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN, 'merchantId' => 'zibal-merchant']);
         $this->fakeHttp($driver, [$this->jsonResponse(['result' => 100, 'trackId' => 1])]);
 
         $driver->amount(1000)->purchase();
@@ -48,7 +50,7 @@ class ZibalTest extends DriverTestCase
 
     public function testPurchaseKeepsTheAmountWhenTheCurrencyIsRial(): void
     {
-        $driver = $this->driver(['currency' => 'R']);
+        $driver = $this->driver(['currency' => IranCurrency::RIAL]);
         $this->fakeHttp($driver, [$this->jsonResponse(['result' => 100, 'trackId' => 1])]);
 
         $driver->amount(1000)->purchase();
@@ -82,6 +84,26 @@ class ZibalTest extends DriverTestCase
         $driver->detail('optionalField', ['nationalCode' => '0010000000'])->amount(1000)->purchase();
 
         $this->assertSame('0010000000', $this->requestJson()['nationalCode']);
+    }
+
+    public function testPurchaseSendsTheConfiguredReferer(): void
+    {
+        $driver = $this->driver(['referer' => 'https://example.com']);
+        $this->fakeHttp($driver, [$this->jsonResponse(['result' => 100, 'trackId' => 1])]);
+
+        $driver->amount(1000)->purchase();
+
+        $this->assertSame('https://example.com', $this->request()->getHeaderLine('Referer'));
+    }
+
+    public function testPurchaseOmitsTheRefererByDefault(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [$this->jsonResponse(['result' => 100, 'trackId' => 1])]);
+
+        $driver->amount(1000)->purchase();
+
+        $this->assertFalse($this->request()->hasHeader('Referer'));
     }
 
     public function testPurchaseFailsWhenTheGatewayReportsAnError(): void
@@ -142,6 +164,34 @@ class ZibalTest extends DriverTestCase
         $this->assertSame(1234567, $this->requestJson()['trackId']);
     }
 
+    public function testVerifySendsTheConfiguredReferer(): void
+    {
+        $this->fakeRequest(['success' => 1, 'trackId' => 1234567]);
+
+        $driver = $this->driver(['referer' => 'https://example.com']);
+        $this->fakeHttp($driver, [
+            $this->jsonResponse(['result' => 100, 'refNumber' => 'ref-1']),
+        ]);
+
+        $driver->verify();
+
+        $this->assertSame('https://example.com', $this->request()->getHeaderLine('Referer'));
+    }
+
+    public function testVerifyOmitsTheRefererByDefault(): void
+    {
+        $this->fakeRequest(['success' => 1, 'trackId' => 1234567]);
+
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->jsonResponse(['result' => 100, 'refNumber' => 'ref-1']),
+        ]);
+
+        $driver->verify();
+
+        $this->assertFalse($this->request()->hasHeader('Referer'));
+    }
+
     public function testVerifyFailsWhenThePaymentWasNotSuccessful(): void
     {
         $this->fakeRequest(['success' => 0, 'status' => 3]);
@@ -152,17 +202,27 @@ class ZibalTest extends DriverTestCase
         $this->driver()->verify();
     }
 
-    public function testVerifyReportsAnAlreadyVerifiedTransaction(): void
+    #[DataProvider('alreadyVerifiedExceptions')]
+    public function testVerifyReportsAnAlreadyVerifiedTransaction(string $exception): void
     {
         $this->fakeRequest(['success' => 1, 'trackId' => 1234567]);
 
         $driver = $this->driver();
         $this->fakeHttp($driver, [$this->jsonResponse(['result' => 201])]);
 
-        $this->expectException(PreviouslyVerifiedException::class);
+        $this->expectException($exception);
         $this->expectExceptionMessage('قبلا تایید شده');
+        $this->expectExceptionCode(201);
 
         $driver->verify();
+    }
+
+    public static function alreadyVerifiedExceptions(): array
+    {
+        return [
+            'its own exception' => [PreviouslyVerifiedException::class],
+            'an invalid payment, which the documented handler catches' => [InvalidPaymentException::class],
+        ];
     }
 
     public function testVerifyFailsWhenTheGatewayReportsAnError(): void
@@ -172,8 +232,23 @@ class ZibalTest extends DriverTestCase
         $driver = $this->driver();
         $this->fakeHttp($driver, [$this->jsonResponse(['result' => 202])]);
 
-        $this->expectException(PurchaseFailedException::class);
+        $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('سفارش پرداخت نشده یا ناموفق بوده است.');
+        $this->expectExceptionCode(202);
+
+        $driver->verify();
+    }
+
+    public function testVerifyFailsWhenTheGatewayIsNotReachable(): void
+    {
+        $this->fakeRequest(['success' => 1, 'trackId' => 1234567]);
+
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [$this->jsonResponse(['message' => 'service unavailable'], 503)]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('service unavailable');
+        $this->expectExceptionCode(503);
 
         $driver->verify();
     }

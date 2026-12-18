@@ -7,6 +7,7 @@ use Shetabit\Multipay\Drivers\Fanavacard\Fanavacard;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
+use Shetabit\Multipay\Constants\IranCurrency;
 
 class FanavacardTest extends DriverTestCase
 {
@@ -50,7 +51,7 @@ class FanavacardTest extends DriverTestCase
 
     public function testPurchaseSendsTheAmountInRial(): void
     {
-        $driver = $this->driver(['currency' => 'T']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
         $this->fakeHttp($driver, [$this->jsonResponse(['Result' => 'erSucceed', 'Token' => 'token-1'])]);
 
         $driver->amount(1000)->purchase();
@@ -66,6 +67,17 @@ class FanavacardTest extends DriverTestCase
         $driver->detail('invoice_number', 'invoice-1')->amount(1000)->purchase();
 
         $this->assertSame('invoice-1', $this->requestJson()['ReserveNum']);
+    }
+
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsTheReserveNumberByDefault(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid('order-1'));
+        $this->fakeHttp($driver, [$this->jsonResponse(['Result' => 'erSucceed', 'Token' => 'token-1'])]);
+
+        $driver->amount(1000)->purchase();
+
+        $this->assertSame(533768010000024, $this->requestJson()['ReserveNum']);
+        $this->assertSame('order-1', $driver->getInvoice()->getUuid());
     }
 
     public function testPurchaseFailsWhenTheGatewayDoesNotReturnAToken(): void
@@ -103,7 +115,7 @@ class FanavacardTest extends DriverTestCase
             'CardMaskPan' => '6037****1234',
         ]);
 
-        $driver = $this->driver(['currency' => 'T']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
         $this->fakeHttp($driver, [$this->jsonResponse(['Result' => 'erSucceed', 'Amount' => 10000])]);
 
         $receipt = $driver->amount(1000)->verify();
@@ -122,7 +134,7 @@ class FanavacardTest extends DriverTestCase
     {
         $this->fakeRequest(['transactionAmount' => 10000, 'token' => 'token-1']);
 
-        $driver = $this->driver(['currency' => 'T']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
         $this->fakeHttp($driver, [$this->jsonResponse(['Result' => 'erAAS_InvalidUseridOrPass'])]);
 
         $this->expectException(InvalidPaymentException::class);
@@ -135,7 +147,7 @@ class FanavacardTest extends DriverTestCase
     {
         $this->fakeRequest(['transactionAmount' => 10000, 'token' => 'token-1', 'RefNum' => 'reference-1']);
 
-        $driver = $this->driver(['currency' => 'T']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
         $this->fakeHttp($driver, [
             $this->jsonResponse(['Result' => 'erSucceed', 'Amount' => 5000]),
             $this->jsonResponse(['Result' => 'erSucceed']),
@@ -152,22 +164,47 @@ class FanavacardTest extends DriverTestCase
             $this->settings()['baseUri'].'/'.$this->settings()['apiReverseAmountUrl'],
             1
         );
+        $this->assertSame(
+            [
+                'WSContext' => ['UserId' => $this->settings()['username'], 'Password' => $this->settings()['password']],
+                'Token' => 'token-1',
+                'RefNum' => 'reference-1',
+            ],
+            $this->requestJson(1)
+        );
     }
 
     /**
-     * The driver only asks the gateway when the amount of the callback matches the
-     * amount of the invoice, and hands out a receipt without verification otherwise.
+     * A callback for another amount than the one of the invoice is not a payment of the invoice.
      */
-    public function testVerifySkipsTheGatewayWhenTheAmountDoesNotMatchTheInvoice(): void
+    public function testVerifyRefusesACallbackForAnotherAmountWithoutAskingTheGateway(): void
     {
         $this->fakeRequest(['transactionAmount' => 5000, 'ResNum' => 'reservation-1']);
 
-        $driver = $this->driver(['currency' => 'T']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
         $this->fakeHttp($driver, []);
 
-        $receipt = $driver->amount(1000)->verify();
+        try {
+            $driver->amount(1000)->verify();
+            $this->fail('A payment of another amount was verified.');
+        } catch (InvalidPaymentException) {
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
 
-        $this->assertSame('reservation-1', $receipt->getReferenceId());
-        $this->assertSame(0, $this->requestCount());
+    /**
+     * Without the callback of the gateway (a forged request, or a verification started later on)
+     * there is nothing that proves the payment.
+     */
+    public function testVerifyRefusesARequestWithoutTheAmountOfTheTransaction(): void
+    {
+        $this->fakeRequest(['ResNum' => 'reservation-1']);
+
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
+        $this->fakeHttp($driver, []);
+
+        $this->expectException(InvalidPaymentException::class);
+
+        $driver->amount(1000)->verify();
     }
 }

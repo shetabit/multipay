@@ -11,11 +11,14 @@ use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Sandbox extends Driver
 {
+    use HasIranCurrency;
+
     protected Client $client;
-    
+
     /**
      * Zarinpal constructor.
      * Construct the class with the relevant settings.
@@ -38,7 +41,7 @@ class Sandbox extends Driver
      */
     public function purchase(): string|int|null
     {
-        $amount = $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1); // convert to rial
+        $amount = $this->convertAmountToRial($this->invoice->getAmount());
 
         if (!empty($this->invoice->getDetails()['description'])) {
             $description = $this->invoice->getDetails()['description'];
@@ -47,11 +50,11 @@ class Sandbox extends Driver
         }
 
         $data = [
-            "merchant_id" => $this->settings->merchantId,
-            "amount" => $amount,
-            "currency" => 'IRR',
-            "callback_url" => $this->settings->callbackUrl,
-            "description" => $description,
+            'merchant_id' => $this->settings->merchantId,
+            'amount' => $amount,
+            'currency' => 'IRR',
+            'callback_url' => $this->settings->callbackUrl,
+            'description' => $description,
             'AdditionalData' => $this->invoice->getDetails()
         ];
 
@@ -61,22 +64,22 @@ class Sandbox extends Driver
                 'POST',
                 $this->getPurchaseUrl(),
                 [
-                    "json" => $data,
-                    "headers" => [
+                    'json' => $data,
+                    'headers' => [
                         'Content-Type' => 'application/json',
                     ],
-                    "http_errors" => false,
+                    'http_errors' => false,
                 ]
             );
 
         $result = json_decode($response->getBody()->getContents(), true);
 
-        if (!empty($result['errors']) || empty($result['data']) || $result['data']['code'] != 100) {
-            $bodyResponse = ($result['errors']['code'] ?? $result['data']['code']) ?? "";
-            throw new InvalidPaymentException($this->translateStatus($bodyResponse), $bodyResponse ?: null);
+        if (!empty($result['errors']) || ($result['data']['code'] ?? null) != 100) {
+            $bodyResponse = $result['errors']['code'] ?? $result['data']['code'] ?? 0;
+            throw new PurchaseFailedException($this->translateStatus($bodyResponse), $bodyResponse);
         }
 
-        $this->invoice->transactionId($result['data']["authority"]);
+        $this->invoice->transactionId($result['data']['authority']);
 
         // return the transaction's id
         return $this->invoice->getTransactionId();
@@ -105,9 +108,9 @@ class Sandbox extends Driver
     {
         $authority = $this->invoice->getTransactionId() ?? Request::input('Authority');
         $data = [
-            "merchant_id" => $this->settings->merchantId,
-            "authority" => $authority,
-            "amount" => $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1), // convert to rial
+            'merchant_id' => $this->settings->merchantId,
+            'authority' => $authority,
+            'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
         ];
 
         $response = $this->client->request(
@@ -115,10 +118,10 @@ class Sandbox extends Driver
             $this->getVerificationUrl(),
             [
                 'json' => $data,
-                "headers" => [
+                'headers' => [
                     'Content-Type' => 'application/json',
                 ],
-                "http_errors" => false,
+                'http_errors' => false,
             ]
         );
 
@@ -151,7 +154,7 @@ class Sandbox extends Driver
      *
      * @param $referenceId
      */
-    public function createReceipt(string|int $referenceId): Receipt
+    protected function createReceipt(string|int $referenceId): Receipt
     {
         return new Receipt('zarinpal', $referenceId);
     }

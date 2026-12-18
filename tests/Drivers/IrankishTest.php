@@ -7,6 +7,7 @@ use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Tests\Support\StubServer;
+use Shetabit\Multipay\Constants\IranCurrency;
 
 /**
  * The driver talks to the gateway with cURL, so it is pointed at the stub http
@@ -73,7 +74,7 @@ class IrankishTest extends DriverTestCase
             $this->stubResponse(['responseCode' => '00', 'result' => ['token' => 'token-1']]),
         ]);
 
-        $this->driver(['currency' => 'T'])->amount(1000)->purchase();
+        $this->driver(['currency' => IranCurrency::TOMAN])->amount(1000)->purchase();
 
         $body = json_decode($this->server->requests()[0]['body'], true);
 
@@ -142,6 +143,42 @@ class IrankishTest extends DriverTestCase
 
         $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('تراکنش تکراری است');
+
+        $this->driver()->verify();
+    }
+
+    /**
+     * A callback with a successful response code is not a payment until the gateway confirms it.
+     */
+    public function testVerifyFailsWhenTheGatewayDoesNotConfirmThePayment(): void
+    {
+        $this->fakeRequest([
+            'responseCode' => '00',
+            'retrievalReferenceNumber' => 'rrn-1',
+            'systemTraceAuditNumber' => 'trace-1',
+            'token' => 'token-1',
+        ]);
+
+        $this->server->queue([$this->stubResponse(['responseCode' => '25', 'status' => false])]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('تراکنش اصلی یافت نشد');
+
+        $this->driver()->verify();
+    }
+
+    public function testVerifyFailsWhenTheGatewayAnswersWithoutAResult(): void
+    {
+        $this->fakeRequest([
+            'responseCode' => '00',
+            'retrievalReferenceNumber' => 'rrn-1',
+            'systemTraceAuditNumber' => 'trace-1',
+            'token' => 'token-1',
+        ]);
+
+        $this->server->queue([$this->rawStubResponse('<html>bad gateway</html>')]);
+
+        $this->expectException(InvalidPaymentException::class);
 
         $this->driver()->verify();
     }

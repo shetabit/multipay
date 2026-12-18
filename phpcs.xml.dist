@@ -15,6 +15,10 @@
 
     <rule ref="PSR2"/>
 
+    <rule ref="Squiz.Strings.DoubleQuoteUsage">
+        <exclude name="Squiz.Strings.DoubleQuoteUsage.ContainsVar"/>
+    </rule>
+
     <!--
         The constants of the drivers below are part of the public API of the package.
         Renaming them would break every application that references them, so they are
@@ -30,7 +34,6 @@
         the original implementations and renaming them would be a breaking change.
     -->
     <rule ref="PSR1.Methods.CamelCapsMethodName">
-        <exclude-pattern>src/Drivers/Azki/Azki\.php</exclude-pattern>
         <exclude-pattern>src/Drivers/Sadad/Sadad\.php</exclude-pattern>
         <exclude-pattern>src/Drivers/Sepehr/Sepehr\.php</exclude-pattern>
     </rule>

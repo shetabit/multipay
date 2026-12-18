@@ -11,9 +11,12 @@ use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Poolam extends Driver
 {
+    use HasIranCurrency;
+
     /**
      * Poolam Client.
      */
@@ -37,11 +40,12 @@ class Poolam extends Driver
      *
      * @return string
      *
+     * @throws PurchaseFailedException
      * @throws \GuzzleHttp\Exception\GuzzleException
      */
     public function purchase(): string|int|null
     {
-        $amount = $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1); // convert to rial
+        $amount = $this->convertAmountToRial($this->invoice->getAmount());
 
         $data = [
             'api_key' => $this->settings->merchantId,
@@ -53,15 +57,20 @@ class Poolam extends Driver
             'POST',
             $this->settings->apiPurchaseUrl,
             [
-                "form_params" => $data,
-                "http_errors" => false,
+                'form_params' => $data,
+                'http_errors' => false,
             ]
         );
         $body = json_decode($response->getBody()->getContents(), true);
 
         if (empty($body['status']) || $body['status'] != 1) {
             // some error has happened
-            throw new PurchaseFailedException($body['status']);
+            $message = $body['errorDescription'] ?? null;
+
+            throw new PurchaseFailedException(
+                empty($message) ? 'خطای ناشناخته ای رخ داده است.' : $message,
+                (int) ($body['status'] ?? 0)
+            );
         }
 
         $this->invoice->transactionId($body['invoice_key']);
@@ -99,7 +108,7 @@ class Poolam extends Driver
         $response = $this->client->request(
             'POST',
             $url,
-            ["form_params" => $data, "http_errors" => false]
+            ['form_params' => $data, 'http_errors' => false]
         );
         $body = json_decode($response->getBody()->getContents(), true);
 

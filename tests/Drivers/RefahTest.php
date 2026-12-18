@@ -5,6 +5,8 @@ namespace Shetabit\Multipay\Tests\Drivers;
 use Shetabit\Multipay\Drivers\Refah\Refah;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Invoice;
+use Shetabit\Multipay\Constants\IranCurrency;
 
 class RefahTest extends DriverTestCase
 {
@@ -41,7 +43,7 @@ class RefahTest extends DriverTestCase
 
     public function testPurchaseSendsTheAmountInRial(): void
     {
-        $driver = $this->driver(['currency' => 'T']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
         $this->fakeHttp($driver, [$this->jsonResponse(['success' => true, 'data' => ['token' => 1]])]);
 
         $driver->amount(1000)->purchase();
@@ -51,7 +53,7 @@ class RefahTest extends DriverTestCase
 
     public function testPurchaseSendsTheDetailsOfTheInvoice(): void
     {
-        $driver = $this->driver(['currency' => 'R']);
+        $driver = $this->driver(['currency' => IranCurrency::RIAL]);
         $this->fakeHttp($driver, [$this->jsonResponse(['success' => true, 'data' => ['token' => 1]])]);
 
         $driver->detail(['mobile' => '09120000000', 'description' => 'a description'])->amount(1000)->purchase();
@@ -63,15 +65,26 @@ class RefahTest extends DriverTestCase
         $this->assertSame('a description', $body['additionalData']);
     }
 
-    public function testPurchaseTurnsTheUuidOfTheInvoiceIntoTheOrderId(): void
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsTheOrderId(): void
     {
-        $driver = $this->driver();
+        $driver = $this->driver([], (new Invoice)->uuid(1234));
         $this->fakeHttp($driver, [$this->jsonResponse(['success' => true, 'data' => ['token' => 1]])]);
 
         $driver->amount(1000)->purchase();
 
-        $this->assertSame((string) $driver->getInvoice()->getUuid(), $this->requestJson()['orderId']);
-        $this->assertMatchesRegularExpression('/^\d+$/', (string) $driver->getInvoice()->getUuid());
+        $this->assertSame('1234', $this->requestJson()['orderId']);
+        $this->assertSame(1234, $driver->getInvoice()->getUuid());
+    }
+
+    public function testPurchaseSendsAnyOtherUuidAsANumber(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid('order-1'));
+        $this->fakeHttp($driver, [$this->jsonResponse(['success' => true, 'data' => ['token' => 1]])]);
+
+        $driver->amount(1000)->purchase();
+
+        $this->assertSame('533768010000024', $this->requestJson()['orderId']);
+        $this->assertSame('order-1', $driver->getInvoice()->getUuid());
     }
 
     public function testPurchaseFailsWithTheErrorOfTheGateway(): void
@@ -116,7 +129,7 @@ class RefahTest extends DriverTestCase
     {
         $this->fakeRequest(['RRN' => 100, 'status' => 0, 'Token' => 'token-1']);
 
-        $driver = $this->driver(['username' => 'refah-user', 'currency' => 'T']);
+        $driver = $this->driver(['username' => 'refah-user', 'currency' => IranCurrency::TOMAN]);
         $this->fakeHttp($driver, [$this->jsonResponse(['success' => true, 'data' => ['rrn' => 'rrn-1']])]);
 
         $receipt = $driver->amount(1000)->verify();

@@ -13,9 +13,12 @@ use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Zibal extends Driver
 {
+    use HasIranCurrency;
+
     public Client $client;
     /**
      * Zibal constructor.
@@ -50,7 +53,7 @@ class Zibal extends Driver
         $data = [
             'callbackUrl' => $this->settings->callbackUrl,
             'merchant' => $this->settings->merchantId,
-            'amount' => $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1),
+            'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'description' => $this->invoice->getDetail('description') ?? $this->settings->description,
             'mobile' => $mobile,
             'orderId' => $orderId
@@ -84,6 +87,9 @@ class Zibal extends Driver
                     RequestOptions::BODY => json_encode($data),
                     RequestOptions::HEADERS => [
                         'Content-Type' => 'application/json',
+                        ...(($this->settings->referer ?? null) === null ? [] : [
+                            'Referer' => $this->settings->referer,
+                        ]),
                     ],
                     RequestOptions::HTTP_ERRORS => false,
                 ]
@@ -150,6 +156,9 @@ class Zibal extends Driver
                 RequestOptions::HEADERS => [
                     'Accept' => 'application/json',
                     'Content-Type' => 'application/json',
+                    ...(($this->settings->referer ?? null) === null ? [] : [
+                        'Referer' => $this->settings->referer,
+                    ]),
                 ],
                 RequestOptions::HTTP_ERRORS => false,
             ]
@@ -159,7 +168,7 @@ class Zibal extends Driver
         if ($response->getStatusCode() !== 200) {
             // connection error
             $message = $body['message'] ?? 'خطا در هنگام وریفای تراکنش رخ داده است.';
-            throw new PurchaseFailedException($message, (int) $response->getStatusCode());
+            throw new InvalidPaymentException($message, (int) $response->getStatusCode());
         }
         if ($body['result'] == 201) {
             // transaction has been verified before
@@ -168,7 +177,7 @@ class Zibal extends Driver
 
         if ($body['result'] != 100) {
             // gateway errors
-            throw new PurchaseFailedException($this->translateStatus($body['result']), $body['result']);
+            throw new InvalidPaymentException($this->translateStatus($body['result']), $body['result']);
         }
 
         return new Receipt('Zibal', $body['refNumber'])->detail($body);

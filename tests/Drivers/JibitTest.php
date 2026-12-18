@@ -7,6 +7,7 @@ use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Tests\Support\StubServer;
+use Shetabit\Multipay\Constants\IranCurrency;
 
 /**
  * The driver talks to the gateway with cURL through its own client, so it is
@@ -65,7 +66,7 @@ class JibitTest extends DriverTestCase
             ]),
         ]);
 
-        $driver = $this->driver(['currency' => 'T']);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
 
         $transactionId = $driver->detail('mobile', '09120000000')->amount(1000)->purchase();
 
@@ -153,6 +154,18 @@ class JibitTest extends DriverTestCase
 
         $this->assertSame('/purchases/purchase-1/verify', $requests[1]['uri']);
         $this->assertSame('/purchases?purchaseId=purchase-1', $requests[2]['uri']);
+    }
+
+    public function testVerifyFailsWhenTheAuthenticationIsRefused(): void
+    {
+        $this->server->queue([$this->stubResponse(['errors' => [['code' => 'security.auth_failed']]])]);
+
+        $driver = $this->driver([], (new Invoice)->transactionId('purchase-1'));
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('Token generation encoutered an error.');
+
+        $driver->verify();
     }
 
     public function testVerifyFailsWhenThePaymentWasNotSuccessful(): void

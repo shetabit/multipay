@@ -14,9 +14,12 @@ use DOMDocument;
 use DOMXPath;
 use DOMNodeList;
 use DOMElement;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Rayanpay extends Driver
 {
+    use HasIranCurrency;
+
     /**
      * Rayanpay Client.
      */
@@ -39,9 +42,11 @@ class Rayanpay extends Driver
     }
 
     /**
-     * @throws InvalidPaymentException
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the gateway refuses
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
      */
-    private function auth(): bool|string
+    private function auth(string $exception): bool|string
     {
         $data = [
             'clientId' => $this->settings->client_id,
@@ -52,6 +57,7 @@ class Rayanpay extends Driver
             $data,
             $this->settings->apiTokenUrl,
             'token',
+            $exception,
             false
         );
     }
@@ -66,7 +72,7 @@ class Rayanpay extends Driver
      */
     public function purchase(): string|int|null
     {
-        $this->auth();
+        $this->auth(PurchaseFailedException::class);
 
         $details = $this->invoice->getDetails();
 
@@ -85,7 +91,7 @@ class Rayanpay extends Driver
             $mobile = '';
         }
 
-        $amount = $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1); // convert to rial
+        $amount = $this->convertAmountToRial($this->invoice->getAmount());
 
         if ($amount <= 10000) {
             throw new PurchaseFailedException('مقدار مبلغ ارسالی بزگتر از 10000 ریال باشد.');
@@ -93,7 +99,7 @@ class Rayanpay extends Driver
 
         $referenceId = hexdec(uniqid());
 
-        $callback = $this->settings->callbackUrl . "?referenceId=" . $referenceId . "&price=" . $amount . "&mobile=" . $mobile;
+        $callback = $this->settings->callbackUrl . '?referenceId=' . $referenceId . '&price=' . $amount . '&mobile=' . $mobile;
 
         $data = [
             'referenceId' => $referenceId,
@@ -108,6 +114,7 @@ class Rayanpay extends Driver
             $data,
             $this->settings->apiPayStart,
             'payment_start',
+            PurchaseFailedException::class,
             true
         );
 
@@ -161,6 +168,7 @@ class Rayanpay extends Driver
             $data,
             $this->settings->apiPayVerify,
             'payment_parse',
+            InvalidPaymentException::class,
             true
         );
 
@@ -189,15 +197,11 @@ class Rayanpay extends Driver
 
 
     /**
-     * Trigger an exception
-     *
-     * @param $status
-     * @param $method
-     * @throws InvalidPaymentException
+     * The message of the status the gateway answered the given request with.
      */
-    private function notVerified(int|string|null $status, string $method): void
+    private function translateStatus(int|string|null $status, string $method): string
     {
-        $message = "";
+        $message = '';
         if ($method === 'token') {
             switch ($status) {
                 case '400':
@@ -273,17 +277,24 @@ class Rayanpay extends Driver
                     break;
             }
         }
-        if ($message !== '') {
-            throw new InvalidPaymentException($message, (int)$status);
-        }
-        throw new InvalidPaymentException('خطای ناشناخته ای رخ داده است.', (int)$status);
+        return $message !== '' ? $message : 'خطای ناشناخته ای رخ داده است.';
     }
 
-    private function makeHttpChargeRequest(array $data, string $url, string $method, bool $forAuth = true): bool|string
-    {
+    /**
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the gateway refuses
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
+     */
+    private function makeHttpChargeRequest(
+        array $data,
+        string $url,
+        string $method,
+        string $exception,
+        bool $forAuth = true
+    ): bool|string {
         $header[] = 'Content-Type: application/json';
         if ($forAuth) {
-            $header[] = 'Authorization: Bearer ' . $this->auth();
+            $header[] = 'Authorization: Bearer ' . $this->auth($exception);
         }
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
@@ -294,7 +305,7 @@ class Rayanpay extends Driver
         $result = curl_exec($ch);
         $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         if ($http_code != 200) {
-            $this->notVerified($http_code, $method);
+            throw new $exception($this->translateStatus($http_code, $method), (int) $http_code);
         }
         return $result;
     }

@@ -13,9 +13,12 @@ use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
 use DateTimeZone;
 use DateTime;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Sadad extends Driver
 {
+    use HasIranCurrency;
+
     /**
      * Sadad Client.
      */
@@ -45,8 +48,8 @@ class Sadad extends Driver
     public function purchase(): string|int|null
     {
         $terminalId = $this->settings->terminalId;
-        $orderId = crc32($this->invoice->getUuid());
-        $amount = $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1); // convert to rial
+        $orderId = $this->numericUuid();
+        $amount = $this->convertAmountToRial($this->invoice->getAmount());
         $key = $this->settings->key;
 
         $signData = $this->encrypt_pkcs7("$terminalId;$orderId;$amount", $key);
@@ -60,12 +63,12 @@ class Sadad extends Driver
         }
 
         //set MobileNo for get user cards
-        $mobile = empty($this->invoice->getDetails()['mobile']) ? "" : $this->invoice->getDetails()['mobile'];
+        $mobile = empty($this->invoice->getDetails()['mobile']) ? '' : $this->invoice->getDetails()['mobile'];
 
         $data = [
             'MerchantId' => $this->settings->merchantId,
             'ReturnUrl' => $this->settings->callbackUrl,
-            'LocalDateTime' => $iranTime->format("m/d/Y g:i:s a"),
+            'LocalDateTime' => $iranTime->format('m/d/Y g:i:s a'),
             'SignData' => $signData,
             'TerminalId' => $terminalId,
             'Amount' => $amount,
@@ -91,13 +94,11 @@ class Sadad extends Driver
                 $multiIdentityRows = $this->settings->MultiIdentityRows;
             }
 
-            // convert to rial
-            if ($this->settings->currency == 'T') {
-                $multiIdentityRows = array_map(function (array $item): array {
-                    $item['Amount'] *= 10;
-                    return $item;
-                }, $multiIdentityRows);
-            }
+           
+            $multiIdentityRows = array_map(function (array $item): array {
+                $item['Amount'] = $this->convertAmountToRial($item['Amount']);
+                return $item;
+            }, $multiIdentityRows);
 
             $data['MultiIdentityData'] = ['MultiIdentityRows' => $multiIdentityRows];
         }
@@ -108,12 +109,12 @@ class Sadad extends Driver
                 'POST',
                 $this->getPaymentUrl(),
                 [
-                    "json" => $data,
-                    "headers" => [
+                    'json' => $data,
+                    'headers' => [
                         'Content-Type' => 'application/json',
                         'User-Agent' => '',
                     ],
-                    "http_errors" => false,
+                    'http_errors' => false,
                 ]
             );
 
@@ -171,12 +172,12 @@ class Sadad extends Driver
                 'POST',
                 $this->settings->apiVerificationUrl,
                 [
-                    "json" => $data,
-                    "headers" => [
+                    'json' => $data,
+                    'headers' => [
                         'Content-Type' => 'application/json',
                         'User-Agent' => '',
                     ],
-                    "http_errors" => false,
+                    'http_errors' => false,
                 ]
             );
 
@@ -223,7 +224,7 @@ class Sadad extends Driver
     protected function encrypt_pkcs7(string $str, string $key): string
     {
         $key = base64_decode($key);
-        $ciphertext = OpenSSL_encrypt($str, "DES-EDE3", $key, OPENSSL_RAW_DATA);
+        $ciphertext = OpenSSL_encrypt($str, 'DES-EDE3', $key, OPENSSL_RAW_DATA);
 
         return base64_encode($ciphertext);
     }

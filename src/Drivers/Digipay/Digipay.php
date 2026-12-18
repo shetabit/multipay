@@ -5,18 +5,25 @@ namespace Shetabit\Multipay\Drivers\Digipay;
 
 use DateTime;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\RequestOptions;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Contracts\Deliverable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Contracts\Reversible;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
-class Digipay extends Driver
+class Digipay extends Driver implements Reversible, Refundable, Deliverable
 {
+    use HasIranCurrency;
+
     const VERSION = '2022-02-02';
     const OAUTH_URL = '/digipay/api/oauth/token';
     const PURCHASE_URL = '/digipay/api/tickets/business';
@@ -50,7 +57,6 @@ class Digipay extends Driver
         $this->invoice($invoice);
         $this->settings = (object) $settings;
         $this->client = new Client();
-        $this->oauthToken = $this->oauth();
     }
 
     /**
@@ -66,7 +72,7 @@ class Digipay extends Driver
          * @see https://docs.mydigipay.com/upg.html#_request_fields_2
          */
         $data = [
-            'amount' => $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1),
+            'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'cellNumber' => $phone,
             'providerId' => $this->invoice->getUuid(),
             'callbackUrl' => $this->settings->callbackUrl,
@@ -100,7 +106,7 @@ class Digipay extends Driver
                     RequestOptions::HEADERS => [
                         'Agent' => $this->invoice->getDetail('agent') ?? 'WEB',
                         'Content-Type' => 'application/json',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
+                        'Authorization' => 'Bearer '.$this->oauthToken(PurchaseFailedException::class),
                         'Digipay-Version' => self::VERSION,
                     ],
                     RequestOptions::HTTP_ERRORS => false,
@@ -145,7 +151,7 @@ class Digipay extends Driver
                 RequestOptions::QUERY => ['type' => $digipayTicketType],
                 RequestOptions::HEADERS => [
                     'Accept' => 'application/json',
-                    'Authorization' => 'Bearer '.$this->oauthToken,
+                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
                 ],
                 RequestOptions::HTTP_ERRORS => false,
             ]
@@ -158,174 +164,162 @@ class Digipay extends Driver
             throw new InvalidPaymentException($message, (int) $response->getStatusCode());
         }
 
-        return new Receipt('digipay', $body["trackingCode"])->detail($body);
+        return new Receipt('digipay', $body['trackingCode'])->detail($body);
     }
 
     /**
-     * @throws PurchaseFailedException
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the login fails
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
      */
-    protected function oauth() : string
+    protected function oauth(string $exception) : string
     {
-        $response = $this
-            ->client
-            ->request(
-                'POST',
-                $this->settings->apiPaymentUrl.self::OAUTH_URL,
-                [
-                    RequestOptions::HEADERS => [
-                        'Authorization' => 'Basic '.base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}"),
-                    ],
-                    RequestOptions::MULTIPART => [
-                        [
-                            'name' => 'username',
-                            'contents' => $this->settings->username,
+        try {
+            $response = $this
+                ->client
+                ->request(
+                    'POST',
+                    $this->settings->apiPaymentUrl.self::OAUTH_URL,
+                    [
+                        RequestOptions::HEADERS => [
+                            'Authorization' => 'Basic '.base64_encode("{$this->settings->client_id}:{$this->settings->client_secret}"),
                         ],
-                        [
-                            'name' => 'password',
-                            'contents' => $this->settings->password,
+                        RequestOptions::MULTIPART => [
+                            [
+                                'name' => 'username',
+                                'contents' => $this->settings->username,
+                            ],
+                            [
+                                'name' => 'password',
+                                'contents' => $this->settings->password,
+                            ],
+                            [
+                                'name' => 'grant_type',
+                                'contents' => 'password',
+                            ],
                         ],
-                        [
-                            'name' => 'grant_type',
-                            'contents' => 'password',
-                        ],
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
+                        RequestOptions::HTTP_ERRORS => false,
+                    ]
+                );
+        } catch (GuzzleException $guzzleException) {
+            throw new $exception('خطا در هنگام احراز هویت.', 0, $guzzleException);
+        }
 
         if ($response->getStatusCode() !== 200) {
             if ($response->getStatusCode() === 401) {
-                throw new PurchaseFailedException('خطا نام کاربری یا رمز عبور شما اشتباه می‌باشد.');
+                throw new $exception('خطا نام کاربری یا رمز عبور شما اشتباه می‌باشد.');
             }
-            throw new PurchaseFailedException('خطا در هنگام احراز هویت.');
+            throw new $exception('خطا در هنگام احراز هویت.');
         }
 
         $body = json_decode($response->getBody()->getContents(), true);
-
-        $this->oauthToken = $body['access_token'];
 
         return $body['access_token'];
     }
 
     /**
+     * The access token of the merchant, which logs in on the first request.
+     *
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the login fails
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
+     */
+    protected function oauthToken(string $exception): string
+    {
+        return $this->oauthToken ??= $this->oauth($exception);
+    }
+
+    /**
      * @see https://docs.mydigipay.com/upg.html#_purchase_reverse
      *
-     * @throws PurchaseFailedException
+     * @throws InvalidPaymentException
      */
-    public function reverse() : array
+    public function reverse(): ReceiptInterface
     {
-        if (is_null($digipayTicketType = $this->invoice->getDetail('type'))) {
-            throw new PurchaseFailedException('"type" is required for this method.');
-        }
+        $trackingCode = $this->requireReferenceId();
 
-        if (is_null($trackingCode = $this->invoice->getDetail('trackingCode'))) {
-            throw new PurchaseFailedException('"trackingCode" is required for this method.');
-        }
-
-        $data = [
+        $answer = $this->call(self::REVERSE_URL, [
             'trackingCode' => $trackingCode,
-            'providerId' => $this->invoice->getTransactionId() ?? $this->invoice->getDetail('providerId') ?? $this->invoice->getUuid(),
-        ];
+            'providerId' => $this->invoice->getTransactionId()
+                ?? $this->invoice->getDetail('providerId')
+                ?? throw new InvalidPaymentException('"providerId" is required for this method.'),
+        ], 'خطا در هنگام درخواست برای برگشت وجه رخ داده است.');
 
-        $response = $this
-            ->client
-            ->request(
-                'POST',
-                $this->settings->apiPaymentUrl.self::REVERSE_URL,
-                [
-                    RequestOptions::BODY => json_encode($data),
-                    RequestOptions::QUERY => ['type' => $digipayTicketType],
-                    RequestOptions::HEADERS => [
-                        'Content-Type' => 'application/json;charset=UTF-8',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
-
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        if ($response->getStatusCode() !== 200 || (isset($body['result']['code']) && $body['result']['code'] != 0)) {
-            $message = $body['result']['message'] ?? 'خطا در هنگام درخواست برای برگشت وجه رخ داده است.';
-            throw new InvalidPaymentException($message, $response->getStatusCode());
-        }
-
-        return $body;
+        return new Receipt('digipay', $trackingCode)->detail($answer);
     }
 
     /**
      * @see https://docs.mydigipay.com/upg.html#_purchase_delivery
      *
-     * @throws PurchaseFailedException
+     * @throws InvalidPaymentException
      */
-    public function deliver() : array
+    public function deliver(): ReceiptInterface
     {
-        if (empty($type = $this->invoice->getDetail('type'))) {
-            throw new PurchaseFailedException('"type" is required for this method.');
-        }
-
-        if (!in_array($type, [5, 13])) {
-            throw new PurchaseFailedException('This method is not supported for this type.');
+        if (!in_array($this->ticketType(), [5, 13])) {
+            throw new InvalidPaymentException('This method is not supported for this type.');
         }
 
         if (empty($invoiceNumber = $this->invoice->getDetail('invoiceNumber'))) {
-            throw new PurchaseFailedException('"invoiceNumber" is required for this method.');
+            throw new InvalidPaymentException('"invoiceNumber" is required for this method.');
         }
 
         if (empty($deliveryDate = $this->invoice->getDetail('deliveryDate'))) {
-            throw new PurchaseFailedException('"deliveryDate" is required for this method.');
+            throw new InvalidPaymentException('"deliveryDate" is required for this method.');
         }
 
         if (!DateTime::createFromFormat('Y-m-d', $deliveryDate)) {
-            throw new PurchaseFailedException('"deliveryDate" must be a valid date with format Y-m-d.');
-        }
-
-        if (empty($trackingCode = $this->invoice->getDetail('trackingCode'))) {
-            throw new PurchaseFailedException('"trackingCode" is required for this method.');
+            throw new InvalidPaymentException('"deliveryDate" must be a valid date with format Y-m-d.');
         }
 
         if (empty($products = $this->invoice->getDetail('products'))) {
-            throw new PurchaseFailedException('"products" is required for this method.');
+            throw new InvalidPaymentException('"products" is required for this method.');
         }
 
         if (!is_array($products)) {
-            throw new PurchaseFailedException('"products" must be an array.');
+            throw new InvalidPaymentException('"products" must be an array.');
         }
 
-        $data = [
+        $trackingCode = $this->requireReferenceId();
+
+        $answer = $this->call(self::DELIVER_URL, [
             'invoiceNumber' => $invoiceNumber,
             'deliveryDate' => $deliveryDate,
             'trackingCode' => $trackingCode,
             'products' => $products,
-        ];
+        ], 'خطا در هنگام درخواست برای تحویل کالا رخ داده است.');
 
-        $response = $this
-            ->client
-            ->request(
-                'POST',
-                $this->settings->apiPaymentUrl.self::DELIVER_URL,
-                [
-                    RequestOptions::BODY => json_encode($data),
-                    RequestOptions::QUERY => ['type' => $type],
-                    RequestOptions::HEADERS => [
-                        'Content-Type' => 'application/json;charset=UTF-8',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
-
-        $body = json_decode($response->getBody()->getContents(), true);
-
-        if ($response->getStatusCode() !== 200 || (isset($body['result']['code']) && $body['result']['code'] != 0)) {
-            $message = $body['result']['message'] ?? 'خطا در هنگام درخواست برای تحویل کالا رخ داده است.';
-            throw new InvalidPaymentException($message, $response->getStatusCode());
-        }
-
-        return $body;
+        return new Receipt('digipay', $trackingCode)->detail($answer);
     }
 
-    public function getRefundConfig() : mixed
+    /**
+     * @throws InvalidPaymentException
+     */
+    public function refund(int|float|null $amount = null): ReceiptInterface
+    {
+        $amount ??= $this->invoice->getAmount();
+
+        if ($amount <= 0) {
+            throw new InvalidPaymentException('The amount to refund must be greater than zero.');
+        }
+
+        $saleTrackingCode = $this->requireReferenceId();
+
+        $answer = $this->call(self::REFUNDS_REQUEST, [
+            'providerId' => $this->invoice->getDetail('providerId')
+                ?? throw new InvalidPaymentException('"providerId" is required for this method.'),
+            'amount' => $this->convertAmountToRial($amount),
+            'saleTrackingCode' => $saleTrackingCode,
+        ], 'خطا در هنگام درخواست مرجوعی تراکنش رخ داده است.');
+
+        return new Receipt('digipay', $saleTrackingCode)->detail($answer);
+    }
+
+    /**
+     * Retrieve whether the gateway needs a certificate file for refunds.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function getRefundConfig() : mixed
     {
         $response = $this->client->request(
             'POST',
@@ -333,7 +327,7 @@ class Digipay extends Driver
             [
                 RequestOptions::HEADERS => [
                     'Accept' => 'application/json',
-                    'Authorization' => 'Bearer '.$this->oauthToken,
+                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
                 ],
                 RequestOptions::HTTP_ERRORS => false,
             ]
@@ -346,58 +340,55 @@ class Digipay extends Driver
             throw new InvalidPaymentException($message, $response->getStatusCode());
         }
 
-        return $response['certFile'];
+        return $body['certFile'] ?? null;
     }
 
-    public function refundTransaction() : array
+    /**
+     * Send a request about the payment to the gateway, and retrieve its answer.
+     *
+     * @throws InvalidPaymentException
+     */
+    private function call(string $path, array $data, string $failureMessage): array
     {
-        if (empty($type = $this->invoice->getDetail('type'))) {
-            throw new PurchaseFailedException('"type" is required for this method.');
+        $type = $this->ticketType();
+
+        try {
+            $response = $this->client->request('POST', $this->settings->apiPaymentUrl.$path, [
+                RequestOptions::JSON => $data,
+                RequestOptions::QUERY => ['type' => $type],
+                RequestOptions::HEADERS => [
+                    'Content-Type' => 'application/json;charset=UTF-8',
+                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
+                ],
+                RequestOptions::HTTP_ERRORS => false,
+            ]);
+        } catch (GuzzleException $exception) {
+            throw new InvalidPaymentException($failureMessage, 0, $exception);
         }
-
-        if (empty($providerId = $this->invoice->getDetail('providerId'))) {
-            throw new PurchaseFailedException('"providerId" is required for this method.');
-        }
-
-        if (empty($amount = $this->invoice->getDetail('amount'))) {
-            throw new PurchaseFailedException('"amount" is required for this method.');
-        }
-
-        if (empty($saleTrackingCode = $this->invoice->getDetail('saleTrackingCode'))) {
-            throw new PurchaseFailedException('"saleTrackingCode" is required for this method.');
-        }
-
-        $data = [
-            'providerId' => $providerId,
-            'amount' => $amount * ($this->settings->currency == 'T' ? 10 : 1),
-            'saleTrackingCode' => $saleTrackingCode,
-        ];
-
-        $response = $this
-            ->client
-            ->request(
-                'POST',
-                $this->settings->apiPaymentUrl.self::REFUNDS_REQUEST,
-                [
-                    RequestOptions::BODY => json_encode($data),
-                    RequestOptions::QUERY => ['type' => $type],
-                    RequestOptions::HEADERS => [
-                        'Content-Type' => 'application/json;charset=UTF-8',
-                        'Authorization' => 'Bearer '.$this->oauthToken,
-                    ],
-                    RequestOptions::HTTP_ERRORS => false,
-                ]
-            );
 
         $body = json_decode($response->getBody()->getContents(), true);
 
         if ($response->getStatusCode() !== 200 || (isset($body['result']['code']) && $body['result']['code'] != 0)) {
-            $message = $body['result']['message'] ?? 'خطا در هنگام درخواست مرجوعی تراکنش رخ داده است.';
+            $message = $body['result']['message'] ?? $failureMessage;
             throw new InvalidPaymentException($message, $response->getStatusCode());
         }
 
-        return $body;
+        return is_array($body) ? $body : [];
     }
+
+    /**
+     * The type of the ticket the payment was made with.
+     *
+     * @see https://docs.mydigipay.com/upg.html#ticket_type
+     *
+     * @throws InvalidPaymentException
+     */
+    private function ticketType(): int|string
+    {
+        return $this->invoice->getDetail('type')
+            ?? throw new InvalidPaymentException('"type" is required for this method.');
+    }
+
 
     private function setPaymentUrl(string $paymentUrl): void
     {
