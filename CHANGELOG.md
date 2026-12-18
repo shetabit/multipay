@@ -252,6 +252,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   as well, see the readme; without a `description` detail, the description of the configuration does.
   `JibitClient::paymentRequest()` takes the fields that have no parameter of their own in its new last parameter,
   `$payload`. The message of a failed purchase puts each error code of the gateway on a line of its own.
+- **Jibit:** the `payerCard` detail of the receipt is the masked number of the card that paid
+  (`pspMaskedCardNumber`), out of the purchase the order lookup lists. It was always empty, because the driver read
+  the lookup's list of purchases as one purchase, and its `payerCardNumber` is the card a purchase is forced to.
 - **Payping:** the purchase never found the payment code of the gateway, because the driver lower cased the whole
   response body - keys included - before reading `paymentCode` out of it. The response is now read case insensitively,
   and a purchase without a payment code fails instead of returning no transaction id.
