@@ -9,6 +9,7 @@ use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionMethod;
 use Shetabit\Multipay\Drivers\Digipay\Digipay;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -66,7 +67,7 @@ class DigipayTest extends DriverTestCase
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
             $this->jsonResponse(['trackingCode' => 'tracking-1']),
-            $this->jsonResponse(['result' => ['code' => 0]]),
+            $this->jsonResponse(['result' => ['status' => 0]]),
         ]);
 
         $driver->verify();
@@ -414,14 +415,14 @@ class DigipayTest extends DriverTestCase
         $driver = $this->driver([], $this->paidInvoice());
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            $this->jsonResponse(['result' => ['code' => 0], 'trackingCode' => 'tracking-1']),
+            $this->jsonResponse(['result' => ['status' => 0], 'trackingCode' => 'tracking-1']),
         ]);
 
         $receipt = $driver->reverse();
 
         $this->assertSame('digipay', $receipt->getDriver());
         $this->assertSame('tracking-1', $receipt->getReferenceId());
-        $this->assertSame(['code' => 0], $receipt->getDetail('result'));
+        $this->assertSame(['status' => 0], $receipt->getDetail('result'));
 
         $this->assertSame('POST', $this->request(1)->getMethod());
         $this->assertRequestedUrl($this->settings()['apiPaymentUrl'].'/digipay/api/reverse?type=11', 1);
@@ -434,7 +435,7 @@ class DigipayTest extends DriverTestCase
         $driver = $this->driver([], $this->paidInvoice()->detail('providerId', 'order-1'));
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            $this->jsonResponse(['result' => ['code' => 0]]),
+            $this->jsonResponse(['result' => ['status' => 0]]),
         ]);
 
         $driver->reverse();
@@ -463,7 +464,7 @@ class DigipayTest extends DriverTestCase
         $driver = $this->driver(['currency' => IranCurrency::TOMAN], $invoice);
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            $this->jsonResponse(['result' => ['code' => 0], 'refundTrackingCode' => 'refund-1']),
+            $this->jsonResponse(['result' => ['status' => 0], 'refundTrackingCode' => 'refund-1']),
         ]);
 
         $receipt = $driver->refund();
@@ -485,7 +486,7 @@ class DigipayTest extends DriverTestCase
         $driver = $this->driver(['currency' => IranCurrency::TOMAN], $invoice);
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            $this->jsonResponse(['result' => ['code' => 0]]),
+            $this->jsonResponse(['result' => ['status' => 0]]),
         ]);
 
         $driver->refund(500);
@@ -550,7 +551,7 @@ class DigipayTest extends DriverTestCase
         $driver = $this->driver([], $invoice);
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            $this->jsonResponse(['result' => ['code' => 0]]),
+            $this->jsonResponse(['result' => ['status' => 0]]),
         ]);
 
         $receipt = $driver->deliver();
@@ -658,8 +659,8 @@ class DigipayTest extends DriverTestCase
         }
     }
 
-    #[DataProvider('operations')]
-    public function testAnOperationFailsWithTheMessageOfTheGateway(string $operation): void
+    #[DataProvider('refusedOperations')]
+    public function testAnOperationFailsWithTheMessageOfTheGateway(string $operation, int $httpStatus): void
     {
         $driver = $this->driver([], $this->paidInvoice()->detail([
             'type' => 5,
@@ -670,7 +671,10 @@ class DigipayTest extends DriverTestCase
         ]));
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
-            $this->jsonResponse(['result' => ['code' => 9011, 'message' => 'not allowed']]),
+            $this->jsonResponse(
+                ['result' => ['status' => 9035, 'message' => 'not allowed', 'level' => 'WARN']],
+                $httpStatus
+            ),
         ]);
 
         $this->expectException(InvalidPaymentException::class);
@@ -686,6 +690,47 @@ class DigipayTest extends DriverTestCase
             'refund' => ['refund'],
             'deliver' => ['deliver'],
         ];
+    }
+
+    /**
+     * The operations, each with an answer that refuses it: the status of the result is not 0.
+     */
+    public static function refusedOperations(): array
+    {
+        $refused = [];
+
+        foreach (self::operations() as $name => [$operation]) {
+            $refused["$name, http 200"] = [$operation, 200];
+            $refused["$name, http 422"] = [$operation, 422];
+        }
+
+        return $refused;
+    }
+
+    public function testTheRefundConfigurationReturnsTheCertificateFile(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['result' => ['status' => 0], 'certFile' => 'the-certificate']),
+        ]);
+
+        $this->assertSame('the-certificate', new ReflectionMethod($driver, 'getRefundConfig')->invoke($driver));
+        $this->assertRequestedUrl($this->settings()['apiPaymentUrl'].'/digipay/api/refunds/config', 1);
+    }
+
+    public function testTheRefundConfigurationFailsWithTheMessageOfTheGateway(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['result' => ['status' => 1054, 'message' => 'the input is wrong']]),
+        ]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('the input is wrong');
+
+        new ReflectionMethod($driver, 'getRefundConfig')->invoke($driver);
     }
 
     /**

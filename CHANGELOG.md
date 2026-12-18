@@ -174,6 +174,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   that is the id the shop gave the purchase (the uuid of the invoice), which the gateway does not take.
 - **Xendit:** a failed request for the invoice throws `InvalidPaymentException`; the exception of Guzzle escaped before.
 - **Digipay:** `getRefundConfig()` read the HTTP response as an array, and always failed.
+- **Digipay:** `reverse()`, `refund()`, `deliver()` and `getRefundConfig()` fail when the `result.status` of the
+  answer is not 0, which is how Digipay refuses a request. They read a `result.code` that Digipay does not send, so a
+  refusal that came with HTTP 200 passed for a success.
 - **Digipay:** the verification follows the current API of Digipay: it sends the tracking code and the providerId of
   the purchase in a JSON body to `/digipay/api/purchases/verify`, instead of the tracking code in the url. The
   providerId is the `providerId` detail of the invoice, or the one of the callback. An answer whose `result.status` is

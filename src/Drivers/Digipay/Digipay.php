@@ -362,7 +362,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        if ($response->getStatusCode() !== 200 || (isset($body['result']['code']) && $body['result']['code'] != 0)) {
+        if ($response->getStatusCode() !== 200 || ($body['result']['status'] ?? 0) != 0) {
             $message = $body['result']['message'] ?? 'خطا در هنگام درخواست برای دریافت تنظیمات مرجوعی رخ داده است.';
             throw new InvalidPaymentException($message, $response->getStatusCode());
         }
@@ -395,7 +395,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        if ($response->getStatusCode() !== 200 || (isset($body['result']['code']) && $body['result']['code'] != 0)) {
+        if ($response->getStatusCode() !== 200 || ($body['result']['status'] ?? 0) != 0) {
             $message = $body['result']['message'] ?? $failureMessage;
             throw new InvalidPaymentException($message, $response->getStatusCode());
         }
