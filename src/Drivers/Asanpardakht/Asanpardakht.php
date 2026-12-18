@@ -49,8 +49,6 @@ class Asanpardakht extends Driver implements Reversible, Cancelable
      */
     public function purchase(): string|int|null
     {
-        $this->invoice->uuid(crc32($this->invoice->getUuid()));
-
         $result = $this->token();
 
         if (!isset($result['status_code']) || $result['status_code'] != 200) {
@@ -167,16 +165,14 @@ class Asanpardakht extends Driver implements Reversible, Cancelable
      */
     protected function token(): array
     {
-        if (str_contains($this->settings->callbackUrl, '?')) {
-            $query = '&' . http_build_query(['invoice' => $this->invoice->getUuid()]);
-        } else {
-            $query = '?' . http_build_query(['invoice' => $this->invoice->getUuid()]);
-        }
+        $localInvoiceId = $this->numericUuid();
+        $query = (str_contains($this->settings->callbackUrl, '?') ? '&' : '?')
+            . http_build_query(['invoice' => $localInvoiceId]);
 
         return $this->callApi('POST', self::TokenURL, [
             'serviceTypeId' => 1,
             'merchantConfigurationId' => $this->settings->merchantConfigID,
-            'localInvoiceId' => $this->invoice->getUuid(),
+            'localInvoiceId' => $localInvoiceId,
             'amountInRials' => $this->convertAmountToRial($this->invoice->getAmount()),
             'localDate' => $this->getTime()['content'],
             'callbackURL' => $this->settings->callbackUrl . $query,

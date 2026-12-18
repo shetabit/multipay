@@ -109,6 +109,26 @@ class SnappPayTest extends DriverTestCase
         $this->assertSame(1000, $body['cartList'][0]['shippingAmount']);
     }
 
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsItsTransactionId(): void
+    {
+        $this->server->queue([
+            $this->stubResponse(['access_token' => 'oauth-token']),
+            $this->stubResponse([
+                'successful' => true,
+                'response' => ['paymentToken' => 'payment-token-1', 'paymentPageUrl' => 'https://snapppay.ir/pay'],
+            ]),
+        ]);
+
+        $driver = $this->driver([], (new Invoice)->uuid(1234));
+        $driver
+            ->detail(['mobile' => '09120000000', 'cartList' => [['totalAmount' => 1000, 'cartItems' => []]]])
+            ->amount(1000)
+            ->purchase();
+
+        $this->assertSame('1234', json_decode($this->server->requests()[1]['body'], true)['transactionId']);
+        $this->assertSame(1234, $driver->getInvoice()->getUuid());
+    }
+
     public function testPurchaseSendsTheOptionalAmountsOfTheInvoice(): void
     {
         $this->server->queue([

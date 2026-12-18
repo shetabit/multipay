@@ -415,7 +415,7 @@ class Pasargad extends Driver
         $terminalCode = $this->settings->terminalCode;
         $amount = $this->convertAmountToRial($this->invoice->getAmount());
         $redirectAddress = $this->settings->callbackUrl;
-        $invoiceNumber = crc32($this->invoice->getUuid()) . random_int(0, time());
+        $invoiceNumber = (string) $this->numericUuid();
 
         $iranTime = new DateTime('now', new DateTimeZone('Asia/Tehran'));
         $invoiceDate = $iranTime->format('Y/m/d H:i:s');

@@ -112,6 +112,24 @@ abstract class Driver implements DriverInterface
     }
 
     /**
+     * The uuid of the invoice as a number, for the gateways that take nothing else as an order id.
+     *
+     * A uuid that is a whole number of at most 18 digits is sent as it is. Any other uuid becomes a
+     * 15 digit number derived from its SHA-256 hash: always the same number, and practically never
+     * the number of another uuid.
+     */
+    protected function numericUuid(string|int|null $uuid = null) : int
+    {
+        $uuid = (string) ($uuid ?? $this->invoice->getUuid());
+
+        if (preg_match('/^[1-9]\d{0,17}$/', $uuid) === 1) {
+            return (int) $uuid;
+        }
+
+        return 10 ** 14 + (int) hexdec(substr(hash('sha256', $uuid), 0, 15)) % (9 * 10 ** 14);
+    }
+
+    /**
      * Purchase the invoice
      *
      * @return string|int the transaction's id

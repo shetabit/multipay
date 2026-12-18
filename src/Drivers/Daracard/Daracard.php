@@ -22,8 +22,6 @@ class Daracard extends Driver
 
     public function purchase(): string|int|null
     {
-        $this->invoice->uuid(crc32($this->invoice->getUuid()));
-
         $result = $this->token();
 
         if (!isset($result['status_code']) || $result['status_code'] != 200) {

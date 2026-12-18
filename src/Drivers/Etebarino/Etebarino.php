@@ -33,8 +33,6 @@ class Etebarino extends Driver
      */
     public function purchase(): string|int|null
     {
-        $this->invoice->uuid(crc32($this->invoice->getUuid()));
-
         $result = $this->token();
 
         if (!isset($result['status_code']) || $result['status_code'] != 200) {
@@ -123,7 +121,7 @@ class Etebarino extends Driver
             'terminalUser' => $this->settings->username,
             'merchantCode' => $this->settings->merchantId,
             'terminalPass' => $this->settings->password,
-            'merchantRefCode' => $this->invoice->getUuid(),
+            'merchantRefCode' => $this->numericUuid(),
             'description' => $this->invoice->getDetail('description'),
             'returnUrl' => $this->settings->callbackUrl,
             'paymentItems' => $this->getItems(),
@@ -140,7 +138,7 @@ class Etebarino extends Driver
             'terminalUser' => $this->settings->username,
             'merchantCode' => $this->settings->merchantId,
             'terminalPass' => $this->settings->password,
-            'merchantRefCode' => $this->invoice->getDetail('uuid'),
+            'merchantRefCode' => $this->numericUuid($this->invoice->getDetail('uuid')),
             'referenceCode' => $this->invoice->getDetail('referenceCode')
         ]);
     }

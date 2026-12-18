@@ -45,7 +45,6 @@ class Fanavacard extends Driver
      */
     public function purchase(): string|int|null
     {
-        $this->invoice->uuid(crc32($this->invoice->getUuid()));
         $token  = $this->getToken();
         $this->invoice->transactionId($token['Token']);
 
@@ -143,7 +142,7 @@ class Fanavacard extends Driver
             'json'=>[
                 'WSContext'=> $this->getWsContext(),
                 'TransType'=>'EN_GOODS',
-                'ReserveNum'=>$this->invoice->getDetail('invoice_number') ?? crc32($this->invoice->getUuid()),
+                'ReserveNum'=>$this->invoice->getDetail('invoice_number') ?? $this->numericUuid(),
                 'Amount'=> $this->convertAmountToRial($this->invoice->getAmount()),
                 'RedirectUrl'=>$this->settings->callbackUrl,
             ]]);

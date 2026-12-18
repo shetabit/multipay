@@ -47,7 +47,7 @@ class Nextpay extends Driver
     {
         $data = [
             'api_key' => $this->settings->merchantId,
-            'order_id' => intval(1, time()) . crc32($this->invoice->getUuid()),
+            'order_id' => (string) $this->numericUuid(),
             'amount' => $this->convertAmountToToman($this->invoice->getAmount()),
             'callback_uri' => $this->settings->callbackUrl,
         ];

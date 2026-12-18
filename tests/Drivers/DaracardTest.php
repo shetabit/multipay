@@ -78,14 +78,14 @@ class DaracardTest extends DriverTestCase
         $this->assertSame(json_encode($response), $driver->amount(1000)->purchase());
     }
 
-    public function testPurchaseTurnsTheUuidOfTheInvoiceIntoANumber(): void
+    public function testPurchaseKeepsTheUuidOfTheInvoice(): void
     {
         $this->server->queue([$this->stubResponse(['ResultData' => ['PurchaseToken' => 'token-1']])]);
 
-        $driver = $this->driver();
+        $driver = $this->driver([], (new Invoice)->uuid('order-1'));
         $driver->amount(1000)->purchase();
 
-        $this->assertMatchesRegularExpression('/^\d+$/', (string) $driver->getInvoice()->getUuid());
+        $this->assertSame('order-1', $driver->getInvoice()->getUuid());
     }
 
     public function testPurchaseFailsWhenTheGatewayRefusesTheRequest(): void

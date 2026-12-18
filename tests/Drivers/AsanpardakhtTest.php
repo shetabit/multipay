@@ -73,17 +73,35 @@ class AsanpardakhtTest extends DriverTestCase
         $this->assertStringContainsString('invoice=', $body['callbackURL']);
     }
 
-    public function testPurchaseTurnsTheUuidOfTheInvoiceIntoANumber(): void
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsTheLocalInvoiceId(): void
     {
         $this->server->queue([
             $this->stubResponse('2024-01-01 10:20:30'),
             $this->stubResponse('the-token'),
         ]);
 
-        $driver = $this->driver();
+        $driver = $this->driver([], (new Invoice)->uuid(3271625171));
         $driver->amount(1000)->purchase();
 
-        $this->assertMatchesRegularExpression('/^\d+$/', (string) $driver->getInvoice()->getUuid());
+        $body = json_decode($this->server->requests()[1]['body'], true);
+
+        $this->assertSame(3271625171, $body['localInvoiceId']);
+        $this->assertStringEndsWith('invoice=3271625171', $body['callbackURL']);
+        $this->assertSame(3271625171, $driver->getInvoice()->getUuid());
+    }
+
+    public function testPurchaseKeepsAUuidThatIsNotANumber(): void
+    {
+        $this->server->queue([
+            $this->stubResponse('2024-01-01 10:20:30'),
+            $this->stubResponse('the-token'),
+        ]);
+
+        $driver = $this->driver([], (new Invoice)->uuid('order-1'));
+        $driver->amount(1000)->purchase();
+
+        $this->assertSame(533768010000024, json_decode($this->server->requests()[1]['body'], true)['localInvoiceId']);
+        $this->assertSame('order-1', $driver->getInvoice()->getUuid());
     }
 
     public function testPurchaseFailsWhenTheGatewayRefusesTheRequest(): void

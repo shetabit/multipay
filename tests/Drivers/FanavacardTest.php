@@ -69,6 +69,17 @@ class FanavacardTest extends DriverTestCase
         $this->assertSame('invoice-1', $this->requestJson()['ReserveNum']);
     }
 
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsTheReserveNumberByDefault(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid('order-1'));
+        $this->fakeHttp($driver, [$this->jsonResponse(['Result' => 'erSucceed', 'Token' => 'token-1'])]);
+
+        $driver->amount(1000)->purchase();
+
+        $this->assertSame(533768010000024, $this->requestJson()['ReserveNum']);
+        $this->assertSame('order-1', $driver->getInvoice()->getUuid());
+    }
+
     public function testPurchaseFailsWhenTheGatewayDoesNotReturnAToken(): void
     {
         $driver = $this->driver();

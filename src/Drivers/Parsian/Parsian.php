@@ -159,7 +159,7 @@ class Parsian extends Driver
         return [
             'LoginAccount'   => $this->settings->merchantId,
             'Amount'         => $this->convertAmountToRial($this->invoice->getAmount()),
-            'OrderId'        => crc32($this->invoice->getUuid()),
+            'OrderId'        => $this->numericUuid(),
             'CallBackUrl'    => $this->settings->callbackUrl,
             'Originator'     => $phone,
             'AdditionalData' => $description,
