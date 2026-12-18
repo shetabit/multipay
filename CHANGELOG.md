@@ -45,12 +45,6 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   English one again.
 
 ### Changed
-- **Bajet:** `verify()` settles the payment with a single `verify` call, and accepts it only with an explicit success
-  status, an amount that matches the invoice and, when the invoice has one, the same `orderId`.
-- **Bajet:** the mobile number is optional when an order is created.
-- **Bajet:** every operation authenticates on its own and keeps no token in the driver, so a driver shared by an event
-  loop holds no state between requests. A `401` gets a new token and the request is sent once more; a `403` is not
-  retried.
 - **Breaking:** PHP 8.4 is now the minimum required version (was PHP 8.0).
 - The package was modernized for PHP 8.4. Every parameter, return value and property of `src/` declares a type now
   (365 parameters, 466 return values and 103 properties, none left untyped), promoted constructor properties and
@@ -99,6 +93,12 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
   The features throw `InvalidPaymentException` when the gateway refuses them or can not be reached, also where they
   threw `PurchaseFailedException` before.
+- **Bajet:** `verify()` settles the payment with a single `verify` call, and accepts it only with an explicit success
+  status, an amount that matches the invoice and, when the invoice has one, the same `orderId`.
+- **Bajet:** the mobile number is optional when an order is created.
+- **Bajet:** every operation authenticates on its own and keeps no token in the driver, so a driver shared by an event
+  loop holds no state between requests. A `401` gets a new token and the request is sent once more; a `403` is not
+  retried.
 - **Breaking:** the helper methods that were public by accident are `protected` or `private`: `token()`,
   `verifyTransaction()`, `settlement()`, `transactionResult()`, `cardHash()` and `getTime()` of Asanpardakht,
   `getPaymentUrl()`, `setPaymentUrl()` and `ApiCall()` (now `apiCall()`) of Azki, `token()` and `verifyTransaction()`
