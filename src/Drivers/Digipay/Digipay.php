@@ -78,7 +78,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
         $data = [
             'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'cellNumber' => $phone,
-            'providerId' => $this->invoice->getDetail('providerId'),
+            'providerId' => $this->invoice->getDetail('providerId') ?? $this->invoice->getUuid(),
             'callbackUrl' => $this->settings->callbackUrl,
         ];
 

@@ -199,6 +199,34 @@ class DigipayTest extends DriverTestCase
         $this->assertSame('SEP', $body['preferredGateway']);
     }
 
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsTheProviderId(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid('order-1'));
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['ticket' => 'ticket-1', 'redirectUrl' => 'https://mydigipay.com/pay']),
+        ]);
+
+        $driver->detail('mobile', '09120000000')->amount(1000)->purchase();
+
+        $this->assertSame('order-1', $this->requestJson(1)['providerId']);
+        $this->assertSame('order-1', $driver->getInvoice()->getUuid());
+    }
+
+    public function testPurchaseSendsTheProviderIdDetailOfTheInvoice(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid('order-1'));
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse(['ticket' => 'ticket-1', 'redirectUrl' => 'https://mydigipay.com/pay']),
+        ]);
+
+        $driver->detail(['mobile' => '09120000000', 'providerId' => 'provider-1'])->amount(1000)->purchase();
+
+        $this->assertSame('provider-1', $this->requestJson(1)['providerId']);
+        $this->assertSame('order-1', $driver->getInvoice()->getUuid());
+    }
+
     public function testPurchaseFailsWithTheMessageOfTheGateway(): void
     {
         $driver = $this->driver();
