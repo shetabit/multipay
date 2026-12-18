@@ -588,6 +588,7 @@ return [
             'nodeUrl' => '', // The RPC URL of a Nano node you trust, the payments are read from its ledger
             'payTo' => '', // The nano_ account the payments are sent to; no key or seed is ever needed
             'claimsFile' => '', // A writable file that remembers every block already accepted, kept across restarts
+            'claimStore' => null, // Instead of the file: a ClaimStore all servers share, as an object or a class name
             'maxAge' => 86400, // Seconds a send block stays acceptable after the node first saw it
             'paymentPageUrl' => 'http://yoursite.com/path/to', // Your page that shows the payer what to send
             'callbackUrl' => 'http://yoursite.com/path/to',

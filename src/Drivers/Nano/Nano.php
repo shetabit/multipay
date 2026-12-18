@@ -103,10 +103,7 @@ class Nano extends Driver
             throw new InvalidPaymentException('The payment has no valid Nano block hash.');
         }
 
-        if (empty($this->settings->claimsFile)) {
-            throw new InvalidPaymentException('The Nano driver has no claims file configured.');
-        }
-
+        $claims = $this->claimStore();
         $payTo = $this->payTo(InvalidPaymentException::class);
         $amountRaw = $this->amountRaw(InvalidPaymentException::class);
         $representative = Binding::representativeAccount($orderId, $payTo, $amountRaw);
@@ -125,8 +122,6 @@ class Nano extends Driver
             throw new InvalidPaymentException($result['error']);
         }
 
-        $claims = new ClaimsFile($this->settings->claimsFile);
-
         if (!$claims->claim($hash, $orderId)) {
             throw new PreviouslyVerifiedException('This Nano block was already verified for this invoice.');
         }
@@ -136,6 +131,30 @@ class Nano extends Driver
             'amountRaw' => $result['amount'],
             'payer' => $result['payer'],
         ]);
+    }
+
+    /**
+     * The claim store of the application, an object or a class name, or else the claims file.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function claimStore(): ClaimStore
+    {
+        $store = $this->settings->claimStore ?? null;
+
+        if (is_string($store) && is_a($store, ClaimStore::class, true)) {
+            $store = new $store();
+        }
+
+        if ($store === null && !empty($this->settings->claimsFile)) {
+            $store = new ClaimsFile((string) $this->settings->claimsFile);
+        }
+
+        if (!$store instanceof ClaimStore) {
+            throw new InvalidPaymentException('The Nano driver has no claim store configured.');
+        }
+
+        return $store;
     }
 
     /**

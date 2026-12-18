@@ -7,6 +7,7 @@ use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
+use stdClass;
 
 class NanoTest extends DriverTestCase
 {
@@ -27,6 +28,7 @@ class NanoTest extends DriverTestCase
         parent::setUp();
 
         $this->directory = $this->makeTemporaryDirectory('nano');
+        MemoryClaimStore::$claims = [];
     }
 
     protected function tearDown(): void
@@ -271,14 +273,63 @@ class NanoTest extends DriverTestCase
         $driver->verify();
     }
 
-    public function testVerifyNeedsAClaimsFile(): void
+    public function testTheClaimStoreOfTheApplicationGoesBeforeTheClaimsFile(): void
     {
-        $driver = $this->verifyingDriver(['claimsFile' => '']);
+        $driver = $this->verifyingDriver(['claimStore' => new MemoryClaimStore()]);
+        $this->fakeHttp($driver, [$this->jsonResponse($this->block())]);
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        $driver->verify();
+
+        $this->assertSame([self::HASH => self::ORDER], MemoryClaimStore::$claims);
+        $this->assertFileDoesNotExist($this->directory.'claims.log');
+    }
+
+    public function testTheClaimStoreCanBeGivenByItsClassName(): void
+    {
+        MemoryClaimStore::$claims = [self::HASH => self::ORDER];
+        $driver = $this->verifyingDriver(['claimsFile' => '', 'claimStore' => MemoryClaimStore::class]);
+        $this->fakeHttp($driver, [$this->jsonResponse($this->block())]);
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        $this->expectException(PreviouslyVerifiedException::class);
+
+        $driver->verify();
+    }
+
+    public function testVerifyRefusesABlockTheClaimStoreKnowsForAnotherInvoice(): void
+    {
+        MemoryClaimStore::$claims = [self::HASH => 'order-0002'];
+        $driver = $this->verifyingDriver(['claimStore' => new MemoryClaimStore()]);
+        $this->fakeHttp($driver, [$this->jsonResponse($this->block())]);
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('another invoice');
+
+        $driver->verify();
+    }
+
+    public function testVerifyNeedsAClaimStore(): void
+    {
+        $driver = $this->verifyingDriver(['claimsFile' => '', 'claimStore' => null]);
         $this->fakeHttp($driver, []);
         $this->fakeRequest(['hash' => self::HASH]);
 
         $this->expectException(InvalidPaymentException::class);
-        $this->expectExceptionMessage('claims file');
+        $this->expectExceptionMessage('no claim store');
+
+        $driver->verify();
+    }
+
+    public function testVerifyRefusesAClaimStoreOfAnotherKind(): void
+    {
+        $driver = $this->verifyingDriver(['claimStore' => stdClass::class]);
+        $this->fakeHttp($driver, []);
+        $this->fakeRequest(['hash' => self::HASH]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('no claim store');
 
         $driver->verify();
     }

@@ -2,46 +2,22 @@
 
 namespace Shetabit\Multipay\Drivers\Nano\Core;
 
+use Shetabit\Multipay\Drivers\Nano\ClaimStore;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 
 /**
- * The durable claim ledger for Nano payments: one send block credits one
- * invoice, once, and the record survives a restart.
- *
- * A confirmed Nano send stays valid forever and its hash is public, so replay
- * protection cannot live in memory: a process restart that forgot its claims
- * would let every old block be presented again. Each claim is appended and
- * fsynced to a file under the operator's data directory and reloaded on the
- * next construction, so the "block hash -> invoice" record outlives the PHP
- * worker. Pure: no dependency and no network, so it unit-tests on its own.
- *
- * File format: one `HASH\tORDER\n` line per claim; the hash is upper-case so a
- * re-read in another case is the same block.
+ * The default claim store: a file of `HASH\tORDER` lines, read and appended under one exclusive lock.
  */
-final class ClaimsFile
+final class ClaimsFile implements ClaimStore
 {
-    /** @var array<string, string> block hash (upper) => order id */
-    private array $byHash = [];
-
-    /** @var array<string, string> order id => block hash (upper) */
-    private array $byOrder = [];
-
     public function __construct(private readonly string $path)
     {
-        $this->load();
     }
 
     /**
-     * Record that $blockHash settles $orderId.
+     * Record that the block pays the order, unless the file already has the block or the order.
      *
-     * @return bool true when this is the first time the block is credited (the
-     *              caller should release the invoice now); false when the same
-     *              block was already credited to the same order (idempotent -
-     *              a retried callback must not credit twice)
-     *
-     * @throws InvalidPaymentException when the block was already spent on another
-     *                           order, or the order was already paid by another
-     *                           block - neither is ever credited
+     * @throws InvalidPaymentException
      */
     public function claim(string $blockHash, string $orderId): bool
     {
@@ -64,24 +40,23 @@ final class ClaimsFile
             throw new InvalidPaymentException('The Nano claims file could not be opened.');
         }
 
-        // The check and the write happen under one exclusive lock, so two requests that present the same block at
-        // the same time cannot both be accepted.
+        // One lock over the check and the write, so two requests can not both claim a block.
         try {
             if (!flock($handle, LOCK_EX)) {
                 throw new InvalidPaymentException('The Nano claims file could not be locked.');
             }
 
-            $this->read($handle);
+            [$orders, $blocks] = $this->read($handle);
 
-            if (isset($this->byHash[$hash])) {
-                if ($this->byHash[$hash] === $orderId) {
+            if (isset($orders[$hash])) {
+                if ($orders[$hash] === $orderId) {
                     return false;
                 }
 
                 throw new InvalidPaymentException('This Nano block was already used to pay another invoice.');
             }
 
-            if (isset($this->byOrder[$orderId]) && $this->byOrder[$orderId] !== $hash) {
+            if (isset($blocks[$orderId])) {
                 throw new InvalidPaymentException('This invoice was already paid by another Nano block.');
             }
 
@@ -89,54 +64,27 @@ final class ClaimsFile
             if (fwrite($handle, $hash."\t".$orderId."\n") === false || !fflush($handle)) {
                 throw new InvalidPaymentException('The Nano claim could not be written.');
             }
-            // The claim is on disk before the receipt is handed out, so a crash cannot forget it.
+            // The claim is on disk before the receipt is handed out.
             fsync($handle);
         } finally {
             flock($handle, LOCK_UN);
             fclose($handle);
         }
 
-        $this->byHash[$hash] = $orderId;
-        $this->byOrder[$orderId] = $hash;
-
         return true;
     }
 
-    public function isClaimed(string $blockHash): bool
-    {
-        return isset($this->byHash[strtoupper(trim($blockHash))]);
-    }
-
-    private function load(): void
-    {
-        $this->byHash = [];
-        $this->byOrder = [];
-
-        if (!is_file($this->path)) {
-            return;
-        }
-
-        $handle = fopen($this->path, 'rb');
-        if ($handle === false) {
-            throw new InvalidPaymentException('The Nano claims file could not be read.');
-        }
-
-        try {
-            flock($handle, LOCK_SH);
-            $this->read($handle);
-        } finally {
-            flock($handle, LOCK_UN);
-            fclose($handle);
-        }
-    }
-
     /**
+     * The order of every block and the block of every order in the file.
+     *
      * @param resource $handle
+     *
+     * @return array{0: array<string, string>, 1: array<string, string>}
      */
-    private function read($handle): void
+    private function read($handle): array
     {
-        $this->byHash = [];
-        $this->byOrder = [];
+        $orders = [];
+        $blocks = [];
 
         rewind($handle);
         while (($line = fgets($handle)) !== false) {
@@ -145,8 +93,10 @@ final class ClaimsFile
                 continue;
             }
             [$hash, $order] = $parts;
-            $this->byHash[$hash] = $order;
-            $this->byOrder[$order] = $hash;
+            $orders[$hash] = $order;
+            $blocks[$order] = $hash;
         }
+
+        return [$orders, $blocks];
     }
 }

@@ -242,7 +242,6 @@ class NanoCoreTest extends TestCase
 
         $reloaded = new ClaimsFile($this->claimsPath);
 
-        $this->assertTrue($reloaded->isClaimed(str_repeat('E', 64)));
         $this->assertFalse($reloaded->claim(str_repeat('E', 64), 'invoice-1'));
 
         $this->expectException(InvalidPaymentException::class);
