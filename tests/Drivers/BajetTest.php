@@ -5,6 +5,7 @@ namespace Shetabit\Multipay\Tests\Drivers;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionMethod;
 use Shetabit\Multipay\Constants\IranCurrency;
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Drivers\Bajet\Bajet;
@@ -562,9 +563,22 @@ class BajetTest extends DriverTestCase
     {
         $driver = $this->bajet();
         $this->fakeHttp($driver, [$this->auth(), $this->auth()]);
-        $this->assertTrue($driver->checkAuthentication());
-        $this->assertTrue($driver->checkAuthentication());
+        $check = new ReflectionMethod($driver, 'checkAuthentication');
+        $check->invoke($driver);
+        $check->invoke($driver);
+        $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/token');
         $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/token', 1);
         $this->assertSame(2, $this->requestCount());
+    }
+
+    public function testAFailedAuthenticationCheckThrows(): void
+    {
+        $driver = $this->bajet();
+        $this->fakeHttp($driver, [$this->jsonResponse([
+            'status' => 401, 'success' => false, 'result' => ['error' => ['code' => 1100006]],
+        ], 401)]);
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionCode(1100006);
+        new ReflectionMethod($driver, 'checkAuthentication')->invoke($driver);
     }
 }

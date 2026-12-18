@@ -172,11 +172,13 @@ class Bajet extends Driver implements Inquirable
         }
     }
 
-    public function checkAuthentication(): bool
+    /**
+     * Log in with the credentials of the terminal, without creating an order.
+     */
+    protected function checkAuthentication(): void
     {
         try {
             $this->token();
-            return true;
         } catch (RuntimeException $exception) {
             throw new PurchaseFailedException($exception->getMessage(), $exception->getCode());
         }
