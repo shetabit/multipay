@@ -30,6 +30,16 @@ class NextpayTest extends DriverTestCase
         $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
     }
 
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsTheOrderId(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid(1234));
+        $this->fakeHttp($driver, [$this->jsonResponse(['code' => -1, 'trans_id' => 'transaction-1'])]);
+
+        $driver->amount(1000)->purchase();
+
+        $this->assertSame('1234', $this->requestForm()['order_id']);
+    }
+
     public function testPurchaseSendsTheAmountInToman(): void
     {
         $driver = $this->driver(['currency' => IranCurrency::RIAL, 'merchantId' => 'nextpay-key']);

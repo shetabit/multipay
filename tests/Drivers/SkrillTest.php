@@ -152,7 +152,7 @@ class SkrillTest extends DriverTestCase
     {
         $driver = $this->driver(
             ['merchantEmail' => 'merchant@example.com', 'mqiPassword' => 'the-mqi-password'],
-            (new Invoice())->transactionId('order-1')
+            new Invoice()->transactionId('order-1')
         );
         $this->fakeHttp($driver, [$this->statusResponse('2')]);
 
@@ -189,7 +189,7 @@ class SkrillTest extends DriverTestCase
 
     public function testVerifyAcceptsAPaymentForTheAmountAndTheCurrencyOfTheInvoice(): void
     {
-        $driver = $this->driver(['currency' => 'EUR'], (new Invoice())->amount(17)->transactionId('order-1'));
+        $driver = $this->driver(['currency' => 'EUR'], new Invoice()->amount(17)->transactionId('order-1'));
         $this->fakeHttp($driver, [$this->statusResponse('2', '17.00', 'eur')]);
 
         $this->assertSame('101149910', $driver->verify()->getReferenceId());
@@ -200,7 +200,7 @@ class SkrillTest extends DriverTestCase
         // A payer who paid a cheap order once comes back with its transaction_id on an expensive one.
         $this->fakeRequest(['transaction_id' => 'order-1']);
 
-        $driver = $this->driver(['currency' => 'EUR'], (new Invoice())->amount(250));
+        $driver = $this->driver(['currency' => 'EUR'], new Invoice()->amount(250));
         $this->fakeHttp($driver, [$this->statusResponse('2', '17', 'EUR')]);
 
         $this->expectException(InvalidPaymentException::class);
@@ -211,7 +211,7 @@ class SkrillTest extends DriverTestCase
 
     public function testVerifyRefusesAPaymentInAnotherCurrency(): void
     {
-        $driver = $this->driver(['currency' => 'USD'], (new Invoice())->amount(17)->transactionId('order-1'));
+        $driver = $this->driver(['currency' => 'USD'], new Invoice()->amount(17)->transactionId('order-1'));
         $this->fakeHttp($driver, [$this->statusResponse('2', '17', 'EUR')]);
 
         $this->expectException(InvalidPaymentException::class);
@@ -223,7 +223,7 @@ class SkrillTest extends DriverTestCase
     #[DataProvider('unprocessedStatuses')]
     public function testVerifyFailsForAPaymentThatIsNotProcessed(string $status, string $message): void
     {
-        $driver = $this->driver([], (new Invoice())->transactionId('order-1'));
+        $driver = $this->driver([], new Invoice()->transactionId('order-1'));
         $this->fakeHttp($driver, [$this->statusResponse($status)]);
 
         $this->expectException(InvalidPaymentException::class);
@@ -245,7 +245,7 @@ class SkrillTest extends DriverTestCase
 
     public function testVerifyFailsWhenTheGatewayRefusesTheQuery(): void
     {
-        $driver = $this->driver([], (new Invoice())->transactionId('order-1'));
+        $driver = $this->driver([], new Invoice()->transactionId('order-1'));
         $this->fakeHttp($driver, [$this->response("403\t\tTransaction not found: order-1\n")]);
 
         $this->expectException(InvalidPaymentException::class);

@@ -40,6 +40,7 @@ class Poolam extends Driver
      *
      * @return string
      *
+     * @throws PurchaseFailedException
      * @throws \GuzzleHttp\Exception\GuzzleException
      */
     public function purchase(): string|int|null
@@ -64,7 +65,12 @@ class Poolam extends Driver
 
         if (empty($body['status']) || $body['status'] != 1) {
             // some error has happened
-            throw new PurchaseFailedException($body['status']);
+            $message = $body['errorDescription'] ?? null;
+
+            throw new PurchaseFailedException(
+                empty($message) ? 'خطای ناشناخته ای رخ داده است.' : $message,
+                (int) ($body['status'] ?? 0)
+            );
         }
 
         $this->invoice->transactionId($body['invoice_key']);

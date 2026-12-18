@@ -3,6 +3,7 @@
 namespace Shetabit\Multipay\Tests\Drivers;
 
 use Shetabit\Multipay\Drivers\Paypal\Paypal;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 
@@ -163,7 +164,7 @@ class PaypalTest extends DriverTestCase
             $this->jsonResponse(['id' => 'order-1', 'status' => 'PENDING'], 201),
         ]);
 
-        $this->expectException(PurchaseFailedException::class);
+        $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('Purchase not completed');
 
         $driver->verify();
@@ -179,7 +180,7 @@ class PaypalTest extends DriverTestCase
             $this->jsonResponse(['name' => 'RESOURCE_NOT_FOUND', 'message' => 'the order was not found'], 404),
         ]);
 
-        $this->expectException(PurchaseFailedException::class);
+        $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('RESOURCE_NOT_FOUND: the order was not found');
 
         $driver->verify();

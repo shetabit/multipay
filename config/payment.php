@@ -338,13 +338,17 @@ return [
             'apiPurchaseUrl' => 'https://api.zarinpal.com/pg/v4/payment/request.json',
             'apiPaymentUrl' => 'https://www.zarinpal.com/pg/StartPay/',
             'apiVerificationUrl' => 'https://api.zarinpal.com/pg/v4/payment/verify.json',
+            'apiInquiryUrl' => 'https://payment.zarinpal.com/pg/v4/payment/inquiry.json',
+            'apiReverseUrl' => 'https://payment.zarinpal.com/pg/v4/payment/reverse.json',
 
             /* sandbox api */
             'sandboxApiPurchaseUrl' => 'https://sandbox.zarinpal.com/pg/v4/payment/request.json',
             'sandboxApiPaymentUrl'  => 'https://sandbox.zarinpal.com/pg/StartPay/',
             'sandboxApiVerificationUrl' => 'https://sandbox.zarinpal.com/pg/v4/payment/verify.json',
+            'sandboxApiInquiryUrl' => 'https://sandbox.zarinpal.com/pg/v4/payment/inquiry.json',
+            'sandboxApiReverseUrl' => 'https://sandbox.zarinpal.com/pg/v4/payment/reverse.json',
 
-            /* zarinGate api */
+            /* zarinGate api, its inquiry and reverse use the normal api */
             'zaringateApiPurchaseUrl' => 'https://ir.zarinpal.com/pg/services/WebGate/wsdl',
             'zaringateApiPaymentUrl' => 'https://www.zarinpal.com/pg/StartPay/:authority/ZarinGate',
             'zaringateApiVerificationUrl' => 'https://ir.zarinpal.com/pg/services/WebGate/wsdl',

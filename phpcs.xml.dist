@@ -34,7 +34,6 @@
         the original implementations and renaming them would be a breaking change.
     -->
     <rule ref="PSR1.Methods.CamelCapsMethodName">
-        <exclude-pattern>src/Drivers/Azki/Azki\.php</exclude-pattern>
         <exclude-pattern>src/Drivers/Sadad/Sadad\.php</exclude-pattern>
         <exclude-pattern>src/Drivers/Sepehr/Sepehr\.php</exclude-pattern>
     </rule>

@@ -6,6 +6,7 @@ use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Constants\IranCurrency;
+use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Drivers\Bajet\Bajet;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
@@ -144,7 +145,7 @@ class BajetTest extends DriverTestCase
         try {
             $driver->purchase();
             $this->fail('Invalid amount accepted.');
-        } catch (PurchaseFailedException $exception) {
+        } catch (PurchaseFailedException) {
             $this->assertSame(0, $this->requestCount());
         }
     }
@@ -166,7 +167,7 @@ class BajetTest extends DriverTestCase
         try {
             $driver->purchase();
             $this->fail('Invalid purchase accepted.');
-        } catch (PurchaseFailedException $exception) {
+        } catch (PurchaseFailedException) {
             $this->assertSame(0, $this->requestCount());
         }
     }
@@ -223,7 +224,7 @@ class BajetTest extends DriverTestCase
         try {
             $driver->purchase();
             $this->fail('Malformed order accepted.');
-        } catch (PurchaseFailedException $exception) {
+        } catch (PurchaseFailedException) {
             $this->assertNull($driver->getInvoice()->getTransactionId());
         }
     }
@@ -281,7 +282,7 @@ class BajetTest extends DriverTestCase
         try {
             $driver->verify();
             $this->fail('Invalid inquiry accepted.');
-        } catch (InvalidPaymentException $exception) {
+        } catch (InvalidPaymentException) {
             $this->assertSame(2, $this->requestCount());
         }
     }
@@ -326,8 +327,36 @@ class BajetTest extends DriverTestCase
     {
         $driver = $this->bajet([], $this->invoice()->transactionId('ref-1'));
         $this->fakeHttp($driver, [$this->auth(), $this->inquiryResponse(['finalStatus' => 'PEND'])]);
-        $this->assertSame('PEND', $driver->inquiry()['finalStatus']);
+
+        $inquiry = $driver->inquiry();
+
+        $this->assertSame('bajet', $inquiry->getDriver());
+        $this->assertSame(PaymentStatus::PENDING, $inquiry->getStatus());
+        $this->assertSame('PEND', $inquiry->getDetail('finalStatus'));
         $this->assertSame(2, $this->requestCount());
+    }
+
+    #[DataProvider('finalStatuses')]
+    public function testInquiryNormalizesTheStatusOfTheGateway(string $finalStatus, PaymentStatus $status): void
+    {
+        $driver = $this->bajet([], $this->invoice()->transactionId('ref-1'));
+        $this->fakeHttp($driver, [$this->auth(), $this->inquiryResponse(['finalStatus' => $finalStatus])]);
+
+        $this->assertSame($status, $driver->inquiry()->getStatus());
+    }
+
+    public static function finalStatuses(): array
+    {
+        return [
+            'init' => ['INIT', PaymentStatus::PENDING],
+            'pending' => ['PEND', PaymentStatus::PENDING],
+            'paid' => ['SUCCESS', PaymentStatus::PAID],
+            'verified' => ['VERIFIED', PaymentStatus::SETTLED],
+            'reversed' => ['REVERSE', PaymentStatus::REVERSED],
+            'refunded' => ['REFUND', PaymentStatus::REFUNDED],
+            'failed' => ['FAILED', PaymentStatus::FAILED],
+            'unknown' => ['SOMETHING-NEW', PaymentStatus::UNKNOWN],
+        ];
     }
 
     public function testInquiryRejectsWrongReferences(): void

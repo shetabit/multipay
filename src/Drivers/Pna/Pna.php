@@ -53,7 +53,7 @@ class Pna extends Driver
         $data = [
             'CorporationPin' => $this->settings->CorporationPin,
             'Amount' => $amount,
-            'OrderId' => intval(1, time()) . crc32($this->invoice->getUuid()),
+            'OrderId' => (string) $this->numericUuid(),
             'CallBackUrl' => $this->settings->callbackUrl,
             'AdditionalData' => $description,
         ];

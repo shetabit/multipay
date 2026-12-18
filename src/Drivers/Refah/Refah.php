@@ -49,9 +49,8 @@ class Refah extends Driver
      */
     public function purchase(): string|int|null
     {
-        $this->invoice->uuid(crc32($this->invoice->getUuid()));
         $details = $this->invoice->getDetails();
-        $order_id = (string) $this->invoice->getUuid();
+        $order_id = (string) $this->numericUuid();
         $amount = $this->convertAmountToRial($this->invoice->getAmount());
         $callback = $this->settings->callbackUrl;
 
