@@ -81,7 +81,7 @@
 - [parspal](https://parspal.com/) :heavy_check_mark:
 - [pasargad](https://bpi.ir/) :heavy_check_mark:
 - [payfa](https://payfa.com/) :heavy_check_mark:
-- [paypal](http://www.paypal.com/)（将在下个版本中加入）
+- [paypal](http://www.paypal.com/) :heavy_check_mark:
 - [payping](https://www.payping.ir/) :heavy_check_mark:
 - [paystar](http://paystar.ir/) :heavy_check_mark:
 - [pna](https://www.pna.co.ir/) :heavy_check_mark:
@@ -357,7 +357,7 @@ try {
 
 支付未通过验证时，所有驱动都会抛出 `InvalidPaymentException`。有两种特殊情况的异常继承自它，因此请先捕获它们，以便加以区分：
 
-- `PreviouslyVerifiedException`：网关之前已经验证过这笔支付，例如付款人刷新了回调页面（bajet、novinopay 和 zibal）。
+- `PreviouslyVerifiedException`：网关之前已经验证过这笔支付，例如付款人刷新了回调页面（bajet、novinopay、payping 和 zibal）。
 - `TimeoutException`：网关没有响应，因此无法确定它是否已经验证了这笔支付（snapppay）。
 
 <a name="optional-features"></a>
@@ -368,13 +368,13 @@ try {
 | 功能 | `Payment` 方法 | 契约 | 作用 | 支持的驱动 |
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | 向网关查询支付状态，不会对支付做任何改动。 | bajet, snapppay, torobpay, xendit, zarinpal |
-| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | 在下单之前询问网关：账单金额能否通过该网关支付。 | snapppay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | 结算一笔已验证的支付，适用于必须结算才能完成支付的网关。 | snapppay |
+| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | 在下单之前询问网关：账单金额能否通过该网关支付。 | snapppay, torobpay |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | 结算一笔已验证的支付，适用于必须结算才能完成支付的网关。 | snapppay, torobpay |
 | `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | 冲正一笔已验证的支付：全部金额退回给付款人。大多数网关只允许在结算之前冲正。 | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | 取消整笔支付。 | asanpardakht, snapppay, torobpay |
 | `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | 将已结算支付中的指定金额退还给付款人；未指定金额时退还全部金额。 | digipay |
 | `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | 通知网关该笔支付对应的商品已交付。 | digipay |
-| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | 将已结算支付变更后的订单发送给网关，例如付款人退回某件商品之后。 | snapppay |
+| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | 将已结算支付变更后的订单发送给网关，例如付款人退回某件商品之后。 | snapppay, torobpay |
 
 ##### 使用前先检查是否支持该功能
 
@@ -463,7 +463,8 @@ if ($payment->supports(Feature::INQUIRY)) {
 - **bajet**：`inquiry()` 使用交易 ID，并且不会结算支付。
 - **digipay**：这些功能使用参考 ID（即追踪码，tracking code），并且需要 `type` 详情，也就是网关发送到你的回调中的 ticket 类型：`$payment->detail('type', $type)`。`reverse()` 会把交易 ID 作为 `providerId` 发送；没有交易 ID 时，则发送 `providerId` 详情。`refund()` 需要 `providerId` 详情。`deliver()` 还需要 `invoiceNumber`、`deliveryDate`（`Y-m-d`）和 `products` 详情，并且只适用于类型为 5 和 13 的 ticket。
 - **snapppay**：支付验证之后需要进行结算；结算之前可以冲正。`update()` 会像下单时一样发送账单金额及其 `cartList` 详情，另外还会发送可选的 `discountAmount` 和 `externalSourceAmount` 详情。
-- **torobpay** 和 **xendit**：这些功能使用交易 ID。
+- **torobpay**：这些功能使用交易 ID。`reverse()` 只能在验证之前使用；之后请用 `cancel()` 取消支付。`update()` 只能降低金额，并且不接受带有折扣的订单：它会像下单时一样发送账单金额及其 `cartItems` 详情。下单需要 `optionalField` 详情中的 `address`、`postalCode`、`customer_full_name`、`city`、`province` 和 `registration_phone_number` 键；该详情还接受可选的 `discountAmount` 和 `externalSourceAmount`。
+- **xendit**：这些功能使用交易 ID。
 - **zarinpal**：在所有模式下，`inquiry()` 和 `reverse()` 都使用交易 ID（即支付的 authority）。Zarinpal 只允许在支付完成后 30 分钟内冲正，并且要求你的服务器 IP 地址已在 Zarinpal 后台的终端（terminal）上设置好。`inquiry()` 只报告支付的状态：切勿用它代替 `verify()`。
 
 ##### 让代码随时可以切换到其他驱动
@@ -607,6 +608,31 @@ $payment->config(['wages' => [use Zarinpal documentation for values], 'key1' => 
               'ResNum3' => $someValue,
               'ResNum4' => $someOtherValue,
               ]);
+  ```
+- `jibit details`：jibit 驱动在下单时会把账单的以下详情一并发送给网关，这些详情都是可选的。对于没有为你的账户开通的付款人校验，Jibit 会直接忽略。
+
+  ```php
+  // Send more about the payment to Jibit with the purchase.
+  $invoice->detail([
+      // The mobile number of the payer, filled in on the payment page. The `mobile` detail works too.
+      'payerMobileNumber' => '09120000000',
+      // Only a card of the owner of this mobile number can pay.
+      'checkPayerMobileNumber' => true,
+      // Only this card can pay. `payerCardNumbers` takes a list of cards instead.
+      'payerCardNumber' => '6037990000000000',
+      // Only a card of the owner of this national code can pay.
+      'payerNationalCode' => '0012345678',
+      // Paid on top of the amount, in the currency of the invoice: at most 15% of the amount.
+      'wage' => 50,
+      // Your id of the payer, at most 50 characters. The mobile number of the payer when missing.
+      'userIdentifier' => 'user-12',
+      // At most 256 characters. The description of the configuration when missing.
+      'description' => 'Order 12',
+      // Your own data, which Jibit keeps with the payment.
+      'additionalData' => ['orderId' => 12],
+      // The terminals to try first, in this order. With `autoSwitching` false, only these.
+      'switching' => ['terminalIds' => ['terminal-1', 'terminal-2'], 'autoSwitching' => false],
+  ]);
   ```
 
 <a name="create-custom-drivers"></a>

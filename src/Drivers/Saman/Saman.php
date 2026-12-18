@@ -51,18 +51,7 @@ class Saman extends Driver
             $data['CellNumber'] = $this->invoice->getDetails()['mobile'];
         }
 
-        $soap = new SoapClient(
-            $this->settings->apiPurchaseUrl,
-            [
-                'encoding'       => 'UTF-8',
-                'cache_wsdl'     => WSDL_CACHE_NONE,
-                'stream_context' => stream_context_create([
-                    'ssl' => [
-                        'ciphers' => 'DEFAULT:!DH',
-                    ],
-                ]),
-            ]
-        );
+        $soap = $this->soapClient($this->settings->apiPurchaseUrl);
 
         $response = $soap->RequestToken($data['MID'], $data['ResNum'], $data['Amount'], $data['CellNumber']);
 
@@ -72,8 +61,11 @@ class Saman extends Driver
             $this->purchaseFailed($response);
         }
 
-        // set transaction id
-        $this->invoice->transactionId($response);
+        // pay() sends the token to the payment page
+        $this->invoice->detail('token', $response);
+
+        // the gateway sends the ResNum back to the callback, where verify() compares it
+        $this->invoice->transactionId($data['ResNum']);
 
         // return the transaction's id
         return $this->invoice->getTransactionId();
@@ -89,7 +81,7 @@ class Saman extends Driver
         return $this->redirectWithForm(
             $payUrl,
             [
-                'Token' => $this->invoice->getTransactionId(),
+                'Token' => $this->invoice->getDetail('token'),
                 'RedirectUrl' => $this->settings->callbackUrl,
             ],
             'POST'
@@ -105,24 +97,18 @@ class Saman extends Driver
      */
     public function verify(): ReceiptInterface
     {
+        // a callback of another purchase is refused before the gateway is asked
+        if ((string) $this->requireTransactionId() !== (string) Request::input('ResNum')) {
+            $this->notVerified(-101);
+        }
+
         $data = [
             'RefNum' => Request::input('RefNum'),
             'merchantId' => $this->settings->merchantId,
             'password' => $this->settings->password,
         ];
 
-        $soap = new SoapClient(
-            $this->settings->apiVerificationUrl,
-            [
-                'encoding'       => 'UTF-8',
-                'cache_wsdl'     => WSDL_CACHE_NONE,
-                'stream_context' => stream_context_create([
-                    'ssl' => [
-                        'ciphers' => 'DEFAULT:!DH',
-                    ],
-                ]),
-            ]
-        );
+        $soap = $this->soapClient($this->settings->apiVerificationUrl);
         $status = (int)$soap->VerifyTransaction($data['RefNum'], $data['merchantId']);
 
         if ($status < 0) {
@@ -131,14 +117,8 @@ class Saman extends Driver
 
         $verifiedAmount = $status; // if status is bigger than 0 , it represents amount
         if ($verifiedAmount !== $this->convertAmountToRial($this->invoice->getAmount())) {
-            $soap->ReverseTransaction($data['RefNum'], $data['merchantId'], $data['password'], $verifiedAmount);
+            $soap->reverseTransaction1($data['RefNum'], $data['merchantId'], $data['password'], $verifiedAmount);
             $status = -100;
-            $this->notVerified($status);
-        }
-
-        if ($this->getInvoice()->getTransactionId() !== Request::input('ResNum')) {
-            $soap->ReverseTransaction($data['RefNum'], $data['merchantId'], $data['password'], $verifiedAmount);
-            $status = -101;
             $this->notVerified($status);
         }
 
@@ -151,6 +131,25 @@ class Saman extends Driver
         ]);
 
         return $receipt;
+    }
+
+    /**
+     * The soap client of the given web service.
+     */
+    protected function soapClient(string $wsdl): SoapClient
+    {
+        return new SoapClient(
+            $wsdl,
+            [
+                'encoding'       => 'UTF-8',
+                'cache_wsdl'     => WSDL_CACHE_NONE,
+                'stream_context' => stream_context_create([
+                    'ssl' => [
+                        'ciphers' => 'DEFAULT:!DH',
+                    ],
+                ]),
+            ]
+        );
     }
 
     /**

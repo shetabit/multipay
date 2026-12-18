@@ -50,24 +50,32 @@ class JibitClient
     /**
      * Request payment
      *
-     * @param int $amount
-     * @param string $referenceNumber
-     * @param string $userIdentifier
+     * @param array<string, mixed> $payload other fields of the purchase; the parameters win, nulls are left out
      * @throws PurchaseFailedException
      */
-    public function paymentRequest(int|float $amount, string|int $referenceNumber, string|null $userIdentifier, string $callbackUrl, string $currency = 'IRR', string|null $description = null, mixed $additionalData = null) : mixed
-    {
+    public function paymentRequest(
+        int|float $amount,
+        string|int $referenceNumber,
+        string|null $userIdentifier,
+        string $callbackUrl,
+        string $currency = 'IRR',
+        string|null $description = null,
+        mixed $additionalData = null,
+        array $payload = []
+    ) : mixed {
         $this->generateToken();
 
         $data = [
             'additionalData' => $additionalData,
             'amount' => $amount,
             'callbackUrl' => $callbackUrl,
-            'clientReferenceNumber' => $referenceNumber,
+            'clientReferenceNumber' => (string) $referenceNumber,
             'currency' => $currency,
             'userIdentifier' => $userIdentifier,
             'description' => $description,
         ];
+
+        $data += array_filter($payload, fn (mixed $value) : bool => $value !== null);
 
         return $this->callCurl('/purchases', $data, true);
     }
