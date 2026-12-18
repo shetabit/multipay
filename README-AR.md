@@ -83,7 +83,7 @@
 - [parspal](https://parspal.com/) :heavy_check_mark:
 - [pasargad](https://bpi.ir/) :heavy_check_mark:
 - [payfa](https://payfa.com/) :heavy_check_mark:
-- [paypal](http://www.paypal.com/) (ستُضاف قريبًا في الإصدار القادم)
+- [paypal](http://www.paypal.com/) :heavy_check_mark:
 - [payping](https://www.payping.ir/) :heavy_check_mark:
 - [paystar](http://paystar.ir/) :heavy_check_mark:
 - [pna](https://www.pna.co.ir/) :heavy_check_mark:

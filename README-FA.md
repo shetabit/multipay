@@ -80,7 +80,7 @@
 - [پارس‌پال](https://parspal.com/) :heavy_check_mark:
 - [پاسارگاد](https://bpi.ir/) :heavy_check_mark:
 - [پی‌فا](https://payfa.com/) :heavy_check_mark:
-- [پی‌پال](http://www.paypal.com/) (به زودی در ورژن بعدی اضافه می‌شود)
+- [پی‌پال](http://www.paypal.com/) :heavy_check_mark:
 - [پی‌پینگ](https://www.payping.ir/) :heavy_check_mark:
 - [پی‌استار](http://paystar.ir/) :heavy_check_mark:
 - [پرداخت نوین](https://www.pna.co.ir/) :heavy_check_mark:
