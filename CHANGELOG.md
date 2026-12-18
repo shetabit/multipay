@@ -71,6 +71,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   and expect the token there. The driver now sends the payer to that page, and keeps using `apiPaymentUrl` when the
   header is missing, so existing configurations keep working. The messages of the verification result codes `2`,
   `5`, `-104`, `-105` and `-106` and of the token error code `21` now follow SEP's documentation (v3.6).
+- **Asanpardakht:** the verification looks the transaction up with the local invoice id that the gateway sends back to
+  the callback as `invoice`, instead of the RefID returned by the purchase, which the gateway refused with
+  "400 bad request". A callback whose transaction has another RefID than the payment is refused.
 - **Fanavacard:** a callback whose `transactionAmount` is missing or differs from the amount of the invoice throws
   `InvalidPaymentException` instead of returning a receipt without asking the gateway.
 - **Fanavacard:** the reverse request sends `Token` and `RefNum` beside `WSContext`, as the verification request does,
