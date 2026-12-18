@@ -3,22 +3,20 @@
 namespace Shetabit\Multipay\Drivers\Nano\Core;
 
 /**
- * Decides whether a Nano `block_info` reply settles one invoice, with no key
- * and no network of its own: the driver reads the block from the operator's
- * node and hands the reply here. It accepts a confirmed send of the exact raw
- * amount, to the configured account, whose representative carries this
- * invoice's order commitment (binding option C), and that is recent enough that
- * the durable claims ledger still remembers it. Pure: no dependency and no
- * network, so it unit-tests on its own.
+ * Decides whether the `block_info` reply of a node is the payment of an invoice, without a key or a request.
+ *
+ * @see https://docs.nano.org/commands/rpc-protocol/#block_info
  */
 final class Verifier
 {
     public const OK = '';
 
     /**
-     * @param array<string, mixed> $blockInfo the node's `block_info` reply (json_block=true)
+     * Accept a confirmed send of exactly the amount, to payTo, with the representative of the invoice, seen in time.
      *
-     * @return array{ok: bool, error: string, amount: ?string, payer: ?string}
+     * @param array<string, mixed> $blockInfo the `block_info` reply of the node (json_block=true)
+     *
+     * @return array{ok: bool, error: string, amount: string|null, payer: string|null}
      */
     public static function verify(
         array $blockInfo,
@@ -60,6 +58,9 @@ final class Verifier
         ];
     }
 
+    /**
+     * Whether the node saw the block within the given number of seconds of now.
+     */
     private static function isRecent(mixed $timestamp, int $maxAgeSeconds, int $now): bool
     {
         if (!is_string($timestamp) && !is_int($timestamp)) {

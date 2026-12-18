@@ -273,7 +273,7 @@ class NanoTest extends DriverTestCase
 
     private function verifyingDriver(array $settings = [], string $order = self::ORDER): Nano
     {
-        $invoice = (new Invoice())->amount('0.05')->transactionId($order);
+        $invoice = new Invoice()->amount('0.05')->transactionId($order);
 
         return $this->configuredDriver($settings, $invoice);
     }

@@ -5,13 +5,9 @@ namespace Shetabit\Multipay\Drivers\Nano\Core;
 use InvalidArgumentException;
 
 /**
- * Unkeyed BLAKE2b (RFC 7693) at any digest length from 1 to 64 bytes.
+ * Unkeyed BLAKE2b (RFC 7693) with digests of 1 to 64 bytes, as ext-sodium makes none shorter than 16 bytes.
  *
- * ext-sodium only produces 16 to 64 byte digests, and a shorter BLAKE2b digest
- * is not a truncation of a longer one: the length is mixed into the initial
- * state. A Nano address checksum is 5 bytes, so it is implemented here, on
- * 32-bit halves so it never depends on integer overflow behaviour. No
- * dependency and no network, so it unit-tests on its own.
+ * @see https://www.rfc-editor.org/rfc/rfc7693
  */
 final class Blake2b
 {
@@ -43,6 +39,11 @@ final class Blake2b
     /** @var array<int, int> */
     private array $m = [];
 
+    /**
+     * The digest of the data, of the given length in bytes.
+     *
+     * @throws InvalidArgumentException when the length is not between 1 and 64
+     */
     public static function hash(string $data, int $length): string
     {
         if ($length < 1 || $length > 64) {
@@ -72,6 +73,8 @@ final class Blake2b
     }
 
     /**
+     * Compress one block of 128 bytes into the state.
+     *
      * @param array<int, int> $h
      *
      * @return array<int, int>
@@ -115,6 +118,9 @@ final class Blake2b
         return $h;
     }
 
+    /**
+     * The G function of RFC 7693 on four words of the state.
+     */
     private function mix(int $a, int $b, int $c, int $d, int $x, int $y): void
     {
         $this->add($a, $b, 2 * $x);
@@ -128,9 +134,9 @@ final class Blake2b
     }
 
     /**
-     * v[a] += v[b], plus message word m[message] when given.
+     * v[a] += v[b], plus the message word m[message] when given.
      */
-    private function add(int $a, int $b, ?int $message = null): void
+    private function add(int $a, int $b, int|null $message = null): void
     {
         $low = $this->v[2 * $a + 1] + $this->v[2 * $b + 1];
         $high = $this->v[2 * $a] + $this->v[2 * $b];

@@ -238,7 +238,7 @@ class NanoCoreTest extends TestCase
 
     public function testAClaimSurvivesARestart(): void
     {
-        (new ClaimsFile($this->claimsPath))->claim(str_repeat('E', 64), 'invoice-1');
+        new ClaimsFile($this->claimsPath)->claim(str_repeat('E', 64), 'invoice-1');
 
         $reloaded = new ClaimsFile($this->claimsPath);
 
@@ -266,14 +266,14 @@ class NanoCoreTest extends TestCase
     {
         $this->expectException(InvalidPaymentException::class);
 
-        (new ClaimsFile($this->claimsPath))->claim('not-a-hash', 'invoice-1');
+        new ClaimsFile($this->claimsPath)->claim('not-a-hash', 'invoice-1');
     }
 
     public function testAnOrderIdThatCouldForgeALineIsRefused(): void
     {
         $this->expectException(InvalidPaymentException::class);
 
-        (new ClaimsFile($this->claimsPath))->claim(str_repeat('A', 64), "invoice-1\n".str_repeat('B', 64)."\tx");
+        new ClaimsFile($this->claimsPath)->claim(str_repeat('A', 64), "invoice-1\n".str_repeat('B', 64)."\tx");
     }
 
     public function testTheClaimsFileKeepsOneLinePerClaim(): void

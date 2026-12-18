@@ -5,17 +5,17 @@ namespace Shetabit\Multipay\Drivers\Nano\Core;
 use InvalidArgumentException;
 
 /**
- * Nano account addresses: `nano_` (or the legacy `xrb_`) followed by the
- * 256-bit public key and a 40-bit BLAKE2b checksum, both in Nano's own base32
- * alphabet.
+ * Nano accounts: `nano_` (or `xrb_`), then the public key and its BLAKE2b checksum in Nano's base32 alphabet.
  *
- * The checksum is what catches a mistyped recipient, so it is always verified.
- * Pure: no dependency and no network, so it unit-tests on its own.
+ * @see https://docs.nano.org/integration-guides/the-basics/#account-public-address
  */
 final class Address
 {
     private const ALPHABET = '13456789abcdefghijkmnopqrstuwxyz';
 
+    /**
+     * Whether the address is well-formed and its checksum matches.
+     */
     public static function isValid(string $address): bool
     {
         try {
@@ -28,10 +28,9 @@ final class Address
     }
 
     /**
-     * The account's public key as uppercase hex.
+     * The public key of the account as upper case hex.
      *
-     * @throws InvalidArgumentException when the address is malformed or its
-     *                                  checksum does not match
+     * @throws InvalidArgumentException when the address is malformed or its checksum does not match
      */
     public static function publicKey(string $address): string
     {
@@ -56,9 +55,9 @@ final class Address
     }
 
     /**
-     * Encode a 32-byte public key (uppercase or lowercase hex) as a `nano_`
-     * account with its checksum. The inverse of publicKey(); used to turn an
-     * order commitment into the representative account a payer sets.
+     * The `nano_` account of a 32 byte public key given as hex.
+     *
+     * @throws InvalidArgumentException when the key is not 64 hex characters
      */
     public static function fromPublicKey(string $publicKeyHex): string
     {
@@ -86,10 +85,9 @@ final class Address
     }
 
     /**
-     * Compare two addresses by the key they encode, so the `xrb_` and `nano_`
-     * forms of one account match. A missing or invalid address matches nothing.
+     * Whether both addresses are valid and encode the same key, so the `xrb_` and `nano_` forms of an account match.
      */
-    public static function matches(?string $a, ?string $b): bool
+    public static function matches(string|null $a, string|null $b): bool
     {
         if ($a === null || $b === null || !self::isValid($a) || !self::isValid($b)) {
             return false;
@@ -98,6 +96,9 @@ final class Address
         return self::publicKey($a) === self::publicKey($b);
     }
 
+    /**
+     * The bytes of a string of bits.
+     */
     private static function bytes(string $bits): string
     {
         $bytes = '';

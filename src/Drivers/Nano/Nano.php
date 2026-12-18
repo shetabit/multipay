@@ -22,18 +22,7 @@ use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
 
 /**
- * Nano (XNO): the payer sends the exact amount straight to the merchant's account, and the payment is verified by
- * reading the send block from a Nano node the merchant chooses. There is no gateway account, no API key and no
- * private key here: the driver only reads the public ledger.
- *
- * The amount of the invoice is in XNO. It is turned into raw, the integer unit of the protocol (1 XNO = 10^30 raw),
- * without any float on the way.
- *
- * A Nano send has no memo, so the block is bound to the invoice through its representative field (xno-binding v1,
- * option C): the payer sets the representative to an account derived from the order id, the receiving account and
- * the amount in raw, so one block can only ever pay the invoice it was made for. Every accepted block is written to a
- * claims file before the receipt is handed out, so the same block is refused for another invoice, and a second time
- * for the same one, also after a restart of the application.
+ * Nano (XNO): the payer sends the exact amount to the merchant's account, and verify() reads the send from a node.
  *
  * @see https://docs.nano.org/commands/rpc-protocol/#block_info
  */
@@ -43,7 +32,6 @@ class Nano extends Driver
 
     /**
      * Nano driver constructor.
-     * Construct the class with the relevant settings.
      */
     public function __construct(Invoice $invoice, array|object $settings)
     {
@@ -53,9 +41,7 @@ class Nano extends Driver
     }
 
     /**
-     * Prepare the invoice: the amount in raw and the representative the send block has to carry.
-     *
-     * Nothing is sent anywhere, the terms are derived from the invoice and the configured account.
+     * Derive the amount in raw and the representative the send has to carry, without a request.
      *
      * @throws PurchaseFailedException
      */
@@ -77,10 +63,7 @@ class Nano extends Driver
     }
 
     /**
-     * Pay the Invoice
-     *
-     * The payer is sent to the merchant's own payment page with the terms of the send: the account, the amount in
-     * raw and the representative.
+     * Send the payer to the payment page of the merchant with the terms of the send.
      *
      * @throws InvalidPaymentException
      */
@@ -133,11 +116,7 @@ class Nano extends Driver
     }
 
     /**
-     * Verify payment
-     *
-     * The send block named by the callback (`hash`) is read from the configured node. It counts as the payment of
-     * the invoice when it is a confirmed send of exactly the amount in raw, to the configured account, carrying the
-     * representative of this invoice, and when no other invoice was paid with it before.
+     * Accept the send block named by the callback when it pays this invoice and no other invoice before.
      *
      * @throws InvalidPaymentException
      * @throws PreviouslyVerifiedException
@@ -184,7 +163,7 @@ class Nano extends Driver
             throw new PreviouslyVerifiedException('This Nano block was already verified for this invoice.');
         }
 
-        return (new Receipt('nano', $hash))->detail([
+        return new Receipt('nano', $hash)->detail([
             'orderId' => $orderId,
             'amountRaw' => $result['amount'],
             'payer' => $result['payer'],
@@ -192,7 +171,7 @@ class Nano extends Driver
     }
 
     /**
-     * The configured account the payments go to, checked against its checksum.
+     * The configured account the payments go to, with a valid checksum.
      *
      * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception
      *
@@ -210,10 +189,7 @@ class Nano extends Driver
     }
 
     /**
-     * The amount of the invoice, which is in XNO, in raw.
-     *
-     * A float is rounded to 8 decimals and sent without trailing zeros, so the noise of float arithmetic never
-     * reaches the payer. Pass a numeric string for any finer amount.
+     * The amount of the invoice, in XNO, as raw; a float is rounded to 8 decimals first.
      *
      * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception
      *
