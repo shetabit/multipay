@@ -1,107 +1,132 @@
 <p align="center"><img src="resources/images/payment.png?raw=true"></p>
 
-<div dir=rtl>
+<div dir="rtl">
 
 # پکیج درگاه پرداخت برای پی اچ پی
-
 
 [![Software License][ico-license]](LICENSE.md)
 [![Latest Version on Packagist][ico-version]][link-packagist]
 [![Total Downloads on Packagist][ico-download]][link-packagist]
-[![StyleCI](https://github.styleci.io/repos/268039684/shield?branch=master)](https://github.styleci.io/repos/268039684)
-[![Maintainability](https://api.codeclimate.com/v1/badges/3aa790c544c9f2132b16/maintainability)](https://codeclimate.com/github/shetabit/multipay/maintainability)
-[![Quality Score][ico-code-quality]][link-code-quality]
+[![Tests][ico-tests]][link-tests]
+[![Code Style][ico-code-style]][link-code-style]
+[![Static Analysis][ico-static-analysis]][link-static-analysis]
+[![Code Coverage][ico-coverage]][link-coverage]
 
-این پکیج برای پرداخت آنلاین توسط درگاه‌های مختلف در پی اچ پی ایجاد شده است.
+این پکیج برای پرداخت آنلاین توسط درگاه‌های مختلف در پی اچ پی ایجاد شده است. این پکیج از `PHP 8.4+` پشتیبانی می‌کند.
 
+در صورتی که از این پکیج خوشتون آمده و ازش استفاده می‌کنید، می‌تونید با پرداخت مبلغ اندکی من رو حمایت کنید تا این پکیج رو بیشتر توسعه بدم و درگاه‌های جدیدتری بهش اضافه کنم: [به منظور کمک مالی کلیک کنید](https://zarinp.al/@mahdikhanzadi) :sunglasses: :bowtie:
 
-> این پکیج با درگاه‌های پرداخت مختلفی کار میکنه. در صورتی که درگاه مورد نظرتون رو در لیست درایورهای موجود پیدا نکردید می‌تونید برای درگاهی که استفاده می‌کنید درایور مورد نظرتون رو بسازید.
+درصورتی که از **Laravel** استفاده میکنید میتونید از پکیج [shetabit/payment](https://github.com/shetabit/payment) استفاده کنید.
 
+> این پکیج با درگاه‌های پرداخت مختلفی کار میکنه. در صورتی که درگاه مورد نظرتون رو در [لیست درایورهای موجود](#لیست-درایورهای-موجود) (لیست پایین) پیدا نکردید، می‌تونید برای درگاهی که استفاده می‌کنید درایور دلخواه خودتون رو بسازید.
 
 - [داکیومنت فارسی][link-fa]
-- [english documents][link-en]
+- [English documents][link-en]
 - [中文文档][link-zh]
-
-
-در صورتی که از این پکیج خوشتون آمده و ازش استفاده می‌کنید می‌تونید با پرداخت مبلغ اندکی من رو حمایت کنید تا این پکیج رو بیشتر توسعه بدم و درگاه‌های جدیدتری بهش اضافه کنم.
-
-[به منظور کمک مالی کلیک کنید](https://zarinp.al/@mahdikhanzadi) :sunglasses: :bowtie:
-
-درصورتی که از Laravel استفاده میکنید میتونید از پکیج [shetabit/payment](https://github.com/shetabit/payment) استفاده کنید.
+- [Türkçe belgeler][link-tr]
+- [الوثائق العربية][link-ar]
+- [हिन्दी दस्तावेज़][link-hi]
 
 # لیست محتوا
 
-- [درایور های موجود](#درایورهای-موجود)
-- [نصب](#نصب)
-- [تنظیمات](#تنظیمات)
-- [طریقه استفاده](#طریقه-استفاده)
+- [پکیج درگاه پرداخت برای پی اچ پی](#پکیج-درگاه-پرداخت-برای-پی-اچ-پی)
+- [لیست محتوا](#لیست-محتوا)
+- [لیست درایورهای موجود](#لیست-درایورهای-موجود)
+  - [نصب](#نصب)
+  - [تنظیمات](#تنظیمات)
+  - [طریقه استفاده](#طریقه-استفاده)
     - [کار با صورتحساب ها](#کار-با-صورتحساب-ها)
     - [ثبت درخواست برای پرداخت صورتحساب](#ثبت-درخواست-برای-پرداخت-صورتحساب)
     - [پرداخت صورتحساب](#پرداخت-صورتحساب)
     - [اعتبار سنجی پرداخت](#اعتبار-سنجی-پرداخت)
-    - [ایجاد درایور دلخواه](#ایجاد-درایور-دلخواه)
+    - [قابلیت‌های اختیاری](#optional-features)
     - [متدهای سودمند](#متدهای-سودمند)
-- [درایور آفلاین (برای تست)](#درایور-آفلاین)
-- [تغییرات](#تغییرات)
-- [مشارکت کننده ها](#مشارکت-کننده-ها)
-- [امنیت](#امنیت)
-- [توسعه دهندگان](#توسعه-دهندگان)
-- [لایسنس](#لایسنس)
+    - [ایجاد درایور دلخواه](#create-custom-drivers)
+    - [رویدادها](#events)
+  - [درایور لوکال (برای توسعه)](#local-driver)
+  - [تست ها](#تست-ها)
+  - [تغییرات](#تغییرات)
+  - [مشارکت در توسعه](#مشارکت-در-توسعه)
+  - [امنیت](#امنیت)
+  - [توسعه دهندگان](#توسعه-دهندگان)
+  - [لایسنس](#لایسنس)
 
-# درایورهای موجود
+# لیست درایورهای موجود
 
 - [آقای پرداخت](https://aqayepardakht.ir/) :heavy_check_mark:
 - [آسان‌پرداخت](https://asanpardakht.ir/) :heavy_check_mark:
 - [آتی‌پی](https://www.atipay.net/) :heavy_check_mark:
 - [ازکی‌وام (پرداخت اقساطی)](https://www.azkivam.com/) :heavy_check_mark:
+- [bajet (پرداخت اعتباری باجت بانک تجارت)](src/Drivers/Bajet/README.md) :heavy_check_mark:
 - [به‌پرداخت (ملت)](http://www.behpardakht.com/) :heavy_check_mark:
 - [بیت‌پی](https://bitpay.ir/) :heavy_check_mark:
+- [کریپتوموس](https://cryptomus.com/) :heavy_check_mark:
+- [داراکارت](https://daracard.co/) :heavy_check_mark:
+- [دیجی‌فای](https://digify.ir/) :heavy_check_mark:
 - [دیجی‌پی](https://www.mydigipay.com/) :heavy_check_mark:
 - [اعتبارینو (پرداخت اقساطی)](https://etebarino.com/) :heavy_check_mark:
 - [فن‌آوا‌کارت](https://www.fanava.com/) :heavy_check_mark:
 - [گویاپـــی](https://gooyapay.ir/) :heavy_check_mark:
-- [آی‌دی‌پی](https://idpay.ir/) :heavy_check_mark:
+- [ایران‌درگاه](https://irandargah.com/) :heavy_check_mark:
 - [ایران‌کیش](http://irankish.com/) :heavy_check_mark:
 - [جیبیت](https://jibit.ir/) :heavy_check_mark:
 - [لوکال](#local-driver) :heavy_check_mark:
 - [مینی پی](https://minipay.me/) :heavy_check_mark:
 - [نکست‌پی](https://nextpay.ir/) :heavy_check_mark:
-- [امیدپی](https://sayancard.ir/) :heavy_check_mark:
+- [نوینوپی](https://novinopay.com/) :heavy_check_mark:
+- [امیدپی](https://omidpayment.ir/) :heavy_check_mark:
+- [پاناپال](https://panapal.ir/) :heavy_check_mark:
 - [پارسیان](https://www.pec.ir/) :heavy_check_mark:
+- [پارس‌پال](https://parspal.com/) :heavy_check_mark:
 - [پاسارگاد](https://bpi.ir/) :heavy_check_mark:
 - [پی‌فا](https://payfa.com/) :heavy_check_mark:
-- [پی‌آی‌آر](https://pay.ir/) :heavy_check_mark:
 - [پی‌پال](http://www.paypal.com/) (به زودی در ورژن بعدی اضافه می‌شود)
 - [پی‌پینگ](https://www.payping.ir/) :heavy_check_mark:
 - [پی‌استار](http://paystar.ir/) :heavy_check_mark:
-- [پولام](https://poolam.ir/) :heavy_check_mark:
 - [پرداخت نوین](https://www.pna.co.ir/) :heavy_check_mark:
+- [پولام](https://poolam.ir/) :heavy_check_mark:
 - [رایان‌پی](https://rayanpay.com/) :heavy_check_mark:
+- [رفاه](https://kh-poshtibani.ir/) :heavy_check_mark:
 - [سداد (ملی)](https://sadadpsp.ir/) :heavy_check_mark:
 - [سامان](https://www.sep.ir) :heavy_check_mark:
 - [سپ (درگاه الکترونیک سامان) کشاورزی و صادرات](https://www.sep.ir) :heavy_check_mark:
 - [سپهر (صادرات)](https://www.sepehrpay.com/) :heavy_check_mark:
 - [سپرده](https://sepordeh.com/) :heavy_check_mark:
+- [شپا](https://shepa.com/) :heavy_check_mark:
 - [سیزپی](https://www.sizpay.ir/) :heavy_check_mark:
+- [اسکریل](https://www.skrill.com/) :heavy_check_mark:
 - [اسنپ‌پی](https://snapppay.ir/) :heavy_check_mark:
+- [استرایپ](https://stripe.com/) :heavy_check_mark:
 - [تومن](https://tomanpay.net/) :heavy_check_mark:
+- [ترب‌پی (پرداخت اقساطی)](https://torobpay.com/) :heavy_check_mark:
 - [وندار](https://vandar.io/) :heavy_check_mark:
-- [والتا](https://walleta.ir/) :heavy_check_mark:
+- [زندیت](https://xendit.co/) :heavy_check_mark:
 - [یک‌پی](https://yekpay.com/) :heavy_check_mark:
 - [زرین‌پال](https://www.zarinpal.com/) :heavy_check_mark:
 - [زیبال](https://www.zibal.ir/) :heavy_check_mark:
 
-- درایورهای دیگر ساخته خواهند شد یا اینکه بسازید و درخواست `merge` بدید.
+- درایورهای دیگر در حال ساخت هستند.
 
-> در صورتی که درایور مورد نظرتون موجود نیست, می‌تونید برای درگاه پرداخت موردنظرتون درایور بسازید.
+**با ایجاد `pull requests` به من در اضافه کردن درگاه‌های زیر کمک کنید**
+
+- authorize
+- 2checkout
+- braintree
+- payU
+- amazon payments
+- wepay
+- payoneer
+- paysimple
+
+> در صورتی که درایور مورد نظرتون در لیست موجود نیست، می‌تونید درایور دلخواه خودتون رو بسازید. برای این کار بخش `Create custom drivers` (ایجاد درایور دلخواه) رو مطالعه کنید.
 
 ## نصب
 
-نصب با استفاده از کامپوزر
+نصب با استفاده از کامپوزر (Composer)
 
 </div>
 
-``` bash
+```bash
 composer require shetabit/multipay
 ```
 
@@ -111,8 +136,9 @@ composer require shetabit/multipay
 
 a. ابتدا فایل حاوی تنظیمات را از مسیر `config/payment.php` به درون پروژه خود کپی کنید. (فایل تنظیمات رو میتونید از مسیر `vendor/shetabit/multipay/config/payment.php` نیز پیدا کرده و کپی کنید)
 
-b. درون فایل تنظیمات در قسمت `default driver` می‌توانید درایوری که قصد استفاده از ان را دارید قرار دهید تا تمامی پرداخت ها از آن طریق انجام شود.
+b. درون فایل تنظیمات در قسمت `default driver` می‌توانید درایوری که قصد استفاده از آن را دارید قرار دهید تا تمامی پرداخت ها از آن طریق انجام شود. همچنین می‌توانید درایور را در زمان اجرای برنامه تغییر دهید.
 
+درگاهی را که می‌خواهید در برنامه خود استفاده کنید انتخاب کنید و آن را درایور پیش‌فرض قرار دهید تا لازم نباشد همه جا آن را مشخص کنید. البته می‌توانید در یک پروژه از چند درگاه هم استفاده کنید.
 
 </div>
 
@@ -123,14 +149,14 @@ b. درون فایل تنظیمات در قسمت `default driver` می‌توا
 
 <div dir="rtl">
 
-سپس تنظیمات مرتبط با درایوری که قصد استفاده از ان را دارید انجام دهید
+سپس اطلاعات احراز هویت (credentials) آن درگاه را در آرایه `drivers` وارد کنید.
 
 </div>
 
 ```php
 'drivers' => [
     'zarinpal' => [
-        // Fill all the credentials here.
+        // Fill in the credentials here.
         'apiPurchaseUrl' => 'https://www.zarinpal.com/pg/rest/WebGate/PaymentRequest.json',
         'apiPaymentUrl' => 'https://www.zarinpal.com/pg/StartPay/',
         'apiVerificationUrl' => 'https://www.zarinpal.com/pg/rest/WebGate/PaymentVerification.json',
@@ -144,7 +170,7 @@ b. درون فایل تنظیمات در قسمت `default driver` می‌توا
 
 <div dir="rtl">
 
-c. سپس از روی کلاس `Payment` یک نمونه ایجاد کنید و تنظیمات را به درون آن ارسال کنید:
+c. سپس از روی کلاس `Payment` یک نمونه ایجاد کنید و مانند نمونه زیر **تنظیمات را به آن ارسال کنید**:
 
 </div>
 
@@ -161,7 +187,7 @@ c. سپس از روی کلاس `Payment` یک نمونه ایجاد کنید و 
 
 ## طریقه استفاده
 
-در تمامی پرداخت ها اطلاعات پرداخت درون صورتحساب شما نگهداری میشود. برای استفاده از پکیج ابتدا نحوه ی استفاده از کلاس `Invoice` به منظور کار با صورتحساب ها را توضیح میدهیم.
+در تمامی پرداخت ها اطلاعات پرداخت درون صورتحساب (`Invoice`) شما نگهداری میشود. برای استفاده از پکیج ابتدا نحوه ی استفاده از کلاس `Invoice` به منظور کار با صورتحساب ها را توضیح میدهیم.
 
 #### کار با صورتحساب ها
 
@@ -192,7 +218,6 @@ $invoice->detail(['name1' => 'detail1','name2' => 'detail2']);
 // 4
 $invoice->detail('detailName1','your detail1 goes here')
         ->detail('detailName2','your detail2 goes here');
-
 ```
 
 <div dir="rtl">
@@ -200,19 +225,36 @@ $invoice->detail('detailName1','your detail1 goes here')
 متدهای موجود برای کار با صورتحساب ها:
 
 - `uuid`: یک ایدی یونیک برای صورتحساب تنظیم می‌کند
-- `getUuid`: ایدی یونیک صورتحساب را برمی‌گرداند
+- `getUuid`: ایدی یونیک فعلی صورتحساب را برمی‌گرداند
 - `detail`: توضیحات یا مواردی که مرتبط به صورتحساب است را به صورتحساب اضافه می‌کند
 - `getDetails`: تمامی موارد مرتبطی که به صورتحساب افزوده شده است را برمی‌گرداند
-- `amount`: مقدار هزینه‌ای که باید پرداخت شود را مشخص می‌کند
-- `getAmount`: هزینه‌ی صورتحساب را برمی‌گرداند
-- `transactionId`: شماره تراکنش صورتحساب را مشخص می‌کند
-- `getTransactionId`: شماره تراکنش صورتحساب را برمی‌گرداند
+- `amount`: مبلغی که باید پرداخت شود را مشخص می‌کند
+- `getAmount`: مبلغ صورتحساب را برمی‌گرداند
+- `transactionId`: شناسه تراکنش (transaction id) پرداخت صورتحساب را مشخص می‌کند
+- `getTransactionId`: شناسه تراکنش پرداخت را برمی‌گرداند
+- `referenceId`: شناسه مرجع (reference id) که درگاه به پرداخت اعتبارسنجی‌شده داده است را، بعد از شناسه تراکنش، مشخص می‌کند
+- `getReferenceId`: شناسه مرجع را برمی‌گرداند
 - `via`: درایوری که قصد پرداخت صورتحساب با آن را داریم مشخص می‌کند
 - `getDriver`: درایور انتخاب شده را برمی‌گرداند
 
+بعضی از درگاه‌ها فقط یک عدد را به عنوان شناسه سفارش (order id) پرداخت قبول می‌کنند: asanpardakht، behpardakht، etebarino، fanavacard،
+gooyapay، nextpay، parsian، pasargad، pna، refah، sadad، snapppay و yekpay. این درگاه‌ها uuid صورتحساب را، اگر عدد صحیحی با حداکثر ۱۸ رقم
+باشد، همان‌طور که هست دریافت می‌کنند و هر uuid دیگری را به شکل یک عدد ۱۵ رقمی که از همان uuid ساخته می‌شود و هر بار یکسان است. درایورها
+هیچ‌وقت خود uuid را تغییر نمی‌دهند. برای اینکه شناسه خودتان را در درگاه ببینید، به صورتحساب یک uuid عددی بدهید، برای هر پرداخت یک uuid جدید:
+بسیاری از این درگاه‌ها شناسه سفارشی را که قبلا دیده‌اند رد می‌کنند، حتی اگر پرداخت آن ناموفق بوده باشد.
+
+</div>
+
+```php
+$invoice->uuid(1234); // For example the id of the payment in your database.
+```
+
+<div dir="rtl">
+
 #### ثبت درخواست برای پرداخت صورتحساب
-به منظور پرداخت تمامی صورتحساب ها به یک شماره تراکنش بانکی یا `transactionId` نیاز خواهیم داشت.
-با ثبت درخواست به منظور پرداخت میتوان شماره تراکنش بانکی را دریافت کرد:
+
+به منظور پرداخت صورتحساب به شناسه تراکنش پرداخت (`transactionId`) نیاز داریم.
+با ثبت درخواست پرداخت (purchase) صورتحساب، شناسه تراکنش را دریافت می‌کنیم:
 
 </div>
 
@@ -243,7 +285,7 @@ $payment->purchase($invoice, function($driver, $transactionId) {
 
 // You can specify callbackUrl
 $payment->callbackUrl('http://yoursite.com/verify')->purchase(
-    $invoice, 
+    $invoice,
     function($driver, $transactionId) {
     	// We can store $transactionId in database.
 	}
@@ -254,7 +296,7 @@ $payment->callbackUrl('http://yoursite.com/verify')->purchase(
 
 #### پرداخت صورتحساب
 
-با استفاده از شماره تراکنش یا `transactionId` میتوانیم کاربر را به صفحه ی پرداخت بانک هدایت کنیم:
+بعد از ثبت درخواست پرداخت صورتحساب، می‌توانیم کاربر را به صفحه‌ی پرداخت بانک هدایت کنیم:
 
 </div>
 
@@ -272,11 +314,12 @@ $payment = new Payment($paymentConfig);
 
 // Create new invoice.
 $invoice = (new Invoice)->amount(1000);
+
 // Purchase and pay the given invoice.
 // You should use return statement to redirect user to the bank page.
 return $payment->purchase($invoice, function($driver, $transactionId) {
     // Store transactionId in database as we need it to verify payment in the future.
-})->pay();
+})->pay()->render();
 
 // Do all things together in a single line.
 return $payment->purchase(
@@ -285,15 +328,26 @@ return $payment->purchase(
     	// Store transactionId in database.
         // We need the transactionId to verify payment in the future.
 	}
-)->pay();
+)->pay()->render();
+
+// Retrieve json format of Redirection (in this case you can handle redirection to bank gateway)
+return $payment->purchase(
+    (new Invoice)->amount(1000), 
+    function($driver, $transactionId) {
+    	// Store transactionId in database.
+        // We need the transactionId to verify payment in the future.
+	}
+)->pay()->toJson();
 ```
 
 <div dir="rtl">
 
+اگر درگاه پرداخت را رد کند، `purchase()` یک استثنا از نوع `PurchaseFailedException` ایجاد می‌کند. درگاه Pasargad پرداخت را فقط در
+`pay()` ثبت می‌کند و همان‌جا این استثنا را ایجاد می‌کند.
 
 #### اعتبار سنجی پرداخت
 
-بعد از پرداخت شدن صورتحساب توسط کاربر, بانک کاربر را به یکی از صفحات سایت ما برمیگردونه و ما با اعتبار سنجی میتونیم متوجه بشیم کاربر پرداخت رو انجام داده یا نه!
+بعد از پرداخت شدن صورتحساب توسط کاربر، بانک کاربر را به یکی از صفحات سایت ما برمی‌گردونه و ما باید **پرداخت را اعتبارسنجی کنیم** تا مطمئن بشیم صورتحساب (`invoice`) **پرداخت شده** است.
 
 </div>
 
@@ -313,11 +367,15 @@ $payment = new Payment($paymentConfig);
 // We use transaction id to verify payments
 // It is a good practice to add invoice amount as well.
 try {
-	$receipt = Payment::amount(1000)->transactionId($transaction_id)->verify();
+	$receipt = $payment->amount(1000)->transactionId($transaction_id)->verify();
 
     // You can show payment referenceId to the user.
     echo $receipt->getReferenceId();
 
+    // And also you can access verify receipt detail
+    echo $receipt->getDetail('give-a-name')
+    // Or if you want all details
+    $receiptDetails = $receipt->getDetails()
     ...
 } catch (InvalidPaymentException $exception) {
     /**
@@ -331,121 +389,156 @@ try {
 
 <div dir="rtl">
 
+اگر پرداخت اعتبارسنجی نشود، همه‌ی درایورها یک استثنا از نوع `InvalidPaymentException` ایجاد می‌کنند. دو استثنای خاص از آن ارث‌بری
+می‌کنند، پس برای اینکه آن‌ها را از هم تشخیص دهید، اول آن‌ها را catch کنید:
 
-در صورتی که پرداخت توسط کاربر به درستی انجام نشده باشه یک استثنا از نوع `InvalidPaymentException` ایجاد میشود که حاوی پیام متناسب با پرداخت انجام شده است.
+- `PreviouslyVerifiedException`: درگاه پرداخت را قبلا اعتبارسنجی کرده است، برای مثال وقتی پرداخت‌کننده صفحه‌ی callback را دوباره
+  بارگذاری می‌کند (bajet، novinopay و zibal).
+- `TimeoutException`: درگاه پاسخی نداده است، پس معلوم نیست که پرداخت را اعتبارسنجی کرده است یا نه (snapppay).
 
-#### ایجاد درایور دلخواه:
+<a name="optional-features"></a>
+#### قابلیت‌های اختیاری
 
-برای ایجاد درایور جدید ابتدا نام (اسم) درایوری که قراره بسازید رو به لیست درایور ها اضافه کنید و لیست تنظیات مورد نیاز را نیز مشخص کنید.
+علاوه بر ثبت درخواست پرداخت (purchase)، پرداخت (pay) و اعتبارسنجی (verify)، بعضی از درگاه‌ها کارهای بیشتری هم انجام می‌دهند: استعلام وضعیت یک پرداخت، برگشت آن، استرداد وجه آن و غیره.
+این‌ها قابلیت‌های اختیاری (optional features) درایورها هستند. هر قابلیت یکی از مقدارهای (case) enum `Shetabit\Multipay\Constants\Feature`، یک قرارداد (contract) کوچک در `Shetabit\Multipay\Contracts` که درایور آن را پیاده‌سازی می‌کند و یک متد هم‌نام در کلاس `Payment` است.
+
+| قابلیت | متد `Payment` | قرارداد | کاربرد | درایورها |
+|---|---|---|---|---|
+| `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | وضعیت پرداخت را از درگاه استعلام می‌کند، بدون اینکه آن را تغییر دهد. | bajet, snapppay, torobpay, xendit, zarinpal |
+| `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | پیش از ثبت درخواست پرداخت، از درگاه می‌پرسد که آیا مبلغ صورتحساب با آن قابل پرداخت است یا نه. | snapppay |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | یک پرداخت اعتبارسنجی‌شده را تسویه می‌کند؛ برای درگاه‌هایی که بدون تسویه، پرداخت را نهایی نمی‌کنند. | snapppay |
+| `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | یک پرداخت اعتبارسنجی‌شده را برگشت می‌دهد: کل مبلغ آن به پرداخت‌کننده برمی‌گردد. بیشتر درگاه‌ها این کار را فقط تا پیش از تسویه‌ی پرداخت امکان‌پذیر می‌کنند. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | کل پرداخت را لغو می‌کند. | asanpardakht, snapppay, torobpay |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | مبلغ داده‌شده از یک پرداخت تسویه‌شده را به پرداخت‌کننده پس می‌دهد؛ اگر مبلغی داده نشود، کل مبلغ آن را. | digipay |
+| `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | به درگاه اعلام می‌کند که کالاهای این پرداخت تحویل داده شده‌اند. | digipay |
+| `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | سفارش تغییرکرده‌ی یک پرداخت تسویه‌شده را به درگاه می‌فرستد؛ برای مثال بعد از اینکه پرداخت‌کننده کالایی را مرجوع کرده است. | snapppay |
+
+##### پیش از استفاده از یک قابلیت، پشتیبانی از آن را بررسی کنید
+
+هر درایوری از همه‌ی قابلیت‌ها پشتیبانی نمی‌کند و ممکن است درایور پرداخت‌های شما بعدها تغییر کند. پس اول از خود پرداخت (`$payment`) بپرسید:
 
 </div>
 
 ```php
-'drivers' => [
-    'zarinpal' => [...],
-    'my_driver' => [
-        ... // Your Config Params here.
-    ]
-]
+use Shetabit\Multipay\Constants\Feature;
+use Shetabit\Multipay\Payment;
+
+$payment = new Payment($paymentConfig);
+
+if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
+    $eligibility = $payment->amount(1000)->checkEligibility();
+
+    if ($eligibility->isEligible()) {
+        echo $eligibility->getTitle(); // The offer of the gateway, for example "pay in 4 installments".
+    }
+}
+
+// Or list the features of a driver.
+$features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature::REFUND, Feature::DELIVER]
 ```
 
 <div dir="rtl">
 
+`supports()` و `features()` فقط به کلاس درایور نگاه می‌کنند: درایور را نمی‌سازند، پس هیچ‌وقت درخواستی به درگاه نمی‌فرستند.
 
-کلاس درایوری که قصد ساختنش رو دارید باید کلاس `Shetabit\Multipay\Abstracts\Driver` رو به ارث ببره.
+استفاده از قابلیتی که درایور از آن پشتیبانی نمی‌کند، پیش از اینکه چیزی به درگاه فرستاده شود، یک استثنا از نوع `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (که یک `BadMethodCallException` است) ایجاد می‌کند. اگر درگاه درخواست یک قابلیت را رد کند، متد یک استثنا از نوع `InvalidPaymentException` با پیام درگاه ایجاد می‌کند.
 
-به عنوان مثال:
+##### استفاده از یک قابلیت
+
+هر قابلیت، پرداخت را با شناسه‌های صورتحساب پیدا می‌کند:
+
+- **شناسه تراکنش (transaction id)**: شناسه‌ای که درگاه هنگام ثبت درخواست پرداخت (purchase) داده است و شما آن را هنگام ثبت درخواست پرداخت صورتحساب ذخیره می‌کنید.
+- **شناسه مرجع (reference id)**: شناسه‌ای که درگاه هنگام اعتبارسنجی به پرداخت داده است، یعنی شناسه مرجع رسید.
+  `verify()` آن را روی صورتحساب نگه می‌دارد، پس قابلیتی که بلافاصله بعد از اعتبارسنجی استفاده شود به چیز دیگری نیاز ندارد. برای استفاده از
+  یک قابلیت در زمانی دیگر، آن را بعد از اعتبارسنجی ذخیره کنید و با `referenceId()` دوباره به پرداخت بدهید. با دادن یک شناسه تراکنش دیگر،
+  شناسه مرجع پرداخت قبلی فراموش می‌شود؛ پس شناسه مرجع را بعد از شناسه تراکنش بدهید.
+- **مبلغ و جزئیات (details) صورتحساب**، برای قابلیت‌هایی که به آن‌ها نیاز دارند (نکات مربوط به درایورها را در ادامه ببینید).
 
 </div>
 
 ```php
-namespace App\Packages\PaymentDriver;
-
-use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Constants\Feature;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
-use Shetabit\Multipay\{Contracts\ReceiptInterface, Invoice, Receipt};
 
-class MyDriver extends Driver
-{
-    protected $invoice; // Invoice.
+// In the callback, right after the verification.
+$receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
 
-    protected $settings; // Driver settings.
+// Store $receipt->getReferenceId() with the transaction id of the order.
 
-    public function __construct(Invoice $invoice, $settings)
-    {
-        $this->invoice($invoice); // Set the invoice.
-        $this->settings = (object) $settings; // Set settings.
-    }
+if ($orderCanNotBeShipped && $payment->supports(Feature::REVERSE)) {
+    $payment->reverse();
+}
 
-    // Purchase the invoice, save its transactionId and finaly return it.
-    public function purchase() {
-        // Request for a payment transaction id.
-        ...
-            
-        $this->invoice->transactionId($transId);
-        
-        return $transId;
-    }
-    
-    // Redirect into bank using transactionId, to complete the payment.
-    public function pay() : RedirectionForm {
-        // It is better to set bankApiUrl in config/payment.php and retrieve it here:
-        $bankUrl = $this->settings->bankApiUrl; // bankApiUrl is the config name.
+// Later, in another request: give 300 of the 1000 back.
+$payment = new Payment($paymentConfig);
+$payment->via($order->driver)
+    ->amount($order->amount)
+    ->transactionId($order->transactionId)
+    ->referenceId($order->referenceId);
 
-        // Prepare payment url.
-        $payUrl = $bankUrl.$this->invoice->getTransactionId();
-
-        // Redirect to the bank.
-        $url = $payUrl;
-        $inputs = [];
-        $method = 'GET';
-
-        return $this->redirectWithForm($url, $inputs, $method);
-    }
-    
-    // Verify the payment (we must verify to ensure that user has paid the invoice).
-    public function verify(): ReceiptInterface {
-        $verifyPayment = $this->settings->verifyApiUrl;
-        
-        $verifyUrl = $verifyPayment.$this->invoice->getTransactionId();
-        
-        ...
-        
-        /**
-			Then we send a request to $verifyUrl and if payment is not valid we throw an InvalidPaymentException with a suitable message.
-        **/
-        throw new InvalidPaymentException('a suitable message');
-        
-        /**
-        	We create a receipt for this payment if everything goes normally.
-        **/
-        return new Receipt('driverName', 'payment_receipt_number');
+if ($payment->supports(Feature::REFUND)) {
+    try {
+        $receipt = $payment->refund(300);
+    } catch (InvalidPaymentException $exception) {
+        echo $exception->getMessage();
     }
 }
 ```
 
 <div dir="rtl">
 
-
-بعد از اینکه کلاس درایور خودتون رو ایجاد کردید به فایل `Config/payment.php` برید و درایور خودتون رو در قسمت `map` اضافه کنید.
+`inquiry()` یک `Inquiry` برمی‌گرداند. متد `getStatus()` آن یکی از مقدارهای enum `Shetabit\Multipay\Constants\PaymentStatus` را برمی‌گرداند که برای همه‌ی درایورها یکسان است: `PENDING`، `PAID`، `VERIFIED`، `SETTLED`، `REVERSED`، `CANCELED`، `REFUNDED`، `FAILED` یا `UNKNOWN`. جزئیات (details) آن هم پاسخ درگاه را بدون تغییر در خود دارد. یک پرداخت `VERIFIED` هنوز منتظر `settle()` است. پرداخت `SETTLED` نهایی شده است: درگاهی که تسویه ندارد، پرداخت اعتبارسنجی‌شده را `SETTLED` گزارش می‌کند.
 
 </div>
 
 ```php
-'map' => [
-    ...
-    'my_driver' => App\Packages\PaymentDriver\MyDriver::class,
-]
+use Shetabit\Multipay\Constants\PaymentStatus;
+
+if ($payment->supports(Feature::INQUIRY)) {
+    $inquiry = $payment->transactionId($transactionId)->inquiry();
+
+    if ($inquiry->getStatus() === PaymentStatus::PAID) {
+        // The payer paid, but the payment is not verified yet.
+    }
+
+    $answer = $inquiry->getDetails();
+}
 ```
 
 <div dir="rtl">
 
+`checkEligibility()` یک `Eligibility` برمی‌گرداند (با `isEligible()`، `getTitle()`، `getDescription()` و پاسخ درگاه در جزئیات آن). بقیه‌ی قابلیت‌ها مانند `verify()` یک رسید (receipt) برمی‌گردانند که پاسخ درگاه در جزئیات آن قرار دارد.
 
-**نکته:** دقت کنید کلیدی که قسمت `map` قرار میدهید باید همنام با نامی باشد که در قسمت `drivers` قرار داده اید.
+##### نکات مربوط به درایورها
+
+- **asanpardakht**: `verify()` خودش پرداخت را تسویه می‌کند. `reverse()` و `cancel()` از شناسه مرجع استفاده می‌کنند که همان `payGateTranID` درگاه است.
+- **bajet**: `inquiry()` از شناسه تراکنش استفاده می‌کند و پرداخت را تسویه نمی‌کند.
+- **digipay**: قابلیت‌ها از شناسه مرجع (کد رهگیری) استفاده می‌کنند و به جزئیات `type` نیاز دارند، یعنی نوع تیکتی که درگاه به callback شما
+  می‌فرستد: `$payment->detail('type', $type)`. `reverse()` شناسه تراکنش را به عنوان `providerId` می‌فرستد، یا اگر شناسه تراکنشی
+  وجود نداشته باشد، جزئیات `providerId` را. `refund()` به جزئیات `providerId` نیاز دارد. `deliver()` علاوه بر این‌ها به جزئیات `invoiceNumber`،
+  `deliveryDate` (`Y-m-d`) و `products` نیاز دارد و فقط برای تیکت‌های نوع ۵ و ۱۳ کار می‌کند.
+- **snapppay**: پرداخت را بعد از اعتبارسنجی آن تسویه کنید؛ پیش از تسویه، می‌توان آن را برگشت داد. `update()` مانند ثبت درخواست پرداخت، مبلغ
+  صورتحساب و جزئیات `cartList` آن را می‌فرستد، به همراه جزئیات اختیاری `discountAmount` و `externalSourceAmount`.
+- **torobpay** و **xendit**: قابلیت‌ها از شناسه تراکنش استفاده می‌کنند.
+- **zarinpal**: `inquiry()` و `reverse()` در همه‌ی حالت‌ها (mode) از شناسه تراکنش (همان authority پرداخت) استفاده می‌کنند.
+  Zarinpal یک پرداخت را فقط تا ۳۰ دقیقه بعد از پرداخت برگشت می‌دهد، آن هم فقط وقتی که آدرس IP سرور شما روی ترمینال در پنل Zarinpal
+  تنظیم شده باشد. `inquiry()` فقط وضعیت یک پرداخت را گزارش می‌کند: هیچ‌وقت از آن به جای `verify()` استفاده نکنید.
+
+##### کد خود را برای درایورهای دیگر آماده نگه دارید
+
+قابلیت‌ها طوری طراحی شده‌اند که بتوانید بعدها بدون بازنویسی کد خود به درایور دیگری مهاجرت کنید:
+
+- پیش از استفاده از یک قابلیت، `supports()` را بررسی کنید یا استثنای `FeatureNotSupportedException` را catch کنید تا درایوری که آن قابلیت را
+  ندارد روند برنامه‌ی شما را خراب نکند.
+- درایور، شناسه تراکنش و شناسه مرجع هر پرداخت را ذخیره کنید: قابلیت‌هایی که در درخواست‌های بعدی استفاده می‌شوند، با هر درایوری که باشد، به آن‌ها نیاز دارند.
+- تصمیم‌های خود را بر اساس `Inquiry::getStatus()` و مقدارهای `PaymentStatus` بگیرید، نه بر اساس جزئیات: جزئیات در هر درگاه متفاوت است.
+- مبالغ را، مانند همه‌جای پکیج، به واحد پول صورتحساب بدهید: درایورها خودشان آن‌ها را برای درگاهشان تبدیل می‌کنند.
+- استثنای `PurchaseFailedException` را هنگام ثبت درخواست پرداخت، و `InvalidPaymentException` را هنگام اعتبارسنجی و استفاده از قابلیت‌ها
+  catch کنید: همه‌ی درایورها وقتی درگاه درخواست را رد کند، این استثناها را ایجاد می‌کنند.
 
 #### متدهای سودمند
 
-- `callbackUrl`: با استفاده از این متد به صورت داینامیک می‌توانید ادرس صفحه ای که بعد از پرداخت آنلاین کاربر به ان هدایت میشود را مشخص کنید
+- ###### `callbackUrl`: با استفاده از این متد به صورت داینامیک (در زمان اجرا) می‌توانید آدرس صفحه‌ای را که کاربر بعد از پرداخت آنلاین به آن هدایت می‌شود مشخص کنید.
 
 </div>
 
@@ -454,16 +547,16 @@ class MyDriver extends Driver
   use Shetabit\Multipay\Invoice;
   use Shetabit\Multipay\Payment;
   ...
-  
+
   // load the config file from your project
   $paymentConfig = require('path/to/payment.php');
-  
+
   $payment = new Payment($paymentConfig);
-  
-  
+
+
   // Create new invoice.
   $invoice = (new Invoice)->amount(1000);
-  
+
   // Purchase the given invoice.
   $payment->callbackUrl($url)->purchase(
       $invoice, 
@@ -475,7 +568,7 @@ class MyDriver extends Driver
 
 <div dir="rtl">
 
-- `amount`: به کمک این متد می‌توانید به صورت مستقیم هزینه صورتحساب را مشخص کنید
+- ###### `amount`: به کمک این متد می‌توانید به صورت مستقیم مبلغ صورتحساب را مشخص کنید.
 
 </div>
 
@@ -484,16 +577,16 @@ class MyDriver extends Driver
   use Shetabit\Multipay\Invoice;
   use Shetabit\Multipay\Payment;
   ...
-  
+
   // load the config file from your project
   $paymentConfig = require('path/to/payment.php');
-  
+
   $payment = new Payment($paymentConfig);
-  
-  
+
+
   // Purchase (we set invoice to null).
   $payment->callbackUrl($url)->amount(1000)->purchase(
-      null, 
+      null,
       function($driver, $transactionId) {
       // We can store $transactionId in database.
   	}
@@ -502,7 +595,7 @@ class MyDriver extends Driver
 
 <div dir="rtl">
 
-- `via`: به منظور تغییر درایور در هنگام اجرای برنامه مورد استفاده قرار میگیرد
+- ###### `via`: به منظور تغییر درایور در هنگام اجرای برنامه مورد استفاده قرار میگیرد.
 
 </div>
 
@@ -511,16 +604,16 @@ class MyDriver extends Driver
   use Shetabit\Multipay\Invoice;
   use Shetabit\Multipay\Payment;
   ...
-  
+
   // load the config file from your project
   $paymentConfig = require('path/to/payment.php');
-  
+
   $payment = new Payment($paymentConfig);
-  
-  
+
+
   // Create new invoice.
   $invoice = (new Invoice)->amount(1000);
-  
+
   // Purchase the given invoice.
   $payment->via('driverName')->purchase(
       $invoice, 
@@ -532,7 +625,7 @@ class MyDriver extends Driver
 
 <div dir="rtl">
 
-- ###### `config`: به منظور تغییر تنظیمات در هنگام اجرای برنامه مورد استفاده قرار میگیرد
+- ###### `config`: به منظور تغییر تنظیمات درایور در هنگام اجرای برنامه مورد استفاده قرار میگیرد.
 
 </div>
 
@@ -571,52 +664,205 @@ $payment->config(['wages' => [use Zarinpal documentation for values], 'key1' => 
 
 <div dir="rtl">
 
-- ###### `فیلدهای اضافی (دلخواه)`: در نظر داشته باشید که تمامی درگاه‌ها از این امکان پشتیبانی نمیکنند.
-درگاه **پرداخت الکترونیک سامان** تا ۴ فیلد اضافه را پشتبانی میکند و هرکدام از فیلدها تا ۵۰ کاراکتر اطلاعات را میتوانند در خود نگهداری کنند.
-
-اطلاعات این فیلدها در هنگام گزارش گیری در پنل پذیرنده نمایش داده میشوند. 
-
-شما میتوانید اطلاعاتی را که منجر به تسریع عملیات گزارش گیری و مغایرت گیری کمک میکند را در این فیلدها ذخیره و هنگام پرداخت به بانک ارسال نمایید.
+- `custom fileds`: استفاده از فیلدهای اضافی (دلخواه) درگاه (در نظر داشته باشید که تمامی درگاه‌ها از این امکان پشتیبانی نمیکنند).
+  درگاه **پرداخت الکترونیک سامان** (SEP) تا ۴ فیلد اضافه را پشتیبانی میکند و هرکدام از فیلدها تا ۵۰ کاراکتر اطلاعات را میتوانند در خود نگهداری کنند.
+  اطلاعات این فیلدها فقط در هنگام گزارش گیری در پنل پذیرنده نمایش داده میشوند.
 
 </div>
 
   ```php
-// At the top of the file.
-use Shetabit\Multipay\Invoice;
-...
+  // At the top of the file.
+  use Shetabit\Multipay\Invoice;
+  ...
 
 
-// Create new invoice.
-$invoice = (new Invoice)->amount(1000);
+  // Create new invoice.
+  $invoice = (new Invoice)->amount(1000);
 
-// Use invoice bag to store custom field values.
-$invoice->detail([
-            'ResNum1' => $order->orderId,
-            'ResNum2' => $customer->verifiedCode,
-            'ResNum3' => $someValue,
-            'ResNum4' => $someOtherValue,
-            ]);
+  // Use invoice bag to store custom field values.
+  $invoice->detail([
+              'ResNum1' => $order->orderId,
+              'ResNum2' => $customer->verifiedCode,
+              'ResNum3' => $someValue,
+              'ResNum4' => $someOtherValue,
+              ]);
+  ```
+
+<div dir="rtl">
+
+<a name="create-custom-drivers"></a>
+#### ایجاد درایور دلخواه:
+
+برای ایجاد درایور جدید ابتدا نام (اسم) درایوری که قراره بسازید رو به لیست درایور ها (آرایه `drivers`) اضافه کنید و هر پارامتر تنظیماتی که لازم دارید را نیز مشخص کنید.
+
+</div>
+
+```php
+'drivers' => [
+    'zarinpal' => [...],
+    'my_driver' => [
+        ... // Your Config Params here.
+    ]
+]
 ```
 
 <div dir="rtl">
 
+حالا باید یک کلاس درایور بسازید که برای پرداخت صورتحساب‌ها استفاده می‌شود.
+کلاس درایوری که قصد ساختنش رو دارید فقط باید کلاس `Shetabit\Multipay\Abstracts\Driver` رو به ارث ببره.
+
+به عنوان مثال، کلاس `App\Packages\Multipay\Driver\MyDriver` را ایجاد کرده‌اید:
+
+</div>
+
+```php
+namespace App\Packages\Multipay\Driver;
+
+use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\{Contracts\ReceiptInterface, Invoice, RedirectionForm, Receipt};
+
+class MyDriver extends Driver
+{
+    // The invoice and the settings are declared by the Driver class already,
+    // do not redeclare them here.
+    public function __construct(Invoice $invoice, array|object $settings)
+    {
+        $this->invoice($invoice); // Set the invoice.
+        $this->settings = (object) $settings; // Set settings.
+    }
+
+    // Purchase the invoice, save its transactionId and finaly return it.
+    public function purchase() : string|int|null {
+        // Request for a payment transaction id.
+        ...
+
+        $this->invoice->transactionId($transId);
+
+        return $transId;
+    }
+
+    // Redirect into bank using transactionId, to complete the payment.
+    public function pay() : RedirectionForm {
+        // It is better to set bankApiUrl in config/payment.php and retrieve it here:
+        $bankUrl = $this->settings->bankApiUrl; // bankApiUrl is the config name.
+
+        // Prepare payment url.
+        $payUrl = $bankUrl.$this->invoice->getTransactionId();
+
+        // Redirect to the bank.
+        $url = $payUrl;
+        $inputs = [];
+        $method = 'GET';
+
+        return $this->redirectWithForm($url, $inputs, $method);
+    }
+  
+    // Verify the payment (we must verify to ensure that user has paid the invoice).
+    public function verify(): ReceiptInterface {
+        $verifyPayment = $this->settings->verifyApiUrl;
+  
+        $verifyUrl = $verifyPayment.$this->invoice->getTransactionId();
+  
+        ...
+  
+        /**
+			Then we send a request to $verifyUrl and if payment is not valid we throw an InvalidPaymentException with a suitable message.
+        **/
+        throw new InvalidPaymentException('a suitable message');
+  
+        /**
+        	We create a receipt for this payment if everything goes normally.
+        **/
+        return new Receipt('driverName', 'payment_receipt_number');
+    }
+}
+```
+
+<div dir="rtl">
+
+بعد از اینکه کلاس درایور خودتون رو ایجاد کردید، باید اون رو در قسمت `map` فایل تنظیمات `payment.php` اضافه کنید.
+
+</div>
+
+```php
+'map' => [
+    ...
+    'my_driver' => App\Packages\Multipay\Driver\MyDriver::class,
+]
+```
+
+<div dir="rtl">
+
+**نکته:** دقت کنید کلیدی که در قسمت `map` قرار میدهید باید همنام با کلیدی باشد که در قسمت `drivers` قرار داده اید.
+
+برای ارائه یک [قابلیت اختیاری](#optional-features)، قرارداد (contract) آن را در درایور خود پیاده‌سازی کنید. `supports()`،
+`features()` و متدهای `Payment` خودشان آن را پیدا می‌کنند.
+
+</div>
+
+```php
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Contracts\Inquirable;
+use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Inquiry;
+
+class MyDriver extends Driver implements Inquirable, Refundable
+{
+    ...
+
+    public function inquiry(): Inquiry
+    {
+        // Throws an InvalidPaymentException when the invoice has no transaction id.
+        $transactionId = $this->requireTransactionId();
+
+        // Ask the gateway for the state of the payment.
+        ...
+
+        return new Inquiry('my_driver', PaymentStatus::SETTLED)->detail($answer);
+    }
+
+    public function refund(int|float|null $amount = null): ReceiptInterface
+    {
+        // Throws an InvalidPaymentException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId();
+        $amount ??= $this->invoice->getAmount();
+
+        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        ...
+
+        return new Receipt('my_driver', $referenceId)->detail($answer);
+    }
+}
+```
+
+<div dir="rtl">
+
+بقیه‌ی متدهای درایور خود را `protected` یا `private` نگه دارید. یک متد public که فقط یک درایور آن را دارد، کد کاربران شما را به همان
+درایور وابسته می‌کند. اگر درگاه شما کاری انجام می‌دهد که هنوز هیچ قابلیتی آن را پوشش نمی‌دهد، لطفا یک issue باز کنید تا آن قابلیت برای
+همه‌ی درایورها اضافه شود.
+
+اگر درگاه شما فقط یک عدد را به عنوان شناسه سفارش قبول می‌کند، به جای uuid صورتحساب، `$this->numericUuid()` را بفرستید.
+هیچ‌وقت uuid را تغییر ندهید: برنامه‌ای که آن را داده است، باید همان را پس بگیرد.
+
+<a name="events"></a>
 #### رویدادها:
 
 **نکته اول:** تمامی listener ها به صورت global تنظیم خواهند شد و برای تمامی پرداخت ها اعمال میشوند.
 
-**نکته دوم:** اگه میخواید listener های شما به درستی کار کنند باید حتما آنها را تا قبل از فراخوانی شدن رویدادها تنظیم کرده باشید.
+**نکته دوم:** اگه میخواید listener های شما به درستی کار کنند، **باید** آنها را تا قبل از فراخوانی شدن رویداد مورد نظر تنظیم کرده باشید.
 
-> بهتر است listener ها را در جایی از برنامه قرار دهید که همیشه قبل از کار کردن با درگاه های پرداخت اجرا شوند و تنظیم شوند.
+> بهتر است listener ها را در نقطه ورود برنامه (entry point) یا service provider اصلی آن تنظیم کنید تا قبل از فراخوانی هر رویدادی تنظیم شده باشند.
 
 ---
 
-سه مورد از رویداد وجود دارند که میتوانید برای آنها listener تنظیم کنید:
+سه رویداد وجود دارند که میتوانید برای آنها listener تنظیم کنید:
 
 1. **purchase**
 2. **pay**
 3. **verify**.
 
-- **purchase**: این رویداد بعد از purchase شدن صورتحساب فراخوانی میشود.
+- **purchase**: این رویداد بعد از purchase شدن صورتحساب (بعد از اینکه ثبت درخواست پرداخت با موفقیت انجام شد) فراخوانی میشود.
 
 </div>
 
@@ -631,6 +877,7 @@ Payment::addPurchaseListener(function($driver, $invoice) {
 <div dir="rtl">
 
 - **pay**: این رویداد بعد از اینکه متد pay فراخوانی شود اتفاق می افتد. در این حالت صورتحساب اماده ی پرداخت می باشد.
+
 </div>
 
 ```php
@@ -648,11 +895,11 @@ Payment::addPayListener(function($driver, $invoice) {
 <div dir="rtl">
 
 - **verify**: این رویداد هنگامی که صورتحساب موفقیت آمیز verify شود فراخوانی میشود.
+
 </div>
 
-
 ```php
-// شما میتوانید چندین لیستنر داشته باشید و همچنین آنها را حذف کنید
+// we can add multiple listeners and also remove them!!!
 
 $firstListener = function($driver, $invoice) {
     echo 'first listener';
@@ -674,11 +921,10 @@ Payment::removeVerifyListener(); // remove all verify listeners :D
 
 <div dir="rtl">
 
-## درایور آفلاین
- (Local driver)
+<a name="local-driver"></a>
+## درایور لوکال (Local driver)
 
-
-این درایور برای شبیه سازی روند خرید از درگاه اینترنتی استفاده میشود.
+درایور `Local` روند پرداخت یک درگاه واقعی را برای استفاده در زمان توسعه شبیه سازی میکند.
 
 شروع روند پرداخت مانند بقیه درایورها است.
 
@@ -687,18 +933,19 @@ Payment::removeVerifyListener(); // remove all verify listeners :D
 ```php
 $invoice = (new Invoice)->amount(10000);
 $payment->via('local')->purchase($invoice, function($driver, $transactionId) {
-    // یک شناسه پرداخت به صورت اتفاقی تولید و برگردانده میشود
+    // a fake transaction ID is generated and returned.
 })->pay()->render();
 ```
+
 <p align="center"><img src="resources/images/local-form-fa.png?raw=true"></p>
 
 <div dir="rtl">
 
-بعد از صدا زدن متد `render` یک فرم `HTML‍` با دکمه های **پرداخت موفق** و **پرداخت ناموفق** نمایش داده میشود. این دکمه‌ها یک پرداخت موفق یا ناموفق درگاه بانکی واقعی را شبیه سازی میکنند و پس از آن مسیر را به callbackUrl انتقال میدهند.
+بعد از صدا زدن متد `render()` یک فرم `HTML` با دکمه های **پرداخت موفق** و **پرداخت ناموفق** نمایش داده میشود. این دکمه‌ها یک پرداخت موفق یا ناموفق درگاه بانکی واقعی را شبیه سازی میکنند و پس از آن مسیر را به callbackUrl انتقال میدهند.
+در هر دو حالت پارامتر `transactionId` به انتهای مسیر callbackUrl اضافه شده و قابل دسترسی است.
 
-در هر دو حالت پارامتر `trasactionId` به انتهای مسیر callbackUrl اضافه شده و قابل دسترسی است.
+بعد از دریافت درخواست callback امکان اعتبارسنجی پرداخت وجود دارد.
 
-بعد از انتقال به callbackUrl امکان اعتبارسنجی تراکنش وجود دارد. 
 </div>
 
 ```php
@@ -706,27 +953,29 @@ $receipt = $payment->via('local')->verify();
 ```
 
 <div dir="rtl">
-در صورت پرداخت موفق، رسید پرداخت با مشخصات ساختگی تولید میشود.
+
+در صورت پرداخت موفق، `$receipt` شامل پارامترهای (ساختگی) زیر خواهد بود:
 
 </div>
 
 ```php
 [
-'orderId' => // شماره سفارش (ساختگی) 
-'traceNo' => // شماره پیگیری (ساختگی) (جهت ذخیره در دیتابیس)
-'referenceNo' => // شماره تراکنش که در مرحله قبل تولید شده بود (transactionId)
-'cardNo' => // چهار رقم آخر کارت (ساختگی)
+'orderId' => // fake order number 
+'traceNo' => // fake trace number (this should be stored in databse)
+'referenceNo' => // generated transaction ID in `purchase` method callback
+'cardNo' => // fake last four digits of card 
 ]
 ```
 
 <div dir="rtl">
-در صورتی که پرداخت ناموفق (یا لغو تراکنش)، یک استثنا از نوع `InvalidPaymentException` ایجاد میشود که حاوی پیام لغو تراکنش توسط کاربر است.
 
-تعدادی از امکانات درایور توسط مقدارهایی که به `invoice` داده میشوند، قابل تنظیم است.
+در صورتی که پرداخت لغو شود، یک استثنا از نوع `InvalidPaymentException` ایجاد میشود که اعتبارسنجی ناموفق درگاه را شبیه سازی میکند و حاوی پیام لغو تراکنش توسط کاربر است.
+
+تعدادی از امکانات درایور توسط مقدارهایی که به جزئیات (detail) صورتحساب (`Invoice`) داده میشوند، قابل تنظیم است.
+
+- ###### `available parameters` (پارامترهای قابل تنظیم)
+
 </div>
-
-
-- ###### `پارامترهای قابل تنظیم`
 
 ```php
 $invoice->detail([
@@ -739,10 +988,11 @@ $invoice->detail([
 ]);
 ```
 
-- ###### `ظاهر فرم`
-
 <div dir="rtl">
- بعضی از مشخصات ظاهری فرم پرداخت نمایش داده شده از طریق پارامترهای درایور `local` در فایل `payment.php` قابل تغییر هستند.
+
+- ###### `appearance` (ظاهر فرم)
+
+بعضی از مشخصات ظاهری فرم پرداخت از طریق پارامترهای تنظیمات درایور `local` در فایل `payment.php` قابل تغییر هستند.
 
 </div>
 
@@ -753,42 +1003,83 @@ $invoice->detail([
 
     // main title of the form
     'title' => 'Test gateway',
-    
+  
     // a description to show under the title for more clarification
     'description' => 'This gateway is for using in development environments only.',
-    
+  
     // custom label to show as order No.
     'orderLabel' => 'Order No.',
-    
+  
     // custom label to show as payable amount
     'amountLabel' => 'Payable amount',
-    
+  
     // custom label of successful payment button
     'payButton' => 'Successful Payment',
-    
+  
     // custom label of cancel payment button
     'cancelButton' => 'Cancel Payment',
 ],
 ```
 
+<div dir="rtl">
 
+## تست ها
 
+هر پول ریکوئست و هر پوش روی برنچ `master` توسط [GitHub Actions][link-actions] بررسی می‌شود: تست ها روی
+`PHP 8.4` و `PHP 8.5` (هم با پایین ترین و هم با بالاترین نسخه وابستگی ها) اجرا می‌شوند، استایل کد با
+PHP_CodeSniffer بررسی می‌شود، سورس کد با PHPStan آنالیز می‌شود و پوشش کد تست ها اندازه‌گیری می‌شود و باید بالای ۷۵ درصد باقی بماند.
 
+درایورها بدون ارتباط با شبکه تست می‌شوند: مجموعه تست ها به درخواست‌های HTTP آن‌ها از یک صف از پاسخ‌های از پیش آماده‌شده جواب می‌دهد و
+در همین حین درخواست‌هایی را که درایورها می‌فرستند بررسی می‌کند.
 
+می‌توانید همین بررسی ها را به صورت لوکال هم اجرا کنید. در صورتی که PHP و Composer را روی سیستم خود نصب دارید:
+
+</div>
+
+```bash
+composer install
+
+composer test           # run the test suite
+composer test-coverage  # run the test suite and report code coverage
+composer check-style    # check the coding style
+composer fix-style      # fix the coding style where possible
+composer analyse        # run static analysis
+composer ci             # run all of the checks above
+```
 
 <div dir="rtl">
+
+اگر تمایلی به نصب PHP روی سیستم خود ندارید، با استفاده از `Dockerfile` و `Makefile` موجود در پکیج می‌توانید
+همه موارد را داخل یک کانتینر اجرا کنید:
+
+</div>
+
+```bash
+make test              # run the test suite
+make coverage          # run the test suite and report code coverage
+make check-style       # check the coding style
+make fix-style         # fix the coding style where possible
+make analyse           # run static analysis
+make ci                # run all of the checks above
+make shell             # open a shell inside the container
+make help              # list every available target
+```
+
+<div dir="rtl">
+
+برای استفاده از نسخه دیگری از PHP می‌توانید از دستور `make test PHP_VERSION=8.5` استفاده کنید.
 
 ## تغییرات
 
 برای مشاهده آخرین تغییرات انجام شده در پکیج [قسمت تغییرات](CHANGELOG.md) را بررسی کنید.
 
-## مشارکت کننده ها
+## مشارکت در توسعه
 
-برای مشاهده لیست مشارکت کننده ها [CONTRIBUTING](CONTRIBUTING.md) and [CONDUCT](CONDUCT.md) را بررسی کنید.
+برای اطلاعات بیشتر [CONTRIBUTING](CONTRIBUTING.md) و [CONDUCT](CONDUCT.md) را مطالعه کنید.
 
 ## امنیت
 
-در صورتی که مشکل امنیتی در پکیج پیدا کردید به منظور رفع مشکل با ایمیل khanzadimahdi@gmail.com در ارتباط باشید.
+در صورتی که مشکل امنیتی در پکیج پیدا کردید، به جای استفاده از issue tracker با ایمیل khanzadimahdi@gmail.com در ارتباط باشید.
 
 ## توسعه دهندگان
 
@@ -804,12 +1095,21 @@ $invoice->detail([
 [ico-version]: https://img.shields.io/packagist/v/shetabit/multipay.svg?style=flat-square
 [ico-download]: https://img.shields.io/packagist/dt/shetabit/multipay.svg?color=%23F18&style=flat-square
 [ico-license]: https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square
-[ico-code-quality]: https://img.shields.io/scrutinizer/g/shetabit/multipay.svg?label=Code%20Quality&style=flat-square
-
+[ico-tests]: https://img.shields.io/github/actions/workflow/status/shetabit/multipay/tests.yml?branch=master&label=Tests&style=flat-square
+[ico-code-style]: https://img.shields.io/github/actions/workflow/status/shetabit/multipay/code-style.yml?branch=master&label=Code%20Style&style=flat-square
+[ico-static-analysis]: https://img.shields.io/github/actions/workflow/status/shetabit/multipay/static-analysis.yml?branch=master&label=Static%20Analysis&style=flat-square
+[ico-coverage]: https://img.shields.io/codecov/c/github/shetabit/multipay/master?label=Coverage&style=flat-square
 [link-fa]: README-FA.md
 [link-en]: README.md
 [link-zh]: README-ZH.md
+[link-tr]: README-TR.md
+[link-ar]: README-AR.md
+[link-hi]: README-HI.md
 [link-packagist]: https://packagist.org/packages/shetabit/multipay
-[link-code-quality]: https://scrutinizer-ci.com/g/shetabit/multipay
+[link-actions]: https://github.com/shetabit/multipay/actions
+[link-tests]: https://github.com/shetabit/multipay/actions/workflows/tests.yml
+[link-code-style]: https://github.com/shetabit/multipay/actions/workflows/code-style.yml
+[link-static-analysis]: https://github.com/shetabit/multipay/actions/workflows/static-analysis.yml
+[link-coverage]: https://codecov.io/gh/shetabit/multipay
 [link-author]: https://github.com/khanzadimahdi
 [link-contributors]: ../../contributors

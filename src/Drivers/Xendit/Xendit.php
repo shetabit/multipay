@@ -4,24 +4,26 @@ namespace Shetabit\Multipay\Drivers\Xendit;
 
 use Exception;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Constants\PaymentStatus;
+use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
 
-class Xendit extends Driver
+class Xendit extends Driver implements Inquirable
 {
     protected Client $client;
-    protected $invoice;
-    protected $settings;
     protected string $invoiceId;
     protected string $invoiceUrl;
 
-    public function __construct(Invoice $invoice, $settings)
+    public function __construct(Invoice $invoice, array|object $settings)
     {
         $this->invoice($invoice);
         $this->settings = (object) $settings;
@@ -101,11 +103,11 @@ class Xendit extends Driver
             $this->invoice->transactionId($result['id']);
 
             return $result['id'];
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             if ($e instanceof PurchaseFailedException) {
                 throw $e;
             }
-            throw new PurchaseFailedException('Xendit invoice creation failed: ' . $e->getMessage());
+            throw new PurchaseFailedException('Xendit invoice creation failed: ' . $e->getMessage(), $e->getCode(), $e);
         }
     }
 
@@ -142,7 +144,7 @@ class Xendit extends Driver
             }
 
             // Check invoice status
-            if ($result['status'] !== 'SETTLED') {
+            if (strtolower($result['status']) !== 'paid') {
                 throw new InvalidPaymentException(
                     'Invoice not paid. Status: ' . ($result['status'] ?? 'Unknown')
                 );
@@ -154,11 +156,11 @@ class Xendit extends Driver
             }
 
             return $this->createReceipt($result);
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             if ($e instanceof InvalidPaymentException) {
                 throw $e;
             }
-            throw new InvalidPaymentException('Xendit invoice verification failed: ' . $e->getMessage());
+            throw new InvalidPaymentException('Xendit invoice verification failed: ' . $e->getMessage(), $e->getCode(), $e);
         }
     }
 
@@ -195,15 +197,30 @@ class Xendit extends Driver
     }
 
     /**
-     * Get invoice details
+     * @throws InvalidPaymentException
      */
-    public function getInvoice(string $invoiceId = null): array
+    public function inquiry(): Inquiry
     {
+        $invoiceId = $this->requireTransactionId();
+
         try {
-            $response = $this->client->get("v2/invoices/{$invoiceId}");
-            return json_decode((string) $response->getBody(), true);
-        } catch (InvalidPaymentException $e) {
-            throw new InvalidPaymentException('Failed to get invoice: ' . $e->getMessage());
+            $result = json_decode((string) $this->client->get("v2/invoices/{$invoiceId}")->getBody(), true);
+        } catch (GuzzleException $e) {
+            throw new InvalidPaymentException('Failed to get invoice: ' . $e->getMessage(), $e->getCode(), $e);
         }
+
+        if (!is_array($result)) {
+            throw new InvalidPaymentException('Invalid invoice response.');
+        }
+
+        $status = match (strtoupper((string) ($result['status'] ?? ''))) {
+            'PENDING' => PaymentStatus::PENDING,
+            'PAID' => PaymentStatus::PAID,
+            'SETTLED' => PaymentStatus::SETTLED,
+            'EXPIRED' => PaymentStatus::FAILED,
+            default => PaymentStatus::UNKNOWN,
+        };
+
+        return new Inquiry('xendit', $status)->detail($result);
     }
 }

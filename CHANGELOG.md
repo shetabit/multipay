@@ -1,8 +1,205 @@
 # Changelog
 
-All Notable changes to `payment` will be documented in this file.
+All Notable changes to `multipay` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) principles.
+
+## Unreleased
+
+### Added
+- A test suite of 514 tests covering the payment manager, the invoice, the receipt, the redirection form, the event
+  emitter, the request helper, the abstract driver, the driver configuration and **every driver of the package**.
+  The drivers are tested without touching the network: their HTTP calls are answered from a queue of prepared
+  responses, and the requests they send are checked along the way.
+- A stub HTTP server (`tests/Support/StubServer.php`) for the drivers whose HTTP client can not be replaced from the
+  outside: those that build it inside the method that uses it and those that use cURL.
+- GitHub Actions workflows running the test suite (PHP 8.4 and 8.5, lowest and highest dependencies), the coding style
+  check, the static analysis and the code coverage on every pull request and on every push to `master`. The coverage
+  has to stay above 75%.
+- A `Dockerfile` (with pcov, for coverage) and a `Makefile` to run the test suite and every check inside a container.
+- A `phpcs.xml.dist` ruleset, so that ``$ composer check-style`` fails on coding style errors.
+- The `analyse`, `rector`, `test-coverage` and `ci` composer scripts.
+- The Daracard and the Digify driver are registered in the driver map of `config/payment.php`, and Digify received the
+  configuration section it never had. Both were unreachable before.
+- Optional driver features. A driver offers what its gateway can do beyond purchase, pay and verify by implementing
+  small contracts: `Inquirable`, `EligibilityCheckable`, `Settleable`, `Reversible`, `Cancelable`, `Refundable`,
+  `Deliverable` and `Updatable`. `Payment` runs each feature with a method of the same name (`inquiry()`,
+  `checkEligibility()`, `settle()`, `reverse()`, `cancel()`, `refund()`, `deliver()` and `update()`), and throws
+  `FeatureNotSupportedException` for the features the driver does not support. Each feature is a case of the new
+  `Shetabit\Multipay\Constants\Feature` enum.
+- `Payment::supports(Feature $feature)` and `Payment::features()`, which tell the features of the driver without
+  creating it, so without sending a request to the gateway.
+- The `Inquiry` and `Eligibility` results, and the `PaymentStatus` enum: the state of a payment, the same for every
+  driver.
+- `Invoice::referenceId()`, `Invoice::getReferenceId()` and `Payment::referenceId()`: the reference id the gateway gave
+  the payment when it was verified, which the features need. `Payment::verify()` keeps the reference id of the
+  receipt on the invoice. Another transaction id forgets the reference id, so a feature never acts on the reference id
+  of another payment.
+- `Driver::requireTransactionId()` and `Driver::requireReferenceId()` for the features of custom drivers.
+- `Driver::numericUuid()`: the uuid of the invoice as a number, for the gateways that only take numbers as order ids.
+- **Zarinpal:** `inquiry()` asks the gateway for the state of a payment, and `reverse()` reverses a successful one, in
+  every mode. New settings: `apiInquiryUrl`, `apiReverseUrl`, `sandboxApiInquiryUrl` and
+  `sandboxApiReverseUrl`.
+- A test that keeps the public methods of every driver to the driver contract and the feature contracts it implements.
+- The readme is available in Turkish, Arabic and Hindi, and the Persian and Chinese readme files cover the whole
+  English one again.
+
+### Changed
+- **Breaking:** PHP 8.4 is now the minimum required version (was PHP 8.0).
+- The package was modernized for PHP 8.4. Every parameter, return value and property of `src/` declares a type now
+  (365 parameters, 466 return values and 103 properties, none left untyped), promoted constructor properties and
+  `readonly` are used where a value never changes, methods that only ever throw are typed `never`,
+  `new Foo()->bar()` replaces `(new Foo())->bar()` and `array_find()` replaces a hand written search loop.
+  Nullable types are spelled `T|null` instead of `?T`, so that they read like every other union in the package, and
+  class names are imported with `use` instead of being written out in full inside the code.
+- **Breaking:** `DriverInterface::purchase()` and `Driver::purchase()` declare `string|int|null`, and
+  `DriverInterface::amount()` / `detail()` declare `static`. A custom driver has to declare compatible types, and the
+  driver example of the readme files shows them.
+- **Breaking:** `Shetabit\Multipay\Abstracts\Driver` now declares `protected Invoice $invoice` and
+  `protected object $settings` with types. A custom driver must **remove** its own `protected $invoice;` and
+  `protected $settings;` declarations, otherwise PHP refuses to load it ("Type of ...::$invoice must be
+  Shetabit\Multipay\Invoice"). The bundled drivers no longer redeclare them either.
+- **Breaking:** `Shetabit\Multipay\Contracts\DriverInterface` declares `getInvoice(): Invoice`, which the payment
+  manager and the payment events have always relied on. Drivers that extend the abstract `Driver` already have it.
+- **Breaking:** `Shetabit\Multipay\Contracts\ReceiptInterface::getDetail()` now declares `string $name` and a `mixed`
+  return type.
+- **Breaking:** `Payment::validateInvoice()` and its calls were removed: with a typed `Invoice` property, an invoice
+  always exists, so `InvoiceNotFoundException` could no longer be thrown from there. The exception class stays.
+- The static analysis was raised from PHPStan level 1 to level 5, and passes without a baseline.
+- `rector.php` no longer crashes: `strictBooleans` was removed from Rector 2's `withPreparedSets()`. Adding
+  `declare(strict_types=1)` and rewriting `!empty($string)` are skipped on purpose, see the comments in the config.
+- **Breaking:** the dependencies were narrowed down to their latest major versions: `nesbot/carbon: ^3.13`,
+  `chillerlan/php-cache: ^5.1` and `ramsey/uuid: ^4.9`.
+- `guzzlehttp/guzzle` is required as `^7.8.2|^8.0`. Guzzle 8 alone would make the package uninstallable next to
+  `laravel/framework`, which requires `^7.8.2`, and with it `shetabit/payment`. The package only uses `Client`,
+  `RequestOptions` and `GuzzleException`, which behave the same in both majors, and the test suite runs against both.
+- The development dependencies were updated: PHPUnit 13, PHP_CodeSniffer 4, PHPStan 2.2 and Rector 2.6.
+- `phpunit.xml` was migrated to the current PHPUnit schema and made strict about risky tests, warnings, notices and
+  deprecations.
+- **Breaking:** the gateway specific public methods of the drivers became optional features, so that an application
+  can switch to another driver:
+  - SnappPay: `eligible()` is `checkEligibility()`, `status()` is `inquiry()` and `revert()` is `reverse()`.
+    `settle()`, `reverse()`, `cancel()` and `update()` return a receipt.
+  - TorobPay: `revert(string $paymentToken)` is `reverse()`, `status(string $paymentToken)` is `inquiry()` and
+    `cancel(string $paymentToken)` is `cancel()`. They read the payment token from the transaction id of the invoice,
+    return a receipt or an `Inquiry`, and throw `InvalidPaymentException` instead of returning `false` or `'UNKNOWN'`.
+  - Digipay: `refundTransaction()` is `refund(int|float|null $amount = null)`. `reverse()`, `refund()` and `deliver()`
+    read the tracking code from the reference id of the invoice instead of the `trackingCode` and `saleTrackingCode`
+    details, and return a receipt.
+  - Asanpardakht: `reverse()` and `cancel()` read the `payGateTranID` from the reference id of the invoice, and
+    return a receipt.
+  - Bajet: `inquiry()` returns an `Inquiry`, with the answer of the gateway in its details.
+  - Xendit: `fetchInvoice()` is `inquiry()`.
+
+  The features throw `InvalidPaymentException` when the gateway refuses them or can not be reached, also where they
+  threw `PurchaseFailedException` before.
+- **Breaking:** the helper methods that were public by accident are `protected` or `private`: `token()`,
+  `verifyTransaction()`, `settlement()`, `transactionResult()`, `cardHash()` and `getTime()` of Asanpardakht,
+  `getPaymentUrl()`, `setPaymentUrl()` and `ApiCall()` (now `apiCall()`) of Azki, `token()` and `verifyTransaction()`
+  of Daracard and Etebarino, `getToken()` of Fanavacard, `getRefundConfig()` of Digipay, and `createReceipt()` of
+  IranDargah, Parspal, Paypal, Shepa, Toman and the Zarinpal strategies. Extend the driver to reach one of them.
+- **Breaking:** the drivers no longer change the uuid of the invoice. Asanpardakht, Daracard, Etebarino,
+  Fanavacard and Refah replaced it with its crc32 hash, and SnappPay with a random token, so `getUuid()` returned
+  something else after the purchase than the uuid you gave. The gateways that only take numbers as order ids
+  (asanpardakht, behpardakht, etebarino, fanavacard, gooyapay, nextpay, parsian, pasargad, pna, refah, sadad,
+  snapppay and yekpay) get `numericUuid()` now: a uuid that is a whole number of at most 18 digits as it is, and any
+  other uuid as a 15 digit number derived from its SHA-256 hash. Etebarino's verification turns its `uuid` detail
+  into the same number, so give it the uuid of the invoice. Pasargad's invoice number no longer ends with a random
+  number.
+- **Breaking:** every driver fails a purchase with `PurchaseFailedException` and a verification with
+  `InvalidPaymentException`, so the documented handlers catch them. The verification threw `PurchaseFailedException`
+  in Asanpardakht, Azki, Daracard, Etebarino, Jibit, Paypal, SEP (for example a payment the payer canceled) and
+  SnappPay. The purchase threw `InvalidPaymentException` in Toman, Rayanpay and Pasargad, whose `pay()` sends the
+  purchase request. Where the gateway gives an error code, these exceptions carry it as their code.
+- **Breaking:** `PreviouslyVerifiedException` and `TimeoutException`, which only `verify()` throws, extend
+  `InvalidPaymentException`. They extended `Exception` and `PurchaseFailedException`. Catch them before
+  `InvalidPaymentException` to tell them apart.
+- **Breaking:** SnappPay, Digipay and TorobPay log in to their gateway on the first request that needs the token, no
+  longer while they are being constructed. A failed login threw `PurchaseFailedException` in every stage, and an
+  unreachable gateway a raw Guzzle exception; it throws the exception of the stage now. Their protected `oauth()` and
+  `getJwtToken()` take the class of that exception.
+
+### Removed
+- **Breaking:** the `Payment::$callbackUrl` property, which nothing ever wrote to. The `callbackUrl()` method keeps the
+  url in the settings of the driver, so the "use custom callbackUrl if exists" branch it fed in
+  `getFreshDriverInstance()` could never run and went with it.
+- The Travis CI configuration (`.travis.yml`), replaced by GitHub Actions.
+- The StyleCI configuration (`.styleci.yml`), replaced by the PHP_CodeSniffer workflow.
+- The unused and broken `Shetabit\Multipay\Tests\Traits\DriverCommon` test trait.
+- The StyleCI, Scrutinizer and Code Climate badges from the readme files, replaced by the workflow badges and a code
+  coverage badge.
+
+### Fixed
+- `Payment::via()` with another driver drops the driver of the previous selection: a `verify()` after `purchase()` and
+  `via()` on the same payment ran on the driver of the purchase. Selecting the same driver again keeps it, with the
+  payment it works on.
+- **Poolam:** a failed purchase threw the bare status of the gateway as its message. It carries the `errorDescription`
+  of the gateway now, with the status as its code.
+- Order ids of the gateways that only take numbers no longer collide: the 32 bits of crc32 gave two invoices
+  the same order id after a few ten thousand payments, and the gateway refused the second purchase.
+- **Asanpardakht:** `reverse()` sent the uuid of the invoice as the `payGateTranId`, and `cancel()` only worked right
+  after `verify()` on the same driver object. Both send the reference id of the payment now, which `verify()` keeps on
+  the invoice.
+- **TorobPay:** the payment token of the status request is encoded into the query string.
+- **Xendit:** a failed request for the invoice throws `InvalidPaymentException`; the exception of Guzzle escaped before.
+- **Digipay:** `getRefundConfig()` read the HTTP response as an array, and always failed.
+- **SEP:** terminals on SEP's neo-pg gateway get their payment page in the `X-IPG-Url` header of the token response,
+  and expect the token there. The driver now sends the payer to that page, and keeps using `apiPaymentUrl` when the
+  header is missing, so existing configurations keep working. The messages of the verification result codes `2`,
+  `5`, `-104`, `-105` and `-106` and of the token error code `21` now follow SEP's documentation (v3.6).
+- **Asanpardakht:** the verification looks the transaction up with the local invoice id that the gateway sends back to
+  the callback as `invoice`, instead of the RefID returned by the purchase, which the gateway refused with
+  "400 bad request". A callback whose transaction has another RefID than the payment is refused.
+- **Fanavacard:** a callback whose `transactionAmount` is missing or differs from the amount of the invoice throws
+  `InvalidPaymentException` instead of returning a receipt without asking the gateway.
+- **Fanavacard:** the reverse request sends `Token` and `RefNum` beside `WSContext`, as the verification request does,
+  instead of nesting them under a numeric key the gateway does not read.
+- **Irankish:** the verification checks the answer of the gateway and throws `InvalidPaymentException` unless it
+  confirms the payment, instead of trusting the response code of the callback alone.
+- **Zibal:** verification HTTP errors and unsuccessful gateway results throw `InvalidPaymentException` instead of
+  `PurchaseFailedException`, so the documented verification error handler catches them.
+- SnappPay payment pages without a query string no longer trigger a PHP deprecation when building the redirect form.
+- Zarinpal purchase failures consistently throw `PurchaseFailedException` in normal and sandbox modes, preserving
+  available gateway error codes and handling empty, non-JSON or missing-status responses without PHP warnings.
+- `Payment::resetCallbackUrl()` puts the callbackUrl of the configuration back, the way its name and its docblock
+  always promised. It used to set the callbackUrl to `null` instead, which left the driver without one, so the only way
+  back to the configured callbackUrl was to select the driver again with `via()`. A driver that has no callbackUrl in
+  the configuration no longer receives the key at all after a reset, exactly like before it was overwritten.
+- `chillerlan/php-settings-container` below 3.2 is declared as a conflict: 3.1.x declares implicitly nullable
+  parameters, which PHP 8.4 deprecated, and it was what the lowest supported dependencies resolved to (3.2.0 fixed it
+  upstream). Composer now refuses to install those versions. Any deprecation - ours or a dependency's - fails the build.
+- **cURL drivers:** `curl_close()` is deprecated as of PHP 8.5 and was removed from Atipay, Bitpay, Irankish, Jibit,
+  Rayanpay and Sepehr, where it had no effect anyway.
+- **Bitpay:** a non numeric response body was passed as the exception code of `PurchaseFailedException`, which throws a
+  `TypeError` instead of the intended exception.
+- **Rayanpay:** the purchase read an attribute off the gateway's HTML without checking that the element is there.
+- **Irankish:** `json_decode()` received the `JSON_OBJECT_AS_ARRAY` flag as its `$associative` argument, and
+  `str_pad()` received the amount as a number.
+- **Zibal:** the messages of failed purchases and verifications had a fallback that could never be reached.
+- **Azki, SnappPay:** dropped two checks that could never be true (a response's status code and an invoice's amount are
+  never `null`).
+- **Jibit, Parspal:** the cache directory of the driver (`tokenStoragePath` / `cachePath`) was ignored, because the
+  option was still passed under its name of `chillerlan/php-cache` v4. Access tokens and payment links were written
+  relative to the current working directory instead - inside the document root of the application in a typical setup.
+  The directory is now created if it does not exist yet.
+- **Payping:** the purchase never found the payment code of the gateway, because the driver lower cased the whole
+  response body - keys included - before reading `paymentCode` out of it. The response is now read case insensitively,
+  and a purchase without a payment code fails instead of returning no transaction id.
+- **Sepordeh:** the verification passed `http_errors` inside the `headers` option, which Guzzle 8 rejects outright.
+- **Xendit:** the driver declared its own `getInvoice()`, which overrode `Driver::getInvoice()` - the method the
+  payment manager and the payment events use to read the invoice of a driver. Reading the invoice of the driver called
+  the gateway and returned an array instead of the invoice. **Breaking:** the method that fetches an invoice from the
+  gateway is now called `fetchInvoice()`.
+- **Pasargad:** the exception messages of a failed payment and of a failed verification read an undefined variable, so
+  the message of the gateway was always replaced by the generic one.
+- **Etebarino:** a purchase without `items` in the invoice details triggered a PHP warning.
+- **Daracard, Digify:** both drivers used Laravel helpers (`now()`, `request()`, the `Http` facade) that are no
+  dependencies of this package, so they could not work outside of Laravel. Digify additionally declared a `Digikala`
+  class in a namespace that did not match its file, which made it impossible to autoload.
+- **IranDargah, Parspal:** the sandbox purchase url of the shipped configuration started with a space, which made the
+  sandbox mode fail with an invalid url.
+- **Local:** the card number of the receipt was only read from the `cartNo` detail, `cardNo` is now accepted as well.
+- A coding style error in the Digify driver, and a redundant loop in `Driver::detail()`.
 
 ## Date - 2019-01-09
 

@@ -3,15 +3,22 @@
 namespace Shetabit\Multipay\Drivers\Asanpardakht;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Contracts\Cancelable;
+use Shetabit\Multipay\Contracts\Reversible;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
+use Shetabit\Multipay\Request;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
-class Asanpardakht extends Driver
+class Asanpardakht extends Driver implements Reversible, Cancelable
 {
+    use HasIranCurrency;
     const TokenURL = 'Token';
     const TimeURL = 'Time';
     const TranResultURL = 'TranResult';
@@ -22,39 +29,12 @@ class Asanpardakht extends Driver
     const ReverseURL = 'Reverse';
 
     /**
-     * Invoice
-     *
-     * @var Invoice
-     */
-    protected $invoice;
-
-    /**
-     * Response
-     *
-     * @var object
-     */
-    protected $response;
-
-    /**
-     * PayGateTransactionId
-     *
-     */
-    protected $payGateTransactionId;
-
-    /**
-     * Driver settings
-     *
-     * @var object
-     */
-    protected $settings;
-
-    /**
      * Asanpardakht constructor.
      * Construct the class with the relevant settings.
      *
      * @param $settings
      */
-    public function __construct(Invoice $invoice, $settings)
+    public function __construct(Invoice $invoice, array|object $settings)
     {
         $this->invoice($invoice);
         $this->settings = (object)$settings;
@@ -67,10 +47,8 @@ class Asanpardakht extends Driver
      *
      * @throws PurchaseFailedException
      */
-    public function purchase()
+    public function purchase(): string|int|null
     {
-        $this->invoice->uuid(crc32($this->invoice->getUuid()));
-
         $result = $this->token();
 
         if (!isset($result['status_code']) || $result['status_code'] != 200) {
@@ -103,33 +81,40 @@ class Asanpardakht extends Driver
     /**
      * Verify payment
      *
-     * @return mixed|Receipt
      *
-     * @throws PurchaseFailedException
+     * @throws InvalidPaymentException
      */
     public function verify(): ReceiptInterface
     {
         $result = $this->transactionResult();
 
         if (!isset($result['status_code']) || $result['status_code'] != 200) {
-            $this->purchaseFailed($result['status_code']);
+            $this->verifyFailed($result['status_code']);
         }
 
-        $this->payGateTransactionId = $result['content']['payGateTranID'];
+        // the invoice number of the callback must belong to the transaction that is being verified
+        if ((string) $this->localInvoiceId() !== (string) $this->invoice->getTransactionId()
+            && (string) ($result['content']['refID'] ?? '') !== (string) $this->invoice->getTransactionId()
+        ) {
+            throw new InvalidPaymentException('the transaction of the callback does not belong to this payment');
+        }
+
+        // the requests about the verified payment read its pay gate transaction id from the invoice
+        $this->invoice->referenceId($result['content']['payGateTranID']);
 
         //step1: verify
         $verify_result = $this->verifyTransaction();
 
         if (!isset($verify_result['status_code']) || $verify_result['status_code'] != 200) {
-            $this->purchaseFailed($verify_result['status_code']);
+            $this->verifyFailed($verify_result['status_code']);
         }
 
         //step2: settlement
         $this->settlement();
 
-        $receipt = $this->createReceipt($this->payGateTransactionId);
+        $receipt = $this->createReceipt($result['content']['payGateTranID']);
         $receipt->detail([
-            'traceNo' => $this->payGateTransactionId,
+            'traceNo' => $result['content']['payGateTranID'],
             'referenceNo' => $result['content']['rrn'],
             'transactionId' => $result['content']['refID'],
             'cardNo' => $result['content']['cardNumber'],
@@ -143,20 +128,19 @@ class Asanpardakht extends Driver
      *
      * @param $method
      * @param $url
-     * @param array $data
      */
-    protected function callApi(string $method, $url, $data = []): array
+    protected function callApi(string $method, string $url, array $data = []): array
     {
         $client = new Client(['base_uri' => $this->settings->apiRestPaymentUrl]);
 
         $response = $client->request($method, $url, [
-            "json" => $data,
-            "headers" => [
+            'json' => $data,
+            'headers' => [
                 'Content-Type' => 'application/json',
                 'usr' => $this->settings->username,
                 'pwd' => $this->settings->password
             ],
-            "http_errors" => false,
+            'http_errors' => false,
         ]);
 
         return [
@@ -170,7 +154,7 @@ class Asanpardakht extends Driver
      *
      * @param $referenceId
      */
-    protected function createReceipt($referenceId): Receipt
+    protected function createReceipt(string|int $referenceId): Receipt
     {
         return new Receipt('asanpardakht', $referenceId);
     }
@@ -178,90 +162,125 @@ class Asanpardakht extends Driver
     /**
      * call create token request
      */
-    public function token(): array
+    protected function token(): array
     {
-        if (str_contains($this->settings->callbackUrl, '?')) {
-            $query = '&' . http_build_query(['invoice' => $this->invoice->getUuid()]);
-        } else {
-            $query = '?' . http_build_query(['invoice' => $this->invoice->getUuid()]);
-        }
+        $localInvoiceId = $this->numericUuid();
+        $query = (str_contains($this->settings->callbackUrl, '?') ? '&' : '?')
+            . http_build_query(['invoice' => $localInvoiceId]);
 
         return $this->callApi('POST', self::TokenURL, [
             'serviceTypeId' => 1,
             'merchantConfigurationId' => $this->settings->merchantConfigID,
-            'localInvoiceId' => $this->invoice->getUuid(),
-            'amountInRials' => $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1), // convert to rial
+            'localInvoiceId' => $localInvoiceId,
+            'amountInRials' => $this->convertAmountToRial($this->invoice->getAmount()),
             'localDate' => $this->getTime()['content'],
             'callbackURL' => $this->settings->callbackUrl . $query,
-            'paymentId' => "0",
+            'paymentId' => '0',
             'additionalData' => '',
         ]);
     }
 
     /**
-     * call reserve request
+     * @throws InvalidPaymentException
      */
-    public function reverse(): array
+    public function reverse(): ReceiptInterface
     {
-        return $this->callApi('POST', self::ReverseURL, [
-            'merchantConfigurationId' => (int)$this->settings->merchantConfigID,
-            'payGateTranId' => (int)$this->invoice->getUuid()
-        ]);
+        return $this->operate(self::ReverseURL);
     }
 
     /**
-     * send cancel request
+     * @throws InvalidPaymentException
      */
-    public function cancel(): array
+    public function cancel(): ReceiptInterface
     {
-        return $this->callApi('POST', self::CancelURL, [
-            'merchantConfigurationId' => (int)$this->settings->merchantConfigID,
-            'payGateTranId' => (int)$this->payGateTransactionId
-        ]);
+        return $this->operate(self::CancelURL);
     }
 
+    /**
+     * Ask the gateway for an operation on the verified payment.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function operate(string $url): Receipt
+    {
+        $payGateTransactionId = $this->requireReferenceId();
+
+        try {
+            $result = $this->callApi('POST', $url, [
+                'merchantConfigurationId' => (int)$this->settings->merchantConfigID,
+                'payGateTranId' => (int)$payGateTransactionId,
+            ]);
+        } catch (GuzzleException $exception) {
+            throw new InvalidPaymentException('ارتباط با درگاه پرداخت برقرار نشد.', 0, $exception);
+        }
+
+        if ($result['status_code'] != 200) {
+            throw new InvalidPaymentException($this->translateStatus($result['status_code']), $result['status_code']);
+        }
+
+        return $this->createReceipt($payGateTransactionId)
+            ->detail(is_array($result['content']) ? $result['content'] : []);
+    }
     /**
      * send verify request
      */
-    public function verifyTransaction(): array
+    protected function verifyTransaction(): array
     {
         return $this->callApi('POST', self::VerifyURL, [
             'merchantConfigurationId' => (int)$this->settings->merchantConfigID,
-            'payGateTranId' => (int)$this->payGateTransactionId
+            'payGateTranId' => (int)$this->requireReferenceId()
         ]);
     }
 
     /**
      * send settlement request
      */
-    public function settlement(): array
+    protected function settlement(): array
     {
         return $this->callApi('POST', self::SettlementURL, [
             'merchantConfigurationId' => (int)$this->settings->merchantConfigID,
-            'payGateTranId' => (int)$this->payGateTransactionId
+            'payGateTranId' => (int)$this->requireReferenceId()
         ]);
     }
 
     /**
      * get card hash request
      */
-    public function cardHash(): array
+    protected function cardHash(): array
     {
-        return $this->callApi('GET', self::CardHashURL . '?merchantConfigurationId=' . $this->settings->merchantConfigID . '&localInvoiceId=' . $this->invoice->getTransactionId(), []);
+        return $this->callApi('GET', self::CardHashURL . '?merchantConfigurationId=' . $this->settings->merchantConfigID . '&localInvoiceId=' . $this->localInvoiceId(), []);
     }
 
     /**
      * get transaction result
      */
-    public function transactionResult(): array
+    protected function transactionResult(): array
     {
-        return $this->callApi('GET', self::TranResultURL . '?merchantConfigurationId=' . $this->settings->merchantConfigID . '&localInvoiceId=' . $this->invoice->getTransactionId(), []);
+        return $this->callApi('GET', self::TranResultURL . '?merchantConfigurationId=' . $this->settings->merchantConfigID . '&localInvoiceId=' . $this->localInvoiceId(), []);
+    }
+
+    /**
+     * The local invoice id of the payment, which identifies it in the TranResult and CardHash requests.
+     *
+     * The purchase sends a number as `localInvoiceId` and appends it to the callback url as `invoice`,
+     * but returns the RefID of the gateway as the transaction id. Looking the transaction up with that
+     * RefID fails with "400 bad request", so the number of the callback is used whenever there is one.
+     */
+    protected function localInvoiceId(): string|int|null
+    {
+        $invoice = Request::input('invoice');
+
+        if (is_scalar($invoice) && ctype_digit((string) $invoice)) {
+            return (string) $invoice;
+        }
+
+        return $this->invoice->getTransactionId();
     }
 
     /**
      * get Asanpardakht server time
      */
-    public function getTime(): array
+    protected function getTime(): array
     {
         return $this->callApi('GET', self::TimeURL);
     }
@@ -273,53 +292,68 @@ class Asanpardakht extends Driver
      *
      * @throws PurchaseFailedException
      */
-    protected function purchaseFailed($status)
+    protected function purchaseFailed(int|string|null $status) : never
+    {
+        throw new PurchaseFailedException($this->translateStatus($status), (int) $status);
+    }
+
+    /**
+     * Fail the verification with the translated status of the gateway.
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function verifyFailed(int|string|null $status) : never
+    {
+        throw new InvalidPaymentException($this->translateStatus($status), (int) $status);
+    }
+
+    /**
+     * The message of the given status code of the gateway.
+     */
+    protected function translateStatus(int|string|null $status) : string
     {
         $translations = [
-            400 => "bad request",
-            401 => "unauthorized. probably wrong or unsent header(s)",
-            471 => "identity not trusted to proceed",
-            472 => "no records found",
-            473 => "invalid merchant username or password",
-            474 => "invalid incoming request machine ip. check response body to see your actual public IP address",
-            475 => "invoice identifier is not a number",
-            476 => "request amount is not a number",
-            477 => "request local date length is invalid",
-            478 => "request local date is not in valid format",
-            479 => "invalid service type id",
-            480 => "invalid payer id",
-            481 => "incorrect settlement description format",
-            482 => "settlement slices does not match total amount",
-            483 => "unregistered iban",
-            484 => "internal error for other reasons",
-            485 => "invalid local date",
-            486 => "amount not in range",
-            487 => "service not found or not available for merchant",
-            488 => "invalid default callback",
-            489 => "duplicate local invoice id",
-            490 => "merchant disabled or misconfigured",
-            491 => "too many settlement destinations",
-            492 => "unprocessable request",
-            493 => "error processing special request for other reasons like business restrictions",
-            494 => "invalid payment_id for governmental payment",
-            495 => "invalid referenceId in additionalData",
-            496 => "invalid json in additionalData",
-            497 => "invalid payment_id location",
-            571 => "misconfiguration OR not yet processed",
-            572 => "misconfiguration OR transaction status undetermined",
-            573 => "misconfiguraed valid ips for configuration OR unable to request for verification due to an internal error",
-            574 => "internal error in uthorization",
-            575 => "no valid ibans found for merchant",
-            576 => "internal error",
-            577 => "internal error",
-            578 => "no default sharing is defined for merchant",
-            579 => "cant submit ibans with default sharing endpoint",
-            580 => "error processing special request"
+            400 => 'bad request',
+            401 => 'unauthorized. probably wrong or unsent header(s)',
+            471 => 'identity not trusted to proceed',
+            472 => 'no records found',
+            473 => 'invalid merchant username or password',
+            474 => 'invalid incoming request machine ip. check response body to see your actual public IP address',
+            475 => 'invoice identifier is not a number',
+            476 => 'request amount is not a number',
+            477 => 'request local date length is invalid',
+            478 => 'request local date is not in valid format',
+            479 => 'invalid service type id',
+            480 => 'invalid payer id',
+            481 => 'incorrect settlement description format',
+            482 => 'settlement slices does not match total amount',
+            483 => 'unregistered iban',
+            484 => 'internal error for other reasons',
+            485 => 'invalid local date',
+            486 => 'amount not in range',
+            487 => 'service not found or not available for merchant',
+            488 => 'invalid default callback',
+            489 => 'duplicate local invoice id',
+            490 => 'merchant disabled or misconfigured',
+            491 => 'too many settlement destinations',
+            492 => 'unprocessable request',
+            493 => 'error processing special request for other reasons like business restrictions',
+            494 => 'invalid payment_id for governmental payment',
+            495 => 'invalid referenceId in additionalData',
+            496 => 'invalid json in additionalData',
+            497 => 'invalid payment_id location',
+            571 => 'misconfiguration OR not yet processed',
+            572 => 'misconfiguration OR transaction status undetermined',
+            573 => 'misconfiguraed valid ips for configuration OR unable to request for verification due to an internal error',
+            574 => 'internal error in uthorization',
+            575 => 'no valid ibans found for merchant',
+            576 => 'internal error',
+            577 => 'internal error',
+            578 => 'no default sharing is defined for merchant',
+            579 => 'cant submit ibans with default sharing endpoint',
+            580 => 'error processing special request'
         ];
 
-        if (array_key_exists($status, $translations)) {
-            throw new PurchaseFailedException($translations[$status]);
-        }
-        throw new PurchaseFailedException('خطای ناشناخته ای رخ داده است.');
+        return $translations[(int) $status] ?? 'خطای ناشناخته ای رخ داده است.';
     }
 }

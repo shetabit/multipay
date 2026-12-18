@@ -4,6 +4,7 @@ namespace Shetabit\Multipay;
 
 use Ramsey\Uuid\Uuid;
 use Shetabit\Multipay\Traits\HasDetail;
+use Exception;
 
 class Invoice
 {
@@ -11,29 +12,28 @@ class Invoice
 
     /**
      * invoice's unique universal id (uuid)
-     *
-     * @var string
      */
-    protected $uuid;
+    protected string|int $uuid;
 
     /**
      * Amount
-     *
-     * @var int|float
      */
-    protected $amount = 0;
+    protected int|float|string $amount = 0;
 
     /**
      * invoice's transaction id
-     *
-     * @var string
      */
-    protected $transactionId;
+    protected string|int|null $transactionId = null;
 
     /**
-     * @var string
+     * invoice's reference id, which the gateway gives the payment when it is verified
      */
-    protected $driver;
+    protected string|int|null $referenceId = null;
+
+    /**
+     * Name of the driver the invoice is paid with.
+     */
+    protected string|null $driver = null;
 
     /**
      * Invoice constructor.
@@ -48,26 +48,23 @@ class Invoice
     /**
      * Set invoice uuid
      *
-     * @param $uuid|null
-     *
      * @throws \Exception
      */
-    public function uuid($uuid = null): static
+    public function uuid(string|int|null $uuid = null): static
     {
         if (empty($uuid)) {
             $uuid = Uuid::uuid4()->toString();
         }
 
         $this->uuid = $uuid;
+
         return $this;
     }
 
     /**
      * Get invoice uuid
-     *
-     * @return string
      */
-    public function getUuid()
+    public function getUuid(): string|int
     {
         return $this->uuid;
     }
@@ -75,17 +72,14 @@ class Invoice
     /**
      * Set the amount of invoice
      *
-     * @param $amount
-     *
-     * @return $this
-     *
      * @throws \Exception
      */
-    public function amount($amount): static
+    public function amount(mixed $amount): static
     {
         if (!is_numeric($amount)) {
-            throw new \Exception('Amount value should be a number (integer or float).');
+            throw new Exception('Amount value should be a number (integer or float).');
         }
+
         $this->amount = $amount;
 
         return $this;
@@ -93,23 +87,21 @@ class Invoice
 
     /**
      * Get the value of invoice
-     *
-     * @return int|float
      */
-    public function getAmount()
+    public function getAmount(): int|float|string
     {
         return $this->amount;
     }
 
     /**
-     * set transaction id
-     *
-     * @param $id
-     *
-     * @return $this
+     * Set the transaction id, which forgets the reference id of another transaction.
      */
-    public function transactionId($id): static
+    public function transactionId(string|int|null $id): static
     {
+        if ((string) $id !== (string) $this->transactionId) {
+            $this->referenceId = null;
+        }
+
         $this->transactionId = $id;
 
         return $this;
@@ -117,22 +109,34 @@ class Invoice
 
     /**
      * Get the value of transaction's id
-     *
-     * @return string
      */
-    public function getTransactionId()
+    public function getTransactionId(): string|int|null
     {
         return $this->transactionId;
     }
 
     /**
-     * Set the value of driver
-     *
-     * @param $driver
-     *
-     * @return $this
+     * Set the reference id the gateway gave the transaction, after its transaction id.
      */
-    public function via($driver): static
+    public function referenceId(string|int|null $id): static
+    {
+        $this->referenceId = $id;
+
+        return $this;
+    }
+
+    /**
+     * Get the value of the reference id
+     */
+    public function getReferenceId(): string|int|null
+    {
+        return $this->referenceId;
+    }
+
+    /**
+     * Set the value of driver
+     */
+    public function via(string $driver): static
     {
         $this->driver = $driver;
 
@@ -141,10 +145,8 @@ class Invoice
 
     /**
      * Get the value of driver
-     *
-     * @return string
      */
-    public function getDriver()
+    public function getDriver(): string|null
     {
         return $this->driver;
     }

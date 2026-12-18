@@ -11,29 +11,23 @@ use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class SEP extends Driver
 {
+    use HasIranCurrency;
+
     /**
      * SEP HTTP Client.
-     *
-     * @var object
      */
-    protected \GuzzleHttp\Client $client;
+    protected Client $client;
 
     /**
-     * Invoice
+     * The payment page the token response names in its X-IPG-Url header, if any.
      *
-     * @var Invoice
+     * SEP sends it for terminals on its neo-pg gateway, which expect the token there instead of at apiPaymentUrl.
      */
-    protected $invoice;
-
-    /**
-     * Driver settings
-     *
-     * @var object
-     */
-    protected $settings;
+    protected string|null $paymentUrl = null;
 
     /**
      * SEP constructor.
@@ -41,7 +35,7 @@ class SEP extends Driver
      *
      * @param $settings
      */
-    public function __construct(Invoice $invoice, $settings)
+    public function __construct(Invoice $invoice, array|object $settings)
     {
         $this->invoice($invoice);
         $this->settings = (object)$settings;
@@ -58,12 +52,12 @@ class SEP extends Driver
      * @throws PurchaseFailedException
      * @throws \SoapFault
      */
-    public function purchase()
+    public function purchase(): string|int|null
     {
         $data = [
             'action' => 'token',
             'TerminalId' => $this->settings->terminalId,
-            'Amount' => $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1), // convert to rial
+            'Amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'ResNum' => $this->invoice->getUuid(),
             'RedirectUrl' => $this->settings->callbackUrl,
             'CellNumber' => $this->invoice->getDetail('mobile') ?? '',
@@ -82,7 +76,7 @@ class SEP extends Driver
 
         $responseStatus = $response->getStatusCode();
 
-        if ($responseStatus != 200) { // if something has done in a wrong way
+        if ($responseStatus !== 200) { // if something has done in a wrong way
             $this->purchaseFailed(0);
         }
 
@@ -95,6 +89,7 @@ class SEP extends Driver
 
         // set transaction id
         $this->invoice->transactionId($responseData['token']);
+        $this->paymentUrl = $this->httpsUrl($response->getHeaderLine('X-IPG-Url'));
 
         // return the transaction's id
         return $this->invoice->getTransactionId();
@@ -105,7 +100,7 @@ class SEP extends Driver
      */
     public function pay(): RedirectionForm
     {
-        $payUrl = $this->settings->apiPaymentUrl;
+        $payUrl = $this->paymentUrl ?? $this->settings->apiPaymentUrl;
 
         return $this->redirectWithForm(
             $payUrl,
@@ -122,13 +117,12 @@ class SEP extends Driver
      *
      * @throws InvalidPaymentException
      * @throws \SoapFault
-     * @throws PurchaseFailedException
      */
     public function verify(): ReceiptInterface
     {
         $status = (int)Request::input('Status');
-        if ($status != 2) {
-            $this->purchaseFailed($status);
+        if ($status !== 2) {
+            throw new InvalidPaymentException($this->translateStatus($status), $status);
         }
 
         $data = [
@@ -136,7 +130,7 @@ class SEP extends Driver
             'TerminalNumber' => $this->settings->terminalId,
         ];
 
-        if ($this->invoice->getTransactionId() !== Request::input('ResNum')) {
+        if ($this->invoice->getTransactionId() !== Request::input('Token')) {
             $this->notVerified(-108);
         }
 
@@ -147,7 +141,7 @@ class SEP extends Driver
             ]
         );
 
-        if ($response->getStatusCode() != 200) {
+        if ($response->getStatusCode() !== 200) {
             $this->notVerified(0);
         }
 
@@ -160,7 +154,7 @@ class SEP extends Driver
 
         $transactionDetail = $responseData['TransactionDetail'];
 
-        $verifiedAmount = $this->invoice->getAmount() * ($this->settings->currency == 'T' ? 10 : 1);
+        $verifiedAmount = $this->convertAmountToRial($this->invoice->getAmount());
         if ($verifiedAmount !== $transactionDetail['AffectiveAmount']) {
             $this->notVerified(-107);
         }
@@ -184,8 +178,18 @@ class SEP extends Driver
             // between variable name in docs and actual returned values.
             'Amount' => $transactionDetail['OrginalAmount'],
         ]);
-        
+
         return $receipt;
+    }
+
+    /**
+     * The given url if it is a valid https url, null otherwise.
+     */
+    private function httpsUrl(string $url): string|null
+    {
+        $isHttps = strtolower((string) parse_url($url, PHP_URL_SCHEME)) === 'https';
+
+        return $isHttps && filter_var($url, FILTER_VALIDATE_URL) !== false ? $url : null;
     }
 
     /**
@@ -193,7 +197,7 @@ class SEP extends Driver
      *
      * @param $referenceId
      */
-    protected function createReceipt($referenceId): \Shetabit\Multipay\Receipt
+    protected function createReceipt(string|int $referenceId): Receipt
     {
         return new Receipt('saman', $referenceId);
     }
@@ -205,7 +209,15 @@ class SEP extends Driver
      *
      * @throws PurchaseFailedException
      */
-    protected function purchaseFailed($status)
+    protected function purchaseFailed(int|string|null $status) : never
+    {
+        throw new PurchaseFailedException($this->translateStatus($status), (int) $status);
+    }
+
+    /**
+     * The message of the error code of the token request, or of the status of the callback.
+     */
+    protected function translateStatus(int|string|null $status) : string
     {
         $translations = [
             1 => ' تراکنش توسط خریدار لغو شده است.',
@@ -218,12 +230,10 @@ class SEP extends Driver
             10 => 'توکن ارسال شده یافت نشد.',
             11 => 'با این شماره ترمینال فقط تراکنش های توکنی قابل پرداخت هستند.',
             12 => 'شماره ترمینال ارسال شده یافت نشد.',
+            21 => 'محدودیت های مدل چند حسابی رعایت نشده است.',
         ];
 
-        if (array_key_exists($status, $translations)) {
-            throw new PurchaseFailedException($translations[$status]);
-        }
-        throw new PurchaseFailedException('خطای ناشناخته ای رخ داده است.');
+        return $translations[(int) $status] ?? 'خطای ناشناخته ای رخ داده است.';
     }
 
     /**
@@ -233,15 +243,16 @@ class SEP extends Driver
      *
      * @throws InvalidPaymentException
      */
-    private function notVerified($status): void
+    private function notVerified(int|string|null $status): void
     {
         $translations = [
             -2 => ' تراکنش یافت نشد.',
             -6 => 'بیش از 30 دقیقه از زمان اجرای تراکنش گذشته است.',
-            2 => 'کاربر در بازه زمانی تعیین شده پاسخی ارسال نکرده است.',
-            -104 => 'پارامترهای ارسالی نامعتبر است.',
-            -105 => 'آدرس سرور پذیرنده نامعتبر است.',
-            -106 => 'رمز کارت 3 مرتبه اشتباه وارد شده است در نتیجه کارت غیر فعال خواهد شد.',
+            2 => 'درخواست تکراری می باشد.',
+            5 => 'تراکنش برگشت خورده می باشد.',
+            -104 => 'ترمینال ارسالی غیرفعال می باشد.',
+            -105 => 'ترمینال ارسالی در سیستم موجود نمی باشد.',
+            -106 => 'آدرس آی پی درخواستی غیر مجاز می باشد.',
             -107 => 'مبلغ برگشتی با مبلغ فاکتور همخوانی ندارد.',
             -108 => 'اطلاعات پرداخت با فاکتور همخوانی ندارد.',
         ];

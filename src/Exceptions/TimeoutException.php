@@ -2,6 +2,6 @@
 
 namespace Shetabit\Multipay\Exceptions;
 
-class TimeoutException extends PurchaseFailedException
+class TimeoutException extends InvalidPaymentException
 {
 }
