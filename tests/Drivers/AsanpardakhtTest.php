@@ -244,4 +244,25 @@ class AsanpardakhtTest extends DriverTestCase
             $this->assertCount(1, $this->server->requests());
         }
     }
+
+    public function testVerifyRefusesTheInvoiceOfTheCallbackWithoutATransactionId(): void
+    {
+        $this->fakeRequest(['invoice' => '3271625171']);
+
+        $this->server->queue([
+            $this->stubResponse([
+                'payGateTranID' => 987654,
+                'rrn' => '',
+                'refID' => 'another-token',
+                'cardNumber' => '',
+            ]),
+        ]);
+
+        try {
+            $this->driver()->verify();
+            $this->fail('A payment was verified without a transaction id.');
+        } catch (InvalidPaymentException) {
+            $this->assertCount(1, $this->server->requests());
+        }
+    }
 }

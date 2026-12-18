@@ -93,6 +93,7 @@ class Asanpardakht extends Driver
      * Verify payment
      *
      *
+     * @throws InvalidPaymentException
      * @throws PurchaseFailedException
      */
     public function verify(): ReceiptInterface
@@ -104,8 +105,7 @@ class Asanpardakht extends Driver
         }
 
         // the invoice number of the callback must belong to the transaction that is being verified
-        if ($this->invoice->getTransactionId() !== null
-            && (string) $this->localInvoiceId() !== (string) $this->invoice->getTransactionId()
+        if ((string) $this->localInvoiceId() !== (string) $this->invoice->getTransactionId()
             && (string) ($result['content']['refID'] ?? '') !== (string) $this->invoice->getTransactionId()
         ) {
             throw new InvalidPaymentException('the transaction of the callback does not belong to this payment');
