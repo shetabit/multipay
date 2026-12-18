@@ -85,22 +85,14 @@ $receipt = (new Payment($config))->via('bajet')
 
 The callback's `id`, `orderId`, and `status` are untrusted hints; the driver never
 uses them as proof of payment or as a substitute for the stored reference.
-It sends one `verify` request with the stored reference, without an inquiry
-first, and accepts the answer only when:
+It first calls inquiry and checks the reference, order (when supplied), and
+invoice amount. Only `SUCCESS` proceeds to final verification. `VERIFIED`
+raises `PreviouslyVerifiedException`; pending, failed, reversed, refunded or
+unknown states raise `InvalidPaymentException` without settling the transaction.
 
-- its `referenceId` is the stored reference, and its `orderId` is the `orderId`
-  detail of the invoice when the invoice has one;
-- its `status`, or its `finalStatus` when there is no `status`, is `success`,
-  `successful` or `completed`, in any case. `VERIFIED` raises
-  `PreviouslyVerifiedException`; a missing, empty or other status raises
-  `InvalidPaymentException`, whatever the amounts say;
-- it carries at least one of `amount`, `creditAmount` and `cashAmount`. The
-  `amount` must equal the invoice amount in API units, and so must
-  `creditAmount + cashAmount` when either of them is there (a missing one counts
-  as zero).
-
-The receipt contains the `orderId`, `status`, `finalStatus`, `amount`,
-`creditAmount` and `cashAmount` of the answer that are present, and `apiCurrency`.
+After verification, the driver checks the returned reference and order again,
+and requires `creditAmount + cashAmount` to equal the invoice amount in API units.
+The receipt contains `orderId`, `creditAmount`, `cashAmount`, and `apiCurrency`.
 
 **Call final verification within 15 minutes.** Bajet automatically reverses a
 payment that is not verified within the documented window. Fulfil the local
@@ -137,8 +129,9 @@ automatically retry order creation or settlement after a timeout or a network
 error. If order creation timed out before a reference was received, consult the
 provider using your local order ID.
 
-Authentication is lazy: every operation logs in first and uses its token for
-that operation only. No token is kept on the driver, cached across merchants or
+Authentication is lazy: every request to the gateway logs in first and uses its
+token for that request only, so `verify()` logs in once for the inquiry and once
+for the verification. No token is kept on the driver, cached across merchants or
 persisted to disk. When the gateway answers `401`, the driver logs in again and
 sends the same request once more; a `403` is not sent again. HTTP redirects are
 disabled, TLS verification stays on, and requests have 10-second connection and

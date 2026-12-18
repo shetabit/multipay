@@ -21,15 +21,10 @@ use Shetabit\Multipay\RedirectionForm;
 use UnitEnum;
 
 /**
- * Bajet credit payments, following the provider's WooCommerce API flow.
+ * Bajet credit payments (JETPAY merchant API).
  */
 class Bajet extends Driver implements Inquirable
 {
-    /**
-     * The statuses of a payment the gateway has settled, compared in lower case.
-     */
-    private const SUCCESS_STATUSES = ['success', 'successful', 'completed'];
-
     protected Client $client;
 
     public function __construct(Invoice $invoice, mixed $settings)
@@ -95,41 +90,36 @@ class Bajet extends Driver implements Inquirable
         try {
             $amount = $this->apiAmount();
             $referenceId = $this->text($this->invoice->getTransactionId());
-            $result = $this->authedRequest('verify', ['referenceId' => $referenceId]);
-            $this->checkIdentity($result, $referenceId);
-            $status = $result['status'] ?? $result['finalStatus'] ?? null;
-            if (!is_string($status)) {
-                throw new RuntimeException('Bajet returned an invalid payment status.');
-            }
-            $status = strtolower($status);
-            if ($status === 'verified') {
-                throw new PreviouslyVerifiedException('Bajet transaction was already verified.');
-            }
-            if (!in_array($status, self::SUCCESS_STATUSES, true)) {
-                throw new RuntimeException('Bajet transaction was not successfully verified.');
-            }
-            $hasAmount = array_key_exists('amount', $result);
-            $hasSplit = array_key_exists('creditAmount', $result) || array_key_exists('cashAmount', $result);
-            if (!$hasAmount && !$hasSplit) {
-                throw new RuntimeException('Bajet verification did not confirm the paid amount.');
-            }
-            if ($hasAmount && $this->integer($result['amount']) !== $amount) {
+            $payload = ['referenceId' => $referenceId];
+            $inquiry = $this->authedRequest('inquiry', $payload);
+            $this->checkIdentity($inquiry, $referenceId);
+            if ($this->integer($inquiry['amount'] ?? null) !== $amount) {
                 throw new RuntimeException('Bajet transaction amount does not match the invoice.');
             }
-            if ($hasSplit) {
-                $credit = $this->integer(array_key_exists('creditAmount', $result) ? $result['creditAmount'] : 0);
-                $cash = $this->integer(array_key_exists('cashAmount', $result) ? $result['cashAmount'] : 0);
-                if ($credit > $amount || $cash !== $amount - $credit) {
-                    throw new RuntimeException('Bajet paid amount does not match the invoice.');
-                }
+            if (($inquiry['finalStatus'] ?? null) === 'VERIFIED') {
+                throw new PreviouslyVerifiedException('Bajet transaction was already verified.');
+            }
+            if (($inquiry['finalStatus'] ?? null) !== 'SUCCESS') {
+                throw new RuntimeException('Bajet transaction is not ready for verification.');
             }
 
-            $details = array_intersect_key($result, array_flip([
-                'orderId', 'status', 'finalStatus', 'amount', 'creditAmount', 'cashAmount',
-            ]));
-            $details['apiCurrency'] = $this->settings->apiCurrency;
+            $result = $this->authedRequest('verify', $payload);
+            $this->checkIdentity($result, $referenceId);
+            if (($result['orderId'] ?? null) !== ($inquiry['orderId'] ?? null)) {
+                throw new RuntimeException('Bajet order does not match the inquiry.');
+            }
+            $credit = $this->integer($result['creditAmount'] ?? null);
+            $cash = $this->integer($result['cashAmount'] ?? null);
+            if ($credit > $amount || $cash !== $amount - $credit) {
+                throw new RuntimeException('Bajet paid amount does not match the invoice.');
+            }
 
-            return new Receipt('bajet', $referenceId)->detail($details);
+            return new Receipt('bajet', $referenceId)->detail([
+                'orderId' => $result['orderId'] ?? null,
+                'creditAmount' => $credit,
+                'cashAmount' => $cash,
+                'apiCurrency' => $this->settings->apiCurrency,
+            ]);
         } catch (RuntimeException $exception) {
             throw new InvalidPaymentException($exception->getMessage(), $exception->getCode());
         }

@@ -71,8 +71,7 @@ class BajetTest extends DriverTestCase
     private function verified(array $overrides = []): \GuzzleHttp\Psr7\Response
     {
         return $this->success(array_replace([
-            'referenceId' => 'ref-1', 'orderId' => 'order-1', 'status' => 'SUCCESS',
-            'creditAmount' => 8000, 'cashAmount' => 2000,
+            'referenceId' => 'ref-1', 'orderId' => 'order-1', 'creditAmount' => 8000, 'cashAmount' => 2000,
         ], $overrides));
     }
 
@@ -239,10 +238,10 @@ class BajetTest extends DriverTestCase
         ];
     }
 
-    public function testVerifyDirectlySettlesAndReturnsSplitAmounts(): void
+    public function testVerifyChecksInquiryBeforeSettlingAndReturnsSplitAmounts(): void
     {
         $driver = $this->bajet([], $this->invoice()->transactionId('ref-1')->detail('orderId', 'order-1'));
-        $this->fakeHttp($driver, [$this->auth(), $this->verified()]);
+        $this->fakeHttp($driver, [$this->auth(), $this->inquiryResponse(), $this->auth(), $this->verified()]);
         $receipt = $driver->verify();
         $this->assertSame('bajet', $receipt->getDriver());
         $this->assertSame('ref-1', $receipt->getReferenceId());
@@ -250,8 +249,9 @@ class BajetTest extends DriverTestCase
         $this->assertSame(8000, $receipt->getDetail('creditAmount'));
         $this->assertSame(2000, $receipt->getDetail('cashAmount'));
         $this->assertSame(IranCurrency::RIAL, $receipt->getDetail('apiCurrency'));
-        $this->assertSame(2, $this->requestCount());
-        foreach ([1 => 'verify'] as $index => $operation) {
+        $this->assertSame(4, $this->requestCount());
+        foreach ([1 => 'inquiry', 3 => 'verify'] as $index => $operation) {
+            $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/token', $index - 1);
             $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/'.$operation, $index);
             $this->assertSame(['referenceId' => 'ref-1'], $this->requestJson($index));
             $this->assertSame('Bearer test-token', $this->request($index)->getHeaderLine('Authorization'));
@@ -262,7 +262,7 @@ class BajetTest extends DriverTestCase
     {
         $this->fakeRequest(['id' => 'attacker-ref', 'orderId' => 'attacker-order', 'status' => 'true', 'amount' => 1]);
         $driver = $this->bajet([], $this->invoice()->transactionId('ref-1'));
-        $this->fakeHttp($driver, [$this->auth(), $this->verified()]);
+        $this->fakeHttp($driver, [$this->auth(), $this->inquiryResponse(), $this->auth(), $this->verified()]);
         $this->assertSame('ref-1', $driver->verify()->getReferenceId());
         $this->assertSame(['referenceId' => 'ref-1'], $this->requestJson(1));
     }
@@ -276,30 +276,30 @@ class BajetTest extends DriverTestCase
         $driver->verify();
     }
 
-    #[DataProvider('invalidDirectVerificationResults')]
-    public function testVerifyRejectsUnpaidOrMismatchedResponses(array $result): void
+    #[DataProvider('invalidInquiries')]
+    public function testVerifyRejectsUnpaidOrMismatchedTransactionsBeforeSettlement(array $result): void
     {
         $driver = $this->bajet([], $this->invoice()->transactionId('ref-1')->detail('orderId', 'order-1'));
         $this->fakeHttp($driver, [$this->auth(), $this->inquiryResponse($result)]);
         try {
             $driver->verify();
-            $this->fail('Invalid verification accepted.');
+            $this->fail('Invalid inquiry accepted.');
         } catch (InvalidPaymentException) {
             $this->assertSame(2, $this->requestCount());
         }
     }
 
-    public static function invalidDirectVerificationResults(): array
+    public static function invalidInquiries(): array
     {
         return [
             [['finalStatus' => 'PEND']], [['finalStatus' => 'FAILED']], [['finalStatus' => 'REVERSE']],
-            [['finalStatus' => 'REFUND']], [['finalStatus' => 'INIT']], [['finalStatus' => 'UNKNOWN']],
+            [['finalStatus' => 'REFUND']], [['finalStatus' => 'INIT']], [['finalStatus' => null]],
             [['referenceId' => 'other']], [['orderId' => 'other']], [['orderId' => null]],
             [['amount' => 1]], [['amount' => null]], [['amount' => true]],
         ];
     }
 
-    public function testPreviouslyVerifiedResponseIsNotReportedAsANewPayment(): void
+    public function testPreviouslyVerifiedIsReportedWithoutRepeatingSettlement(): void
     {
         $driver = $this->bajet([], $this->invoice()->transactionId('ref-1'));
         $this->fakeHttp($driver, [$this->auth(), $this->inquiryResponse(['finalStatus' => 'VERIFIED'])]);
@@ -310,8 +310,8 @@ class BajetTest extends DriverTestCase
     #[DataProvider('invalidVerifications')]
     public function testMalformedOrMismatchedSettlementCannotProduceAReceipt(array $result): void
     {
-        $driver = $this->bajet([], $this->invoice()->transactionId('ref-1')->detail('orderId', 'order-1'));
-        $this->fakeHttp($driver, [$this->auth(), $this->verified($result)]);
+        $driver = $this->bajet([], $this->invoice()->transactionId('ref-1'));
+        $this->fakeHttp($driver, [$this->auth(), $this->inquiryResponse(), $this->auth(), $this->verified($result)]);
         $this->expectException(InvalidPaymentException::class);
         $driver->verify();
     }
@@ -319,7 +319,7 @@ class BajetTest extends DriverTestCase
     public static function invalidVerifications(): array
     {
         return [
-            [['referenceId' => 'other']], [['orderId' => 'other']], [['creditAmount' => -1]],
+            [['referenceId' => 'other']], [['orderId' => 'other']], [['orderId' => null]], [['creditAmount' => -1]],
             [['creditAmount' => 11000]], [['creditAmount' => null]], [['cashAmount' => null]],
             [['cashAmount' => 1999]], [['cashAmount' => 1.5]], [['cashAmount' => []]],
         ];
@@ -411,7 +411,7 @@ class BajetTest extends DriverTestCase
     public function testVerificationErrorsUseInvalidPaymentException(): void
     {
         $driver = $this->bajet([], $this->invoice()->transactionId('ref-1'));
-        $this->fakeHttp($driver, [$this->auth(), $this->jsonResponse([
+        $this->fakeHttp($driver, [$this->auth(), $this->inquiryResponse(), $this->auth(), $this->jsonResponse([
             'status' => 400, 'success' => false, 'result' => ['error' => ['code' => 700007]],
         ], 400)]);
         $this->expectException(InvalidPaymentException::class);
@@ -449,58 +449,15 @@ class BajetTest extends DriverTestCase
         ], $this->requestJson(1));
     }
 
-    #[DataProvider('officialVerificationResults')]
-    public function testOfficialVerificationShapesDoNotRequireInquiry(array $result): void
-    {
-        $driver = $this->bajet([], $this->invoice()->transactionId('ref-1')->detail('orderId', 'order-1'));
-        $this->fakeHttp($driver, [$this->auth(), $this->jsonResponse([
-            'success' => true, 'result' => ['referenceId' => 'ref-1', 'orderId' => 'order-1'] + $result,
-        ])]);
-        $this->assertSame('ref-1', $driver->verify()->getReferenceId());
-        $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/verify', 1);
-        $this->assertSame(2, $this->requestCount());
-    }
-
-    public static function officialVerificationResults(): array
-    {
-        return [
-            [['status' => 'SUCCESS', 'amount' => 10000]], [['status' => 'successful', 'creditAmount' => 10000]],
-            [['status' => 'completed', 'cashAmount' => 10000]],
-            [['finalStatus' => 'SUCCESS', 'creditAmount' => 8000, 'cashAmount' => 2000]],
-        ];
-    }
-
     public function testVerifyRequiresTheOrderOfTheInvoiceInTheAnswer(): void
     {
         $driver = $this->bajet([], $this->invoice()->transactionId('ref-1')->detail('orderId', 'order-1'));
-        $this->fakeHttp($driver, [$this->auth(), $this->success([
-            'referenceId' => 'ref-1', 'status' => 'success', 'amount' => 10000,
+        $this->fakeHttp($driver, [$this->auth(), $this->inquiryResponse(), $this->auth(), $this->success([
+            'referenceId' => 'ref-1', 'creditAmount' => 8000, 'cashAmount' => 2000,
         ])]);
         $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('Bajet order does not match the invoice.');
         $driver->verify();
-    }
-
-    #[DataProvider('unconfirmedVerificationResults')]
-    public function testSuccessEnvelopeAloneIsNotProofOfPayment(array $result): void
-    {
-        $driver = $this->bajet([], $this->invoice()->transactionId('ref-1'));
-        $this->fakeHttp($driver, [$this->auth(), $this->success(['referenceId' => 'ref-1'] + $result)]);
-        $this->expectException(InvalidPaymentException::class);
-        $driver->verify();
-    }
-
-    public static function unconfirmedVerificationResults(): array
-    {
-        return [
-            [[]], [['creditAmount' => 0, 'cashAmount' => 0]],
-            [['status' => 'failed', 'creditAmount' => 10000]],
-            [['status' => 'pending']], [['status' => 'success', 'cashAmount' => 1]],
-            [['status' => []]], [['status' => 'unspecified', 'creditAmount' => 10000]],
-            [['status' => 'success']], [['finalStatus' => 'SUCCESS']],
-            [['creditAmount' => 10000]], [['cashAmount' => 10000]], [['amount' => 10000]],
-            [['status' => '', 'creditAmount' => 10000]],
-        ];
     }
 
     public function testUnauthorizedOrderRefreshesTokenAndRetriesTheSamePayloadOnce(): void
@@ -532,12 +489,12 @@ class BajetTest extends DriverTestCase
     public function testForbiddenOperationIsNotSentAgain(): void
     {
         $driver = $this->bajet([], $this->invoice()->transactionId('ref-1'));
-        $this->fakeHttp($driver, [$this->auth(), $this->response('', 403)]);
+        $this->fakeHttp($driver, [$this->auth(), $this->inquiryResponse(), $this->auth(), $this->response('', 403)]);
         try {
             $driver->verify();
             $this->fail('Forbidden verification accepted.');
         } catch (InvalidPaymentException $exception) {
-            $this->assertSame(2, $this->requestCount());
+            $this->assertSame(4, $this->requestCount());
             $this->assertSame(403, $exception->getCode());
         }
     }
@@ -546,13 +503,16 @@ class BajetTest extends DriverTestCase
     {
         $driver = $this->bajet();
         $this->fakeHttp($driver, [
-            $this->auth(), $this->order(), $this->success(['token' => 'second-token']), $this->verified(),
+            $this->auth(), $this->order(), $this->success(['token' => 'second-token']), $this->inquiryResponse(),
+            $this->success(['token' => 'third-token']), $this->verified(),
         ]);
         $driver->purchase();
         $driver->verify();
-        $this->assertSame(4, $this->requestCount());
+        $this->assertSame(6, $this->requestCount());
         $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/token', 2);
         $this->assertSame('Bearer second-token', $this->request(3)->getHeaderLine('Authorization'));
+        $this->assertRequestedUrl('https://bajet.example/api/v1/jetpay/token', 4);
+        $this->assertSame('Bearer third-token', $this->request(5)->getHeaderLine('Authorization'));
         $other = $this->bajet(['terminalId' => 'another-terminal']);
         $this->fakeHttp($other, [$this->auth(), $this->order()]);
         $other->purchase();
