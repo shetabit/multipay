@@ -2,6 +2,9 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Payping\Payping;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -129,30 +132,183 @@ class PaypingTest extends DriverTestCase
 
     public function testVerifyReturnsAReceiptWithTheReferenceIdOfTheCallback(): void
     {
-        $this->fakeRequest(['refid' => 'reference-1']);
+        $this->fakeRequest(['status' => '1', 'errorCode' => '', 'data' => $this->callbackData()]);
 
-        $driver = $this->driver(['merchantId' => 'payping-token']);
-        $this->fakeHttp($driver, [$this->jsonResponse(['cardNumber' => '6037****1234'])]);
+        $driver = $this->driver(['merchantId' => 'payping-token'], $this->paidInvoice());
+        $this->fakeHttp($driver, [$this->jsonResponse([
+            'amount' => 1000,
+            'cardNumber' => '6037****1234',
+            'clientRefId' => 'invoice-1',
+            'paymentRefId' => 1111004003,
+            'code' => 'payment-1',
+        ])]);
 
         $receipt = $driver->verify();
 
         $this->assertSame('payping', $receipt->getDriver());
-        $this->assertSame('reference-1', $receipt->getReferenceId());
+        $this->assertSame('1111004003', $receipt->getReferenceId());
         $this->assertSame('6037****1234', $receipt->getDetail('cardNumber'));
         $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
-        $this->assertSame('reference-1', $this->requestJson()['paymentRefId']);
+        $this->assertSame('bearer payping-token', $this->request()->getHeaderLine('Authorization'));
+        $this->assertSame(
+            ['paymentRefId' => 1111004003, 'paymentCode' => 'payment-1', 'amount' => 1000],
+            $this->requestJson()
+        );
     }
 
-    public function testVerifyFailsWithTheMessageOfTheGateway(): void
+    public function testVerifySendsTheAmountInToman(): void
     {
-        $this->fakeRequest(['refid' => 'reference-1']);
+        $this->fakeRequest(['data' => $this->callbackData()]);
 
-        $driver = $this->driver();
-        $this->fakeHttp($driver, [$this->jsonResponse(['error' => 'the payment was not found'], 404)]);
-
-        $this->expectException(InvalidPaymentException::class);
-        $this->expectExceptionMessage('the payment was not found');
+        $driver = $this->driver(['currency' => IranCurrency::RIAL], $this->paidInvoice(10000));
+        $this->fakeHttp($driver, [$this->jsonResponse([])]);
 
         $driver->verify();
+
+        $this->assertSame(1000, $this->requestJson()['amount']);
+    }
+
+    #[DataProvider('callbacks')]
+    public function testVerifyReadsTheReferenceIdOfTheCallback(array $callback, string|int $referenceId): void
+    {
+        $this->fakeRequest($callback);
+
+        $driver = $this->driver([], $this->paidInvoice());
+        $this->fakeHttp($driver, [$this->jsonResponse([])]);
+
+        $this->assertSame((string) $referenceId, $driver->verify()->getReferenceId());
+        $this->assertSame($referenceId, $this->requestJson()['paymentRefId']);
+    }
+
+    public static function callbacks(): array
+    {
+        return [
+            'the data of the callback' => [['data' => json_encode(['paymentRefId' => 1111004003])], 1111004003],
+            'data in another case' => [['data' => json_encode(['PaymentRefId' => 1111004003])], 1111004003],
+            'the refid of an older callback' => [['refid' => 'reference-1'], 'reference-1'],
+        ];
+    }
+
+    #[DataProvider('callbacksWithoutAReferenceId')]
+    public function testVerifyFailsWithoutAReferenceIdInTheCallback(array $callback): void
+    {
+        $this->fakeRequest($callback);
+
+        $driver = $this->driver([], $this->paidInvoice());
+        $this->fakeHttp($driver, [$this->jsonResponse([])]);
+
+        try {
+            $driver->verify();
+            $this->fail('The verification did not fail.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('پارامترهای بازگشتی از درگاه معتبر نیست', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
+    public static function callbacksWithoutAReferenceId(): array
+    {
+        return [
+            'no callback data' => [[]],
+            'a canceled payment' => [['status' => '0', 'data' => json_encode(['paymentCode' => 'payment-1'])]],
+            'data that is no json' => [['data' => 'not json']],
+            'data that is no string' => [['data' => ['paymentRefId' => 1111004003]]],
+        ];
+    }
+
+    public function testVerifyFailsWithoutTheTransactionIdOfThePayment(): void
+    {
+        $this->fakeRequest(['data' => $this->callbackData()]);
+
+        $driver = $this->driver([], new Invoice()->amount(1000));
+        $this->fakeHttp($driver, [$this->jsonResponse([])]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('The transaction id of the payment is missing.');
+
+        $driver->verify();
+    }
+
+    #[DataProvider('failedVerifications')]
+    public function testVerifyFailsWithTheMessageOfTheGateway(
+        int $status,
+        array|string $body,
+        string $message,
+        int $code
+    ): void {
+        $this->fakeRequest(['data' => $this->callbackData()]);
+
+        $driver = $this->driver([], $this->paidInvoice());
+        $response = is_array($body) ? $this->jsonResponse($body, $status) : $this->response($body, $status);
+        $this->fakeHttp($driver, [$response]);
+
+        try {
+            $driver->verify();
+            $this->fail('The verification did not fail.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame($message, $exception->getMessage());
+            $this->assertSame($code, $exception->getCode());
+        }
+    }
+
+    public static function failedVerifications(): array
+    {
+        return [
+            'the errors of the gateway' => [400, [
+                'title' => 'ValidationException',
+                'status' => 400,
+                'paypingTraceId' => '0HN50ATIAS006:00000002',
+                'metaData' => ['code' => 101, 'errors' => [
+                    ['message' => 'the amount is required'],
+                    ['message' => 'the payment code is required'],
+                ]],
+            ], 'the amount is required | the payment code is required', 101],
+            'the detail of the gateway' => [409, [
+                'title' => 'ConflictException',
+                'status' => 409,
+                'detail' => 'the payment is not paid',
+                'metaData' => ['code' => 121],
+            ], 'the payment is not paid', 121],
+            'a translated status code' => [503, '', 'سرور درگاه پرداخت در حال حاضر قادر به پاسخگویی نمی باشد', 503],
+        ];
+    }
+
+    public function testVerifyFailsWhenTheGatewayCanNotBeReached(): void
+    {
+        $this->fakeRequest(['data' => $this->callbackData()]);
+
+        $driver = $this->driver([], $this->paidInvoice());
+        $this->fakeHttp($driver, [new ConnectException('timed out', new Request('POST', 'verify'))]);
+
+        try {
+            $driver->verify();
+            $this->fail('The verification did not fail.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('ارتباط با درگاه پرداخت برقرار نشد.', $exception->getMessage());
+            $this->assertInstanceOf(ConnectException::class, $exception->getPrevious());
+        }
+    }
+
+    /**
+     * The `data` the gateway posts to the callback url after a successful payment.
+     */
+    private function callbackData() : string
+    {
+        return json_encode([
+            'clientRefId' => 'invoice-1',
+            'paymentCode' => 'payment-1',
+            'paymentRefId' => 1111004003,
+            'amount' => 1000,
+            'gatewayAmount' => 1010,
+            'cardNumber' => '6037****1234',
+        ]);
+    }
+
+    /**
+     * An invoice the gateway gave the payment code `payment-1`.
+     */
+    private function paidInvoice(int $amount = 1000) : Invoice
+    {
+        return new Invoice()->amount($amount)->transactionId('payment-1');
     }
 }
