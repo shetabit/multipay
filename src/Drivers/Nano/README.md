@@ -54,6 +54,37 @@ $payment->via('nano')->purchase($invoice, function ($driver, $transactionId) {
 `pay()` sends the payer to `paymentPageUrl` with `account`, `amount` (raw), `representative`, `order` and
 `callback`, for your page to show.
 
+## How the payer sets the representative
+
+Every Nano block carries the representative of its account, and a block may change it while it sends
+([block format](https://docs.nano.org/integration-guides/the-basics/#block-format)). Wallets such as Nault and
+Natrium build a send with the representative the account already has, though
+([Nault](https://github.com/Nault/Nault/blob/7a6c13639808/src/app/services/nano-block.service.ts#L205),
+[Natrium](https://github.com/appditto/natrium_wallet_flutter/blob/c2c2cde0f0d1/lib/network/account_service.dart#L486)).
+So with such a wallet, the payer:
+
+1. changes the representative of the paying account to `representative`: in Nault on the Representatives page, in
+   Natrium under Settings > Change Representative > Manual Entry, where it can be pasted or scanned from a QR code;
+2. sends exactly `amount` raw to `account`, a send that now carries that representative;
+3. changes the representative back to the one they had before.
+
+Your page can offer steps 1 and 2 as links and QR codes of the
+[Nano URI standard](https://docs.nano.org/integration-guides/the-basics/#uri-and-qr-code-standards):
+`nanorep:<representative>` and `nano:<account>?amount=<amount>`. Nault opens a `nanorep:` link on its
+Representatives page, with the representative filled in
+([source](https://github.com/Nault/Nault/blob/7a6c13639808/src/app/services/deeplink.service.ts#L51)).
+
+A payer who builds blocks themselves needs a single block: with the node's
+[`block_create`](https://docs.nano.org/commands/rpc-protocol/#block_create), a state block with `representative`,
+`destination` set to `account` and a `balance` that is `amount` lower than before is a send that carries the
+representative.
+
+Ask your page to remind the payer of step 3, and to note their current representative before step 1. Until a later
+block of the payer sets another one, their whole balance stays delegated to `representative`. Nobody holds the key of
+that account, so this weight never votes and no longer helps to secure the network; the funds themselves are not
+affected ([representatives](https://docs.nano.org/integration-guides/the-basics/#representatives)). The send block
+keeps its representative, so the payer can switch back right after the send.
+
 ## Verifying
 
 The callback names the send block with a `hash` parameter:
