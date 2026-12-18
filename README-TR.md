@@ -489,11 +489,15 @@ makbuz (receipt) döndürür.
 - **asanpardakht**: `verify()` ödemeyi zaten kesinleştirir. `reverse()` ve `cancel()`, referans kimliğini, yani ödeme
   geçidinin `payGateTranID` değerini kullanır.
 - **bajet**: `inquiry()` işlem kimliğini kullanır ve ödemeyi kesinleştirmez.
-- **digipay**: özellikler referans kimliğini (takip kodu) kullanır ve `type` ayrıntısına, yani ödeme geçidinin
-  callback'inize gönderdiği ticket türüne ihtiyaç duyar: `$payment->detail('type', $type)`. `reverse()`, işlem
-  kimliğini `providerId` olarak gönderir; işlem kimliği yoksa `providerId` ayrıntısını gönderir. `refund()` için
-  `providerId` ayrıntısı gereklidir. `deliver()` ayrıca `invoiceNumber`, `deliveryDate` (`Y-m-d`) ve `products`
-  ayrıntılarına ihtiyaç duyar ve yalnızca 5 ve 13 numaralı ticket türlerinde çalışır.
+- **digipay**: ödeme talebi oluşturmak için ödeme yapan kişinin cep telefonu numarası `phone`, `cellphone` veya
+  `mobile` ayrıntısında verilmelidir. `providerId` ayrıntısı satın alımın providerId değerini belirler; bu ayrıntı
+  yoksa faturanın uuid'si kullanılır. `verify()`, `providerId` ayrıntısını callback'teki takip koduyla birlikte
+  gönderir; bu ayrıntı yoksa callback'teki providerId'yi gönderir. Özellikler referans kimliğini (takip kodu)
+  kullanır ve `type` ayrıntısına, yani ödeme geçidinin callback'inize gönderdiği ticket türüne ihtiyaç duyar:
+  `$payment->detail('type', $type)`. `reverse()`, `providerId` ayrıntısını gönderir; bu ayrıntı yoksa işlem
+  kimliğini gönderir. `refund()` için `providerId` ayrıntısı gereklidir: satın alımın providerId'si değil, iadeye ait
+  ayrı bir kimlik. `deliver()` ayrıca `invoiceNumber`, `deliveryDate` (`Y-m-d`) ve `products` ayrıntılarına ihtiyaç
+  duyar ve yalnızca 5 ve 13 numaralı ticket türlerinde çalışır.
 - **snapppay**: ödemeyi doğrulamanın ardından kesinleştirin; kesinleştirmeden önce ödeme geri alınabilir.
   `update()`, ödeme talebi oluşturulurken olduğu gibi fatura tutarını ve `cartList` ayrıntısını, ayrıca isteğe bağlı
   `discountAmount` ve `externalSourceAmount` ayrıntılarını gönderir.

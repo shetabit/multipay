@@ -461,7 +461,7 @@ if ($payment->supports(Feature::INQUIRY)) {
 
 - **asanpardakht**：`verify()` 本身就会完成结算。`reverse()` 和 `cancel()` 使用参考 ID，也就是网关的 `payGateTranID`。
 - **bajet**：`inquiry()` 使用交易 ID，并且不会结算支付。
-- **digipay**：这些功能使用参考 ID（即追踪码，tracking code），并且需要 `type` 详情，也就是网关发送到你的回调中的 ticket 类型：`$payment->detail('type', $type)`。`reverse()` 会把交易 ID 作为 `providerId` 发送；没有交易 ID 时，则发送 `providerId` 详情。`refund()` 需要 `providerId` 详情。`deliver()` 还需要 `invoiceNumber`、`deliveryDate`（`Y-m-d`）和 `products` 详情，并且只适用于类型为 5 和 13 的 ticket。
+- **digipay**：下单需要付款人的手机号码，放在 `phone`、`cellphone` 或 `mobile` 详情中。`providerId` 详情用于设置这笔购买的 providerId；没有该详情时，使用账单的 uuid。`verify()` 会把 `providerId` 详情和回调中的追踪码一起发送；没有该详情时，则发送回调中的 providerId。这些功能使用参考 ID（即追踪码，tracking code），并且需要 `type` 详情，也就是网关发送到你的回调中的 ticket 类型：`$payment->detail('type', $type)`。`reverse()` 会发送 `providerId` 详情；没有该详情时，则把交易 ID 作为 `providerId` 发送。`refund()` 需要 `providerId` 详情：这是退款自己的 ID，而不是这笔购买的 providerId。`deliver()` 还需要 `invoiceNumber`、`deliveryDate`（`Y-m-d`）和 `products` 详情，并且只适用于类型为 5 和 13 的 ticket。
 - **snapppay**：支付验证之后需要进行结算；结算之前可以冲正。`update()` 会像下单时一样发送账单金额及其 `cartList` 详情，另外还会发送可选的 `discountAmount` 和 `externalSourceAmount` 详情。
 - **torobpay** 和 **xendit**：这些功能使用交易 ID。
 - **zarinpal**：在所有模式下，`inquiry()` 和 `reverse()` 都使用交易 ID（即支付的 authority）。Zarinpal 只允许在支付完成后 30 分钟内冲正，并且要求你的服务器 IP 地址已在 Zarinpal 后台的终端（terminal）上设置好。`inquiry()` 只报告支付的状态：切勿用它代替 `verify()`。
