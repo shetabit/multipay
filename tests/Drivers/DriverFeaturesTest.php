@@ -93,7 +93,7 @@ class DriverFeaturesTest extends TestCase
             ]],
             'torobpay' => ['torobpay', [Feature::INQUIRY, Feature::REVERSE, Feature::CANCEL]],
             'xendit' => ['xendit', [Feature::INQUIRY]],
-            'zarinpal' => ['zarinpal', []],
+            'zarinpal' => ['zarinpal', [Feature::INQUIRY, Feature::REVERSE]],
             'local' => ['local', []],
         ];
     }

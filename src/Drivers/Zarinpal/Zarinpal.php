@@ -2,19 +2,28 @@
 
 namespace Shetabit\Multipay\Drivers\Zarinpal;
 
+use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
+use RecursiveArrayIterator;
+use RecursiveIteratorIterator;
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\DriverInterface;
+use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Contracts\Reversible;
 use Shetabit\Multipay\Drivers\Zarinpal\Strategies\Normal;
 use Shetabit\Multipay\Drivers\Zarinpal\Strategies\Sandbox;
 use Shetabit\Multipay\Drivers\Zarinpal\Strategies\Zaringate;
 use Shetabit\Multipay\Exceptions\DriverNotFoundException;
+use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
+use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 
-class Zarinpal extends Driver
+class Zarinpal extends Driver implements Inquirable, Reversible
 {
     /**
      * Strategies map.
@@ -31,6 +40,11 @@ class Zarinpal extends Driver
     protected DriverInterface $strategy;
 
     /**
+     * HTTP client of the inquiry and reverse, which use the REST api in every mode.
+     */
+    protected Client $client;
+
+    /**
      * Zarinpal constructor.
      * Construct the class with the relevant settings.
      *
@@ -41,6 +55,7 @@ class Zarinpal extends Driver
         $this->invoice = $invoice;
         $this->settings = (object) $settings;
         $this->strategy = $this->getFreshStrategyInstance($this->invoice, $this->settings);
+        $this->client = new Client();
     }
 
     /**
@@ -77,6 +92,40 @@ class Zarinpal extends Driver
     }
 
     /**
+     * Ask the gateway for the state of the payment, which never replaces verify().
+     *
+     * @throws InvalidPaymentException
+     */
+    public function inquiry(): Inquiry
+    {
+        $authority = $this->requireTransactionId();
+        $data = $this->call($this->getInquiryUrl(), $authority);
+
+        $status = match ($data['status'] ?? null) {
+            'VERIFIED' => PaymentStatus::SETTLED,
+            'PAID' => PaymentStatus::PAID,
+            'IN_BANK' => PaymentStatus::PENDING,
+            'FAILED' => PaymentStatus::FAILED,
+            'REVERSED' => PaymentStatus::REVERSED,
+            default => PaymentStatus::UNKNOWN,
+        };
+
+        return new Inquiry('zarinpal', $status)->detail($data);
+    }
+
+    /**
+     * Reverse the payment, which the gateway allows within 30 minutes of the payment.
+     *
+     * @throws InvalidPaymentException
+     */
+    public function reverse(): ReceiptInterface
+    {
+        $authority = $this->requireTransactionId();
+
+        return new Receipt('zarinpal', $authority)->detail($this->call($this->getReverseUrl(), $authority));
+    }
+
+    /**
      * Get zarinpal payment's strategy according to config's mode.
      *
      * @param $settings
@@ -108,5 +157,117 @@ class Zarinpal extends Driver
     protected function getMode() : string
     {
         return strtolower($this->settings->mode);
+    }
+
+    /**
+     * Retrieve inquiry url, the one of the normal api in every mode but sandbox.
+     */
+    protected function getInquiryUrl(): string
+    {
+        return $this->getMode() === 'sandbox'
+            ? $this->settings->sandboxApiInquiryUrl
+            : $this->settings->apiInquiryUrl;
+    }
+
+    /**
+     * Retrieve reverse url, the one of the normal api in every mode but sandbox.
+     */
+    protected function getReverseUrl(): string
+    {
+        return $this->getMode() === 'sandbox'
+            ? $this->settings->sandboxApiReverseUrl
+            : $this->settings->apiReverseUrl;
+    }
+
+    /**
+     * Send the authority of the payment to the given url, and retrieve the data of the answer.
+     *
+     * @throws InvalidPaymentException
+     */
+    private function call(string $url, string|int $authority): array
+    {
+        try {
+            $response = $this->client->request('POST', $url, [
+                'json' => [
+                    'merchant_id' => $this->settings->merchantId,
+                    'authority' => (string) $authority,
+                ],
+                'headers' => [
+                    'Accept' => 'application/json',
+                    'Content-Type' => 'application/json',
+                ],
+                'http_errors' => false,
+            ]);
+        } catch (GuzzleException $exception) {
+            throw new InvalidPaymentException('خطا در ارتباط با درگاه زرین پال', 0, $exception);
+        }
+
+        $answer = json_decode($response->getBody()->getContents(), true);
+
+        if (!empty($answer['errors']) || ($answer['data']['code'] ?? null) !== 100) {
+            $code = $this->errorCode($answer);
+
+            throw new InvalidPaymentException($this->translateStatus($code), $code);
+        }
+
+        return $answer['data'];
+    }
+
+    /**
+     * Find the code of the error in a failed answer of the gateway.
+     */
+    private function errorCode(mixed $answer): int
+    {
+        $errors = $answer['errors'] ?? null;
+
+        if (isset($errors['code'])) {
+            return (int) $errors['code'];
+        }
+
+        // a validation error lists its code after its message: {"authority": ["Invalid authority.", "-54"]}
+        if (is_array($errors)) {
+            foreach (new RecursiveIteratorIterator(new RecursiveArrayIterator($errors)) as $value) {
+                if (is_numeric($value)) {
+                    return (int) $value;
+                }
+            }
+        }
+
+        return (int) ($answer['data']['code'] ?? 0);
+    }
+
+    /**
+     * Convert the code of an error to a readable message.
+     */
+    private function translateStatus(int $code): string
+    {
+        $translations = [
+            '-9' => 'خطای اعتبار سنجی - مقادیر ورودی ها را کنترل کنید!',
+            '-10' => 'ای پی و يا مرچنت كد پذيرنده صحيح نمی باشد',
+            '-11' => 'مرچنت کد فعال نیست لطفا با تیم پشتیبانی ما تماس بگیرید',
+            '-12' => 'تلاش بیش از حد در یک بازه زمانی کوتاه',
+            '-15' => 'ترمینال شما به حالت تعلیق در آمده با تیم پشتیبانی تماس بگیرید',
+            '-16' => 'سطح تاييد پذيرنده پايين تر از سطح نقره ای می باشد',
+            '-18' => 'دامنه callback با دامنه ثبت شده یکسان نمی باشد',
+            '-30' => 'اجازه دسترسی به تسویه اشتراکی شناور ندارید',
+            '-31' => 'حساب بانکی تسویه را به پنل اضافه کنید مقادیر وارد شده برای تسهیم صحيح نمی باشد',
+            '-32' => 'مقادیر وارد شده برای تسهیم صحيح نمی باشد',
+            '-33' => 'درصد های وارد شده صحيح نمی باشد',
+            '-34' => 'مبلغ از کل تراکنش بیشتر است',
+            '-35' => 'تعداد افراد دریافت کننده تسهیم بیش از حد مجاز است',
+            '-39' => 'Wages خطا دارد',
+            '-40' => 'پارامترهای اضافی نامعتبر، expire_in معتبر نیست',
+            '-50' => 'مبلغ پرداخت شده با مقدار مبلغ در وریفای متفاوت است',
+            '-51' => 'پرداخت ناموفق',
+            '-52' => 'خطای غیر منتظره با پشتیبانی تماس بگیرید',
+            '-53' => 'اتوریتی برای این مرچنت کد نیست',
+            '-54' => 'اتوریتی نامعتبر است',
+            '-60' => 'امکان ریورس کردن تراکنش با بانک وجود ندارد',
+            '-61' => 'تراکنش موفق نیست یا قبلا ریورس شده است',
+            '-62' => 'آی پی سرور برای درگاه تنظیم نشده است',
+            '-63' => 'حداکثر زمان (30 دقیقه) برای ریورس کردن این تراکنش منقضی شده است',
+        ];
+
+        return $translations[$code] ?? 'خطای ناشناخته رخ داده است';
     }
 }
