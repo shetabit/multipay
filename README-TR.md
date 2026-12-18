@@ -652,6 +652,32 @@ $payment->config(['wages' => [use Zarinpal documentation for values], 'key1' => 
               'ResNum4' => $someOtherValue,
               ]);
   ```
+- `jibit details`: jibit sürücüsü, ödeme talebiyle birlikte faturanın aşağıdaki ayrıntılarını gönderir; hepsi isteğe bağlıdır.
+  Jibit, hesabınız için etkinleştirmediği ödeme yapan kişi kontrollerini yok sayar.
+
+  ```php
+  // Send more about the payment to Jibit with the purchase.
+  $invoice->detail([
+      // The mobile number of the payer, filled in on the payment page. The `mobile` detail works too.
+      'payerMobileNumber' => '09120000000',
+      // Only a card of the owner of this mobile number can pay.
+      'checkPayerMobileNumber' => true,
+      // Only this card can pay. `payerCardNumbers` takes a list of cards instead.
+      'payerCardNumber' => '6037990000000000',
+      // Only a card of the owner of this national code can pay.
+      'payerNationalCode' => '0012345678',
+      // Paid on top of the amount, in the currency of the invoice: at most 15% of the amount.
+      'wage' => 50,
+      // Your id of the payer, at most 50 characters. The mobile number of the payer when missing.
+      'userIdentifier' => 'user-12',
+      // At most 256 characters. The description of the configuration when missing.
+      'description' => 'Order 12',
+      // Your own data, which Jibit keeps with the payment.
+      'additionalData' => ['orderId' => 12],
+      // The terminals to try first, in this order. With `autoSwitching` false, only these.
+      'switching' => ['terminalIds' => ['terminal-1', 'terminal-2'], 'autoSwitching' => false],
+  ]);
+  ```
 
 <a name="create-custom-drivers"></a>
 #### Özel sürücü oluşturma:
