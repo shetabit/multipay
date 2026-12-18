@@ -67,6 +67,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   coverage badge.
 
 ### Fixed
+- **SEP:** terminals on SEP's neo-pg gateway get their payment page in the `X-IPG-Url` header of the token response,
+  and expect the token there. The driver now sends the payer to that page, and keeps using `apiPaymentUrl` when the
+  header is missing, so existing configurations keep working. The messages of the verification result codes `2`,
+  `5`, `-104`, `-105` and `-106` and of the token error code `21` now follow SEP's documentation (v3.6).
 - **Asanpardakht:** the verification looks the transaction up with the local invoice id that the gateway sends back to
   the callback as `invoice`, instead of the RefID returned by the purchase, which the gateway refused with
   "400 bad request". A callback whose transaction has another RefID than the payment is refused.
