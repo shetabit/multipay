@@ -39,7 +39,7 @@ class RedirectionForm implements JsonSerializable, Stringable
      */
     public static function getDefaultViewPath() : string
     {
-        return dirname(__DIR__).'/resources/views/redirect-form.php';
+        return __DIR__.'/../resources/views/redirect-form.php';
     }
 
     /**

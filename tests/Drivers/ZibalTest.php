@@ -2,6 +2,7 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Zibal\Zibal;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
@@ -201,17 +202,27 @@ class ZibalTest extends DriverTestCase
         $this->driver()->verify();
     }
 
-    public function testVerifyReportsAnAlreadyVerifiedTransaction(): void
+    #[DataProvider('alreadyVerifiedExceptions')]
+    public function testVerifyReportsAnAlreadyVerifiedTransaction(string $exception): void
     {
         $this->fakeRequest(['success' => 1, 'trackId' => 1234567]);
 
         $driver = $this->driver();
         $this->fakeHttp($driver, [$this->jsonResponse(['result' => 201])]);
 
-        $this->expectException(PreviouslyVerifiedException::class);
+        $this->expectException($exception);
         $this->expectExceptionMessage('قبلا تایید شده');
+        $this->expectExceptionCode(201);
 
         $driver->verify();
+    }
+
+    public static function alreadyVerifiedExceptions(): array
+    {
+        return [
+            'its own exception' => [PreviouslyVerifiedException::class],
+            'an invalid payment, which the documented handler catches' => [InvalidPaymentException::class],
+        ];
     }
 
     public function testVerifyFailsWhenTheGatewayReportsAnError(): void

@@ -75,7 +75,7 @@ class Gooyapay extends Driver
         $amount = intval(ceil($this->convertAmountToToman($this->invoice->getAmount())));
 
 
-        $orderId = crc32($this->invoice->getUuid());
+        $orderId = $this->numericUuid();
         if (!empty($details['orderId'])) {
             $orderId = $details['orderId'];
         } elseif (!empty($details['order_id'])) {

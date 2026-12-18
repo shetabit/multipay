@@ -2,7 +2,9 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Daracard\Daracard;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Tests\Support\StubServer;
@@ -78,14 +80,14 @@ class DaracardTest extends DriverTestCase
         $this->assertSame(json_encode($response), $driver->amount(1000)->purchase());
     }
 
-    public function testPurchaseTurnsTheUuidOfTheInvoiceIntoANumber(): void
+    public function testPurchaseKeepsTheUuidOfTheInvoice(): void
     {
         $this->server->queue([$this->stubResponse(['ResultData' => ['PurchaseToken' => 'token-1']])]);
 
-        $driver = $this->driver();
+        $driver = $this->driver([], (new Invoice)->uuid('order-1'));
         $driver->amount(1000)->purchase();
 
-        $this->assertMatchesRegularExpression('/^\d+$/', (string) $driver->getInvoice()->getUuid());
+        $this->assertSame('order-1', $driver->getInvoice()->getUuid());
     }
 
     public function testPurchaseFailsWhenTheGatewayRefusesTheRequest(): void
@@ -148,19 +150,31 @@ class DaracardTest extends DriverTestCase
         $this->assertSame(['Token' => 'token-1'], json_decode($request['body'], true));
     }
 
-    public function testVerifyFailsWithTheMessageOfTheGateway(): void
+    #[DataProvider('refusedVerifications')]
+    public function testVerifyFailsWithTheMessageOfTheGateway(array $answer, string $message, int $code): void
     {
         $this->fakeRequest(['Token' => 'token-1']);
 
-        $this->server->queue([
-            $this->stubResponse(['resultCode' => -1, 'resultMessage' => 'the token is not valid']),
-        ]);
+        $this->server->queue([$this->stubResponse($answer)]);
 
         $driver = $this->driver();
 
-        $this->expectException(PurchaseFailedException::class);
-        $this->expectExceptionMessage('the token is not valid');
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage($message);
+        $this->expectExceptionCode($code);
 
         $driver->verify();
+    }
+
+    public static function refusedVerifications(): array
+    {
+        return [
+            'message of the gateway' => [
+                ['resultCode' => -1, 'resultMessage' => 'the token is not valid'],
+                'the token is not valid',
+                -1,
+            ],
+            'silent gateway' => [['resultCode' => 5], 'خطای ناشناخته ای رخ داده است.', 5],
+        ];
     }
 }

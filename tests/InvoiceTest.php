@@ -81,6 +81,37 @@ class InvoiceTest extends TestCase
         $this->assertSame('transaction-1', $invoice->getTransactionId());
     }
 
+    public function testReferenceIdIsNullByDefault(): void
+    {
+        $this->assertNull((new Invoice)->getReferenceId());
+    }
+
+    public function testReferenceIdCanBeSet(): void
+    {
+        $invoice = new Invoice;
+
+        $this->assertSame($invoice, $invoice->referenceId('reference-1'));
+        $this->assertSame('reference-1', $invoice->getReferenceId());
+    }
+
+    public function testAnotherTransactionIdForgetsTheReferenceId(): void
+    {
+        $invoice = (new Invoice)->transactionId('transaction-1')->referenceId('reference-1');
+
+        $invoice->transactionId('transaction-2');
+
+        $this->assertNull($invoice->getReferenceId());
+    }
+
+    public function testTheSameTransactionIdKeepsTheReferenceId(): void
+    {
+        $invoice = (new Invoice)->transactionId(1234)->referenceId('reference-1');
+
+        $invoice->transactionId('1234');
+
+        $this->assertSame('reference-1', $invoice->getReferenceId());
+    }
+
     public function testDriverIsNullByDefault(): void
     {
         $this->assertNull((new Invoice)->getDriver());

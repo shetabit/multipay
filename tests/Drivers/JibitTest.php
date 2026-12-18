@@ -156,6 +156,18 @@ class JibitTest extends DriverTestCase
         $this->assertSame('/purchases?purchaseId=purchase-1', $requests[2]['uri']);
     }
 
+    public function testVerifyFailsWhenTheAuthenticationIsRefused(): void
+    {
+        $this->server->queue([$this->stubResponse(['errors' => [['code' => 'security.auth_failed']]])]);
+
+        $driver = $this->driver([], (new Invoice)->transactionId('purchase-1'));
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('Token generation encoutered an error.');
+
+        $driver->verify();
+    }
+
     public function testVerifyFailsWhenThePaymentWasNotSuccessful(): void
     {
         $this->server->queue([
