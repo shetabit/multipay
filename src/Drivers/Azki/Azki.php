@@ -5,6 +5,7 @@ namespace Shetabit\Multipay\Drivers\Azki;
 use GuzzleHttp\Client;
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
@@ -30,12 +31,12 @@ class Azki extends Driver
 
     protected string|null $paymentUrl = null;
 
-    public function getPaymentUrl(): string
+    private function getPaymentUrl(): string
     {
         return $this->paymentUrl;
     }
 
-    public function setPaymentUrl(string $paymentUrl): void
+    private function setPaymentUrl(string $paymentUrl): void
     {
         $this->paymentUrl = $paymentUrl;
     }
@@ -86,7 +87,7 @@ class Azki extends Driver
             'items'         => $details['items'],
         ];
 
-        $response = $this->ApiCall($data, $signature, $url);
+        $response = $this->apiCall($data, $signature, $url, PurchaseFailedException::class);
 
         // set transaction's id
         $this->invoice->transactionId($response['ticket_id']);
@@ -116,7 +117,7 @@ class Azki extends Driver
             $this->verifyFailed($paymentStatus);
         }
 
-        $this->VerifyTransaction();
+        $this->verifyTransaction();
 
         return $this->createReceipt($this->invoice->getTransactionId());
     }
@@ -175,11 +176,17 @@ class Azki extends Driver
     }
 
     /**
-     * @param       $signature
-     * @param       $url
+     * @param class-string<PurchaseFailedException|InvalidPaymentException> $exception thrown when the gateway refuses
+     *
+     * @throws PurchaseFailedException|InvalidPaymentException
      */
-    public function ApiCall(array $data, string $signature, string $url, string $request_method = 'POST') : mixed
-    {
+    private function apiCall(
+        array $data,
+        string $signature,
+        string $url,
+        string $exception,
+        string $request_method = 'POST'
+    ) : mixed {
         $response = $this
             ->client
             ->request(
@@ -197,23 +204,19 @@ class Azki extends Driver
             );
 
         $response_array = json_decode($response->getBody()->getContents(), true);
+        $status = $response_array['rsCode'] ?? null;
 
-
-        if ($response->getStatusCode() !== 200 || $response_array['rsCode'] != self::SUCCESSFUL) {
-            $this->purchaseFailed($response_array['rsCode']);
+        if ($response->getStatusCode() !== 200 || $status != self::SUCCESSFUL) {
+            throw new $exception($this->translateStatus($status), (int) $status);
         }
 
         return $response_array['result'];
     }
 
     /**
-     * Trigger an exception
-     *
-     * @param $status
-     *
-     * @throws PurchaseFailedException
+     * The message of the result code the gateway answered a request with.
      */
-    protected function purchaseFailed(int|string|null $status) : never
+    protected function translateStatus(int|string|null $status) : string
     {
         $translations = [
             '1'  => 'Internal Server Error',
@@ -237,10 +240,7 @@ class Azki extends Driver
             '60' => 'Transaction must be in verified state',
         ];
 
-        if (array_key_exists($status, $translations)) {
-            throw new PurchaseFailedException($translations[$status]);
-        }
-        throw new PurchaseFailedException('خطای ناشناخته ای رخ داده است.');
+        return $translations[(int) $status] ?? 'خطای ناشناخته ای رخ داده است.';
     }
 
     private function getPaymentStatus() : mixed
@@ -257,7 +257,7 @@ class Azki extends Driver
             'ticket_id' => $this->invoice->getTransactionId(),
         ];
 
-        return $this->ApiCall($data, $signature, $url)['status'];
+        return $this->apiCall($data, $signature, $url, InvalidPaymentException::class)['status'];
     }
 
 
@@ -266,7 +266,7 @@ class Azki extends Driver
      *
      * @param $status
      *
-     * @throws PurchaseFailedException
+     * @throws InvalidPaymentException
      */
     protected function verifyFailed(int|string|null $status) : never
     {
@@ -283,9 +283,9 @@ class Azki extends Driver
         ];
 
         if (array_key_exists($status, $translations)) {
-            throw new PurchaseFailedException('تراکنش در وضعیت ' . $translations[$status] . ' است.');
+            throw new InvalidPaymentException('تراکنش در وضعیت ' . $translations[$status] . ' است.', (int) $status);
         }
-        throw new PurchaseFailedException('خطای ناشناخته ای رخ داده است.');
+        throw new InvalidPaymentException('خطای ناشناخته ای رخ داده است.', (int) $status);
     }
 
     /**
@@ -298,7 +298,7 @@ class Azki extends Driver
         return new Receipt('azki', $referenceId);
     }
 
-    private function VerifyTransaction() : mixed
+    private function verifyTransaction() : mixed
     {
         $sub_url = self::subUrls['verify'];
         $url     = $this->settings->apiPaymentUrl . $sub_url;
@@ -312,6 +312,6 @@ class Azki extends Driver
             'ticket_id' => $this->invoice->getTransactionId(),
         ];
 
-        return $this->ApiCall($data, $signature, $url);
+        return $this->apiCall($data, $signature, $url, InvalidPaymentException::class);
     }
 }

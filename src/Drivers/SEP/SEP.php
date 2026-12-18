@@ -117,13 +117,12 @@ class SEP extends Driver
      *
      * @throws InvalidPaymentException
      * @throws \SoapFault
-     * @throws PurchaseFailedException
      */
     public function verify(): ReceiptInterface
     {
         $status = (int)Request::input('Status');
         if ($status !== 2) {
-            $this->purchaseFailed($status);
+            throw new InvalidPaymentException($this->translateStatus($status), $status);
         }
 
         $data = [
@@ -212,6 +211,14 @@ class SEP extends Driver
      */
     protected function purchaseFailed(int|string|null $status) : never
     {
+        throw new PurchaseFailedException($this->translateStatus($status), (int) $status);
+    }
+
+    /**
+     * The message of the error code of the token request, or of the status of the callback.
+     */
+    protected function translateStatus(int|string|null $status) : string
+    {
         $translations = [
             1 => ' تراکنش توسط خریدار لغو شده است.',
             2 => 'پرداخت با موفقیت انجام شد.',
@@ -226,10 +233,7 @@ class SEP extends Driver
             21 => 'محدودیت های مدل چند حسابی رعایت نشده است.',
         ];
 
-        if (array_key_exists($status, $translations)) {
-            throw new PurchaseFailedException($translations[$status]);
-        }
-        throw new PurchaseFailedException('خطای ناشناخته ای رخ داده است.');
+        return $translations[(int) $status] ?? 'خطای ناشناخته ای رخ داده است.';
     }
 
     /**

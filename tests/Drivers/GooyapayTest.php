@@ -54,6 +54,16 @@ class GooyapayTest extends DriverTestCase
         $this->assertSame($this->settings()['callbackUrl'], $body['CallbackURL']);
     }
 
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsTheInvoiceIdByDefault(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid(1234));
+        $this->fakeHttp($driver, [$this->jsonResponse(['Status' => 100, 'Authority' => 'authority-1'])]);
+
+        $driver->amount(1000)->purchase();
+
+        $this->assertSame(1234, $this->requestJson()['InvoiceID']);
+    }
+
     public function testPurchaseSendsTheAmountInToman(): void
     {
         $driver = $this->driver(['currency' => IranCurrency::RIAL]);

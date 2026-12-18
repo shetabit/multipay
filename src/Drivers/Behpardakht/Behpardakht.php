@@ -191,7 +191,7 @@ class Behpardakht extends Driver
             'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'localDate' => Carbon::now()->format('Ymd'),
             'localTime' => Carbon::now()->format('Gis'),
-            'orderId' => crc32($this->invoice->getUuid()),
+            'orderId' => $this->numericUuid(),
             'additionalData' => $description,
             'payerId' => $payerId
         ];

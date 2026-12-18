@@ -46,6 +46,16 @@ class PnaTest extends DriverTestCase
         $this->assertSame(10000, $this->requestJson()['Amount']);
     }
 
+    public function testPurchaseSendsTheUuidOfTheInvoiceAsTheOrderId(): void
+    {
+        $driver = $this->driver([], (new Invoice)->uuid(1234));
+        $this->fakeHttp($driver, [$this->jsonResponse(['status' => 0, 'token' => 'token-1'])]);
+
+        $driver->amount(1000)->purchase();
+
+        $this->assertSame('1234', $this->requestJson()['OrderId']);
+    }
+
     public function testPurchaseSendsTheDetailsOfTheInvoice(): void
     {
         $driver = $this->driver(['currency' => IranCurrency::RIAL]);

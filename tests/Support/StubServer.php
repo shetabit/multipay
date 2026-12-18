@@ -9,9 +9,9 @@ use RuntimeException;
  *
  * Most drivers talk to their gateway through the HTTP client in their `$client`
  * property, which the tests can simply replace. The remaining ones build their
- * client inside the method that uses it, use cURL directly or already talk to the
- * gateway while they are being constructed. Those drivers are pointed at this
- * server instead, by overwriting the gateway URLs in their settings.
+ * client inside the method that uses it or use cURL directly. Those drivers are
+ * pointed at this server instead, by overwriting the gateway URLs in their
+ * settings. It also shows that a driver sends nothing while it is being constructed.
  *
  * The server runs in a separate process, so the queue and the recorded requests
  * are exchanged through files.
