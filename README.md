@@ -358,8 +358,9 @@ catch them first to tell them apart:
 
 - `PreviouslyVerifiedException`: the gateway verified the payment before, for example when the payer reloads the
   callback page (bajet, nano, novinopay, payping and zibal).
-- `TimeoutException`: the gateway did not answer, so it is unknown whether it verified the payment (snapppay), or the
-  Nano network has not confirmed the payment yet (nano).
+- `TimeoutException`: the gateway did not answer, so it is unknown whether it verified the payment (snapppay), the
+  gateway is still verifying the payment and asks you to verify it again (payping), or the Nano network has not
+  confirmed the payment yet (nano).
 
 #### Optional features
 
@@ -480,11 +481,15 @@ in its details.
 - **digipay**: the purchase needs the mobile number of the payer in the `phone`, `cellphone` or `mobile` detail. The
   `providerId` detail sets the providerId of the purchase, which is the uuid of the invoice without it. `verify()`
   sends the `providerId` detail with the tracking code of the callback, or the providerId of the callback when there
-  is no such detail. The features use the reference id (the tracking code) and need the `type` detail, the type of
-  the ticket that the gateway sends to your callback: `$payment->detail('type', $type)`. `reverse()` sends the
-  `providerId` detail, or the transaction id when there is no such detail. `refund()` needs the `providerId` detail:
-  an id of its own for the refund, not the providerId of the purchase. `deliver()` also needs the `invoiceNumber`,
-  `deliveryDate` (`Y-m-d`) and `products` details, and works for tickets of type 5 and 13 only.
+  is no such detail. It needs the amount of the invoice: a callback of another amount is not verified, so Digipay
+  reverses its payment after 3 minutes, and an answer of another amount throws too, although Digipay verified that
+  payment, which then has to be refunded. The features use the reference id (the tracking code) and need the `type`
+  detail, the type of the ticket that the gateway sends to your callback: `$payment->detail('type', $type)`.
+  `reverse()` sends the `providerId` detail, or the transaction id when there is no such detail. `refund()` needs the
+  `providerId` detail: an id of its own for the refund, not the providerId of the purchase. `deliver()` also needs
+  the `invoiceNumber`, `deliveryDate` and `products` details, and works for tickets of type 5 and 13 only.
+  `deliveryDate` is a `DateTimeInterface`, or a `Y-m-d` date that takes the time of the request; Digipay gets it in
+  epoch milliseconds.
 - **snapppay**: settle a payment after its verification; before that, it can be reversed. `update()` sends the
   amount of the invoice and its `cartList` detail, like the purchase does, and the optional `discountAmount` and
   `externalSourceAmount` details.
@@ -492,7 +497,9 @@ in its details.
   `cancel()` the payment. `update()` can only lower the amount, and refuses an order with a discount: it sends the
   amount of the invoice and its `cartItems` detail, like the purchase does. The purchase needs the `address`,
   `postalCode`, `customer_full_name`, `city`, `province` and `registration_phone_number` keys of the `optionalField`
-  detail, which also takes the optional `discountAmount` and `externalSourceAmount`.
+  detail, which also takes the optional `discountAmount` and `externalSourceAmount`. `inquiry()` reports the
+  `REVERT` status of TorobPay as `PaymentStatus::FAILED`, because TorobPay reports a failed, a reverted and a
+  canceled order alike.
 - **xendit**: the features use the transaction id.
 - **zarinpal**: `inquiry()` and `reverse()` use the transaction id (the authority of the payment), in every mode.
   Zarinpal reverses a payment only within 30 minutes of the payment, and only when the IP address of your server is

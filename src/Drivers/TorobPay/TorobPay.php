@@ -207,8 +207,8 @@ class TorobPay extends Driver implements
             'PENDING' => PaymentStatus::PENDING,
             'VERIFY' => PaymentStatus::VERIFIED,
             'SETTLE' => PaymentStatus::SETTLED,
-            'REVERT' => PaymentStatus::REVERSED,
-            'CANCEL' => PaymentStatus::CANCELED,
+            // a failed, a reverted and a canceled order alike
+            'REVERT' => PaymentStatus::FAILED,
             default => PaymentStatus::UNKNOWN,
         };
 

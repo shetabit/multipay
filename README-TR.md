@@ -369,7 +369,8 @@ vardır; bunları ayırt edebilmek için önce bu ikisini yakalayın:
 - `PreviouslyVerifiedException`: ödeme geçidi ödemeyi daha önce doğrulamıştır; örneğin ödeme yapan kişi callback
   sayfasını yeniden yüklediğinde (bajet, nano, novinopay, payping ve zibal).
 - `TimeoutException`: ödeme geçidi yanıt vermemiştir, bu yüzden ödemeyi doğrulayıp doğrulamadığı bilinmez (snapppay);
-  ya da Nano ağı ödemeyi henüz onaylamamıştır (nano).
+  ödeme geçidi ödemeyi hâlâ doğrulamaktadır ve sizden onu yeniden doğrulamanızı ister (payping); ya da Nano ağı ödemeyi
+  henüz onaylamamıştır (nano).
 
 <a name="optional-features"></a>
 #### İsteğe bağlı özellikler
@@ -494,12 +495,16 @@ makbuz (receipt) döndürür.
 - **digipay**: ödeme talebi oluşturmak için ödeme yapan kişinin cep telefonu numarası `phone`, `cellphone` veya
   `mobile` ayrıntısında verilmelidir. `providerId` ayrıntısı satın alımın providerId değerini belirler; bu ayrıntı
   yoksa faturanın uuid'si kullanılır. `verify()`, `providerId` ayrıntısını callback'teki takip koduyla birlikte
-  gönderir; bu ayrıntı yoksa callback'teki providerId'yi gönderir. Özellikler referans kimliğini (takip kodu)
-  kullanır ve `type` ayrıntısına, yani ödeme geçidinin callback'inize gönderdiği ticket türüne ihtiyaç duyar:
-  `$payment->detail('type', $type)`. `reverse()`, `providerId` ayrıntısını gönderir; bu ayrıntı yoksa işlem
-  kimliğini gönderir. `refund()` için `providerId` ayrıntısı gereklidir: satın alımın providerId'si değil, iadeye ait
-  ayrı bir kimlik. `deliver()` ayrıca `invoiceNumber`, `deliveryDate` (`Y-m-d`) ve `products` ayrıntılarına ihtiyaç
-  duyar ve yalnızca 5 ve 13 numaralı ticket türlerinde çalışır.
+  gönderir; bu ayrıntı yoksa callback'teki providerId'yi gönderir. `verify()` faturanın tutarına ihtiyaç duyar:
+  başka tutarda bir callback doğrulanmaz, bu yüzden Digipay o ödemeyi 3 dakika sonra geri alır; başka tutarda bir
+  yanıt da istisna fırlatır, ancak Digipay o ödemeyi doğrulamıştır ve tutarının iade edilmesi gerekir. Özellikler
+  referans kimliğini (takip kodu) kullanır ve `type` ayrıntısına, yani ödeme geçidinin callback'inize gönderdiği
+  ticket türüne ihtiyaç duyar: `$payment->detail('type', $type)`. `reverse()`, `providerId` ayrıntısını gönderir;
+  bu ayrıntı yoksa işlem kimliğini gönderir. `refund()` için `providerId` ayrıntısı gereklidir: satın alımın
+  providerId'si değil, iadeye ait ayrı bir kimlik. `deliver()` ayrıca `invoiceNumber`, `deliveryDate` ve `products`
+  ayrıntılarına ihtiyaç duyar ve yalnızca 5 ve 13 numaralı ticket türlerinde çalışır. `deliveryDate` bir
+  `DateTimeInterface` ya da isteğin saatini alan `Y-m-d` biçiminde bir tarihtir; Digipay bunu epoch milisaniyesi
+  olarak alır.
 - **snapppay**: ödemeyi doğrulamanın ardından kesinleştirin; kesinleştirmeden önce ödeme geri alınabilir.
   `update()`, ödeme talebi oluşturulurken olduğu gibi fatura tutarını ve `cartList` ayrıntısını, ayrıca isteğe bağlı
   `discountAmount` ve `externalSourceAmount` ayrıntılarını gönderir.
@@ -508,7 +513,8 @@ makbuz (receipt) döndürür.
   ödeme talebi oluşturulurken olduğu gibi fatura tutarını ve `cartItems` ayrıntısını gönderir. Ödeme talebi,
   `optionalField` ayrıntısında `address`, `postalCode`, `customer_full_name`, `city`, `province` ve
   `registration_phone_number` anahtarlarını gerektirir; bu ayrıntı isteğe bağlı `discountAmount` ve
-  `externalSourceAmount` anahtarlarını da alır.
+  `externalSourceAmount` anahtarlarını da alır. `inquiry()`, TorobPay'in `REVERT` durumunu `PaymentStatus::FAILED`
+  olarak bildirir, çünkü TorobPay başarısız, geri alınmış ve iptal edilmiş bir siparişi aynı şekilde bildirir.
 - **xendit**: özellikler işlem kimliğini kullanır.
 - **zarinpal**: `inquiry()` ve `reverse()`, her modda işlem kimliğini (ödemenin authority değeri) kullanır.
   Zarinpal bir ödemeyi yalnızca ödemeden sonraki 30 dakika içinde ve yalnızca sunucunuzun IP adresi Zarinpal

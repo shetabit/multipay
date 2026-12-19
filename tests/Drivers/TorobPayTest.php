@@ -807,8 +807,8 @@ class TorobPayTest extends DriverTestCase
             'pending' => ['PENDING', PaymentStatus::PENDING],
             'verified' => ['VERIFY', PaymentStatus::VERIFIED],
             'settled' => ['SETTLE', PaymentStatus::SETTLED],
-            'reverted' => ['REVERT', PaymentStatus::REVERSED],
-            'canceled' => ['CANCEL', PaymentStatus::CANCELED],
+            'failed, reverted or canceled' => ['REVERT', PaymentStatus::FAILED],
+            'not documented' => ['CANCEL', PaymentStatus::UNKNOWN],
             'unknown' => ['SOMETHING-NEW', PaymentStatus::UNKNOWN],
         ];
     }

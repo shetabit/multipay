@@ -8,6 +8,7 @@ use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
@@ -71,7 +72,6 @@ class Payping extends Driver
      * @return string
      *
      * @throws PurchaseFailedException
-     * @throws \GuzzleHttp\Exception\GuzzleException
      */
     public function purchase(): string|int|null
     {
@@ -89,9 +89,8 @@ class Payping extends Driver
             'clientRefId' => $this->invoice->getUuid(),
         ];
 
-        $response = $this
-            ->client
-            ->request(
+        try {
+            $response = $this->client->request(
                 'POST',
                 $this->settings->apiPurchaseUrl,
                 [
@@ -103,15 +102,18 @@ class Payping extends Driver
                     'http_errors' => false,
                 ]
             );
+        } catch (GuzzleException $exception) {
+            throw new PurchaseFailedException('ارتباط با درگاه پرداخت برقرار نشد.', 0, $exception);
+        }
 
         $body = @json_decode($response->getBody()->getContents(), true);
         $statusCode = $response->getStatusCode();
 
         if ($statusCode !== 200) {
-            // some error has happened
-            $message = is_array($body) ? array_pop($body) : $this->convertStatusCodeToMessage($statusCode);
-
-            throw new PurchaseFailedException($message);
+            throw new PurchaseFailedException(
+                $this->errorMessage($body, $statusCode),
+                $this->errorCode($body) ?? $statusCode
+            );
         }
 
         $paymentCode = $this->extractResponseValue($body, 'paymentCode');
@@ -142,6 +144,7 @@ class Payping extends Driver
      *
      * @throws InvalidPaymentException
      * @throws PreviouslyVerifiedException
+     * @throws TimeoutException when the gateway is still verifying the payment
      */
     public function verify() : ReceiptInterface
     {
@@ -177,6 +180,11 @@ class Payping extends Driver
         $body = @json_decode($response->getBody()->getContents(), true);
 
         $statusCode = $response->getStatusCode();
+
+        // the gateway is still verifying the payment, and asks to verify it again
+        if ($statusCode === 202 || $statusCode === 502) {
+            throw new TimeoutException('عملیات تایید تراکنش در حال پردازش است. لطفا مجددا تلاش نمایید.', $statusCode);
+        }
 
         if ($statusCode !== 200) {
             $code = $this->errorCode($body);

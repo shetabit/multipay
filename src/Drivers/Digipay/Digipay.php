@@ -4,6 +4,7 @@
 namespace Shetabit\Multipay\Drivers\Digipay;
 
 use DateTime;
+use DateTimeInterface;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\RequestOptions;
@@ -154,6 +155,13 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
         $digipayTicketType = Request::input('type');
         $tracingId = Request::input('trackingCode');
         $providerId = $this->invoice->getDetail('providerId') ?? Request::input('providerId');
+        $amount = $this->convertAmountToRial($this->invoice->getAmount());
+        $callbackAmount = Request::input('amount');
+
+        // a payment of another amount stays unverified, and Digipay reverses it after 3 minutes
+        if ($callbackAmount !== null && $callbackAmount !== '' && !$this->isAmount($callbackAmount, $amount)) {
+            throw new InvalidPaymentException('مبلغ تراکنش با مبلغ فاکتور مطابقت ندارد');
+        }
 
         try {
             $response = $this->client->request(
@@ -182,6 +190,11 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
         if ($response->getStatusCode() !== 200 || ($body['result']['status'] ?? 0) != 0) {
             $message = $body['result']['message'] ?? 'تراکنش تایید نشد';
             throw new InvalidPaymentException($message, (int) $response->getStatusCode());
+        }
+
+        // the verified payment has to be of the amount of the invoice
+        if (!$this->isAmount($body['amount'] ?? null, $amount)) {
+            throw new InvalidPaymentException('مبلغ تراکنش تاییدشده با مبلغ فاکتور مطابقت ندارد');
         }
 
         return new Receipt('digipay', $body['trackingCode'])->detail($body);
@@ -287,8 +300,13 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
             throw new InvalidPaymentException('"deliveryDate" is required for this method.');
         }
 
-        if (!DateTime::createFromFormat('Y-m-d', $deliveryDate)) {
-            throw new InvalidPaymentException('"deliveryDate" must be a valid date with format Y-m-d.');
+        if (is_string($deliveryDate)) {
+            // a date without a time takes the time of the request
+            $deliveryDate = DateTime::createFromFormat('Y-m-d', $deliveryDate);
+        }
+
+        if (!$deliveryDate instanceof DateTimeInterface) {
+            throw new InvalidPaymentException('"deliveryDate" must be a DateTimeInterface or a Y-m-d date.');
         }
 
         if (empty($products = $this->invoice->getDetail('products'))) {
@@ -303,7 +321,8 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
 
         $answer = $this->call(self::DELIVER_URL, [
             'invoiceNumber' => $invoiceNumber,
-            'deliveryDate' => $deliveryDate,
+            // epoch milliseconds, as Digipay takes it
+            'deliveryDate' => (int) $deliveryDate->format('Uv'),
             'trackingCode' => $trackingCode,
             'products' => $products,
         ], 'خطا در هنگام درخواست برای تحویل کالا رخ داده است.');
@@ -355,7 +374,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        if ($response->getStatusCode() !== 200 || (isset($body['result']['code']) && $body['result']['code'] != 0)) {
+        if ($response->getStatusCode() !== 200 || ($body['result']['status'] ?? 0) != 0) {
             $message = $body['result']['message'] ?? 'خطا در هنگام درخواست برای دریافت تنظیمات مرجوعی رخ داده است.';
             throw new InvalidPaymentException($message, $response->getStatusCode());
         }
@@ -388,7 +407,7 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        if ($response->getStatusCode() !== 200 || (isset($body['result']['code']) && $body['result']['code'] != 0)) {
+        if ($response->getStatusCode() !== 200 || ($body['result']['status'] ?? 0) != 0) {
             $message = $body['result']['message'] ?? $failureMessage;
             throw new InvalidPaymentException($message, $response->getStatusCode());
         }
@@ -407,6 +426,14 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
     {
         return $this->invoice->getDetail('type')
             ?? throw new InvalidPaymentException('"type" is required for this method.');
+    }
+
+    /**
+     * Whether an amount the gateway reports, in rial, is the given amount.
+     */
+    private function isAmount(mixed $reported, int|float $amount): bool
+    {
+        return is_numeric($reported) && $reported == $amount;
     }
 
 

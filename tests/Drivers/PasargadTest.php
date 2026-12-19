@@ -2,6 +2,7 @@
 
 namespace Shetabit\Multipay\Tests\Drivers;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Pasargad\Pasargad;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -132,7 +133,7 @@ class PasargadTest extends DriverTestCase
     {
         $this->fakeRequest(['invoiceId' => 'invoice-1']);
 
-        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN], $this->purchasedInvoice());
         $this->fakeHttp($driver, [
             $this->jsonResponse(['resultCode' => 0, 'token' => 'the-token']),
             $this->jsonResponse([
@@ -162,6 +163,7 @@ class PasargadTest extends DriverTestCase
         $baseUrl = $this->settings()['baseUrl'];
 
         $this->assertRequestedUrl($baseUrl.'/api/payment/payment-inquiry', 1);
+        $this->assertSame(['invoiceId' => 'invoice-1'], $this->requestJson(1));
         $this->assertRequestedUrl($baseUrl.'/api/payment/confirm-transactions', 3);
         $this->assertSame(
             ['invoice' => 'invoice-1', 'urlId' => 'url-id-1'],
@@ -173,7 +175,7 @@ class PasargadTest extends DriverTestCase
     {
         $this->fakeRequest(['invoiceId' => 'invoice-1']);
 
-        $driver = $this->driver();
+        $driver = $this->driver([], $this->purchasedInvoice());
         $this->fakeHttp($driver, [$this->jsonResponse(['resultCode' => 401, 'resultMsg' => 'wrong credentials'])]);
 
         $this->expectException(InvalidPaymentException::class);
@@ -187,7 +189,7 @@ class PasargadTest extends DriverTestCase
     {
         $this->fakeRequest(['invoiceId' => 'invoice-1']);
 
-        $driver = $this->driver();
+        $driver = $this->driver([], $this->purchasedInvoice());
         $this->fakeHttp($driver, [
             $this->jsonResponse(['resultCode' => 0, 'token' => 'the-token']),
             $this->jsonResponse(['resultCode' => 0, 'data' => ['status' => 13022]]),
@@ -203,7 +205,7 @@ class PasargadTest extends DriverTestCase
     {
         $this->fakeRequest(['invoiceId' => 'invoice-1']);
 
-        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN], $this->purchasedInvoice());
         $this->fakeHttp($driver, [
             $this->jsonResponse(['resultCode' => 0, 'token' => 'the-token']),
             $this->jsonResponse(['resultCode' => 0, 'data' => ['status' => 0, 'amount' => 5000]]),
@@ -213,5 +215,84 @@ class PasargadTest extends DriverTestCase
         $this->expectExceptionMessage('Invalid amount');
 
         $driver->amount(1000)->verify();
+    }
+
+    public function testVerifyAcceptsTheInvoiceNumberThatThePurchaseGenerated(): void
+    {
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
+        $invoiceNumber = $driver->amount(1000)->purchase();
+        $this->fakeRequest(['invoiceId' => $invoiceNumber]);
+        $this->fakeHttp($driver, [
+            $this->jsonResponse(['resultCode' => 0, 'token' => 'the-token']),
+            $this->jsonResponse([
+                'resultCode' => 0,
+                'data' => [
+                    'status' => 0,
+                    'amount' => 10000,
+                    'url' => 'url-id-1',
+                    'transactionId' => 'transaction-1',
+                    'trackId' => 'track-1',
+                    'referenceNumber' => 'reference-1',
+                ],
+            ]),
+            $this->jsonResponse(['resultCode' => 0, 'token' => 'the-token']),
+            $this->jsonResponse(['resultCode' => 0, 'data' => ['maskedCardNumber' => '6037****1234']]),
+        ]);
+
+        $this->assertSame('transaction-1', $driver->verify()->getReferenceId());
+        $this->assertSame(['invoiceId' => $invoiceNumber], $this->requestJson(1));
+    }
+
+    #[DataProvider('callbacksOfAnotherInvoice')]
+    public function testVerifyRefusesTheCallbackOfAnotherInvoiceWithoutAskingTheGateway(array $callback): void
+    {
+        $this->fakeRequest($callback);
+
+        $driver = $this->driver([], $this->purchasedInvoice());
+        $this->fakeHttp($driver, []);
+
+        try {
+            $driver->amount(1000)->verify();
+            $this->fail('The callback of another invoice was verified.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame(
+                'شماره فاکتور بازگشتی از درگاه با شماره فاکتور پرداخت مطابقت ندارد.',
+                $exception->getMessage()
+            );
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
+    public static function callbacksOfAnotherInvoice(): array
+    {
+        return [
+            'another invoice' => [['invoiceId' => 'invoice-2']],
+            'no invoice' => [[]],
+            'a list of invoices' => [['invoiceId' => ['invoice-1']]],
+        ];
+    }
+
+    public function testVerifyFailsWithoutTheTransactionIdOfThePayment(): void
+    {
+        $this->fakeRequest(['invoiceId' => 'invoice-1']);
+
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        try {
+            $driver->amount(1000)->verify();
+            $this->fail('The verification did not fail.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('The transaction id of the payment is missing.', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
+    /**
+     * An invoice that was purchased with the invoice number "invoice-1".
+     */
+    private function purchasedInvoice(): Invoice
+    {
+        return new Invoice()->transactionId('invoice-1');
     }
 }

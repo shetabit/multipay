@@ -100,12 +100,20 @@ class Pasargad extends Driver
      */
     public function verify(): ReceiptInterface
     {
+        $invoiceNumber = (string) $this->requireTransactionId();
+        $invoiceId = Request::input('invoiceId');
+
+        // the callback has to be about the invoice number of the purchase
+        if (!is_scalar($invoiceId) || (string) $invoiceId !== $invoiceNumber) {
+            throw new InvalidPaymentException('شماره فاکتور بازگشتی از درگاه با شماره فاکتور پرداخت مطابقت ندارد.');
+        }
+
         $baseUrl = $this->settings->baseUrl;
 
         $invoiceInquiry = $this->request(
             $baseUrl.'/api/payment/payment-inquiry',
             [
-                'invoiceId' => Request::input('invoiceId')
+                'invoiceId' => $invoiceNumber
             ]
         );
 
@@ -140,7 +148,7 @@ class Pasargad extends Driver
         $verifyResult = $this->request(
             $baseUrl.'/api/payment/confirm-transactions',
             [
-                'invoice' => Request::input('invoiceId'),
+                'invoice' => $invoiceNumber,
                 'urlId' => $paymentUrlId
             ]
         );

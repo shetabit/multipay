@@ -111,7 +111,7 @@ class Jibit extends Driver
                 $order = $this->jibit->getOrderById($purchaseId);
 
                 $receipt = new Receipt('jibit', $purchaseId);
-                return $receipt->detail('payerCard', $order['elements']['payerCardNumber'] ?? '');
+                return $receipt->detail('payerCard', $this->payerCard($order, (string) $purchaseId));
             }
         } catch (PurchaseFailedException $exception) {
             // the client fails every request with a PurchaseFailedException, also during the verification
@@ -119,5 +119,22 @@ class Jibit extends Driver
         }
 
         throw new InvalidPaymentException('Payment encountered an issue.');
+    }
+
+    /**
+     * The masked number of the card that paid the purchase, out of the purchases the order lookup lists.
+     */
+    private function payerCard(mixed $order, string $purchaseId): string
+    {
+        $purchases = is_array($order) && is_array($order['elements'] ?? null) ? $order['elements'] : [];
+        $purchase = array_find(
+            $purchases,
+            static fn (mixed $purchase): bool => is_array($purchase)
+                && is_scalar($purchase['purchaseId'] ?? null)
+                && (string) $purchase['purchaseId'] === $purchaseId
+        );
+        $card = $purchase['pspMaskedCardNumber'] ?? null;
+
+        return is_string($card) ? $card : '';
     }
 }

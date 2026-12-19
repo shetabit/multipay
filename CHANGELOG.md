@@ -39,7 +39,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - `Driver::numericUuid()`: the uuid of the invoice as a number, for the gateways that only take numbers as order ids.
 - **Nano:** a driver for payments in XNO, the currency of the Nano network. The payer sends the exact amount straight
   to your account, and `verify()` reads the send block from a Nano node you choose, with no API key, private key or
-  seed. See `src/Drivers/Nano/README.md`.
+  seed. A read of the node gives up after `timeout` seconds (10 by default), and its connection after
+  `connectTimeout` seconds (3). See `src/Drivers/Nano/README.md`.
 - **Zarinpal:** `inquiry()` asks the gateway for the state of a payment, and `reverse()` reverses a successful one, in
   every mode. New settings: `apiInquiryUrl`, `apiReverseUrl`, `sandboxApiInquiryUrl` and
   `sandboxApiReverseUrl`.
@@ -90,6 +91,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   - TorobPay: `revert(string $paymentToken)` is `reverse()`, `status(string $paymentToken)` is `inquiry()` and
     `cancel(string $paymentToken)` is `cancel()`. They read the payment token from the transaction id of the invoice,
     return a receipt or an `Inquiry`, and throw `InvalidPaymentException` instead of returning `false` or `'UNKNOWN'`.
+    The `Inquiry` maps the statuses of the documentation: `PENDING` to `PaymentStatus::PENDING`, `VERIFY` to
+    `VERIFIED`, `SETTLE` to `SETTLED` and `REVERT` to `FAILED`, because TorobPay reports a failed, a reverted and a
+    canceled order alike. Any other status is `UNKNOWN`.
   - Digipay: `refundTransaction()` is `refund(int|float|null $amount = null)`. `reverse()`, `refund()` and `deliver()`
     read the tracking code from the reference id of the invoice instead of the `trackingCode` and `saleTrackingCode`
     details, and return a receipt.
@@ -174,17 +178,27 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   that is the id the shop gave the purchase (the uuid of the invoice), which the gateway does not take.
 - **Xendit:** a failed request for the invoice throws `InvalidPaymentException`; the exception of Guzzle escaped before.
 - **Digipay:** `getRefundConfig()` read the HTTP response as an array, and always failed.
+- **Digipay:** `reverse()`, `refund()`, `deliver()` and `getRefundConfig()` fail when the `result.status` of the
+  answer is not 0, which is how Digipay refuses a request. They read a `result.code` that Digipay does not send, so a
+  refusal that came with HTTP 200 passed for a success.
 - **Digipay:** the verification follows the current API of Digipay: it sends the tracking code and the providerId of
   the purchase in a JSON body to `/digipay/api/purchases/verify`, instead of the tracking code in the url. The
   providerId is the `providerId` detail of the invoice, or the one of the callback. An answer whose `result.status` is
   not 0, such as 9011 when Digipay does not know the result of the verification, throws `InvalidPaymentException`
   instead of returning a receipt.
+- **Digipay:** `verify()` refuses a payment of another amount than the invoice, in rial, as Digipay asks. A callback
+  with another `amount` is refused before the verification request, so the payment stays unverified and Digipay
+  reverses it after 3 minutes. An answer of the verification with another or no `amount` is refused as well, although
+  Digipay verified that payment, which then has to be refunded. Give the invoice its amount for the verification.
 - **Digipay:** the `providerId` detail sets the providerId of the purchase, and the uuid of the invoice stays the
   default. `reverse()` sends the detail before the transaction id, which is the ticket of the purchase and not its
   providerId. A purchase without the mobile number of the payer, which Digipay requires, throws
   `PurchaseFailedException` before anything is sent.
 - **Digipay:** the purchase and the verification throw `PurchaseFailedException` and `InvalidPaymentException` when
   the gateway can not be reached; the exception of Guzzle escaped before.
+- **Digipay:** `deliver()` sends the `deliveryDate` in epoch milliseconds, as Digipay takes it, instead of the
+  `Y-m-d` date of the detail. The detail takes a `DateTimeInterface` as well; a `Y-m-d` date takes the time of the
+  request.
 - **SEP:** terminals on SEP's neo-pg gateway get their payment page in the `X-IPG-Url` header of the token response,
   and expect the token there. The driver now sends the payer to that page, and keeps using `apiPaymentUrl` when the
   header is missing, so existing configurations keep working. The messages of the verification result codes `2`,
@@ -242,9 +256,16 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   as well, see the readme; without a `description` detail, the description of the configuration does.
   `JibitClient::paymentRequest()` takes the fields that have no parameter of their own in its new last parameter,
   `$payload`. The message of a failed purchase puts each error code of the gateway on a line of its own.
+- **Jibit:** the `payerCard` detail of the receipt is the masked number of the card that paid
+  (`pspMaskedCardNumber`), out of the purchase the order lookup lists. It was always empty, because the driver read
+  the lookup's list of purchases as one purchase, and its `payerCardNumber` is the card a purchase is forced to.
 - **Payping:** the purchase never found the payment code of the gateway, because the driver lower cased the whole
   response body - keys included - before reading `paymentCode` out of it. The response is now read case insensitively,
   and a purchase without a payment code fails instead of returning no transaction id.
+- **Payping:** a refused purchase throws `PurchaseFailedException` with the messages (`metaData.errors`) or the
+  `detail` of the gateway, and its error code (`metaData.code`) or else the HTTP status, as a refused verification
+  does. It ended in a `TypeError` before, as it took the last value of the answer, `metaData`, for the message. A
+  gateway that can not be reached throws `PurchaseFailedException` instead of the exception of Guzzle.
 - **Payping:** the verification follows the v3 api of the gateway. It reads the `paymentRefId` out of the `data` that
   the gateway posts to the callback, and falls back to the `refid` of older callbacks. It sends the `paymentCode` (the
   transaction id of the invoice, which it requires now) and the amount in Toman along with it, so the reference id of
@@ -254,6 +275,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - **Payping:** a payment that the gateway verified before (`409` with the code `110`) throws
   `PreviouslyVerifiedException`. It extends `InvalidPaymentException`, so catch it before `InvalidPaymentException`
   to tell a repeated callback apart from a failed payment.
+- **Payping:** a verification that the gateway is still processing (`202` or `502`) throws `TimeoutException`, which
+  extends `InvalidPaymentException`. Payping asks to call the verification again then, and not to start a new
+  payment.
 - **Sepordeh:** the verification passed `http_errors` inside the `headers` option, which Guzzle 8 rejects outright.
 - **Xendit:** the driver declared its own `getInvoice()`, which overrode `Driver::getInvoice()` - the method the
   payment manager and the payment events use to read the invoice of a driver. Reading the invoice of the driver called
@@ -261,6 +285,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   gateway is now called `fetchInvoice()`.
 - **Pasargad:** the exception messages of a failed payment and of a failed verification read an undefined variable, so
   the message of the gateway was always replaced by the generic one.
+- **Pasargad:** the verification refuses a callback whose `invoiceId` is not the invoice number of the purchase, the
+  transaction id of the invoice, before it asks the gateway. It looked up and confirmed whatever invoice the callback
+  named and only compared its amount, so the callback of another invoice of the same amount passed for this one. Give
+  the invoice its transaction id for the verification.
 - **Etebarino:** a purchase without `items` in the invoice details triggered a PHP warning.
 - **Daracard, Digify:** both drivers used Laravel helpers (`now()`, `request()`, the `Http` facade) that are no
   dependencies of this package, so they could not work outside of Laravel. Digify additionally declared a `Digikala`

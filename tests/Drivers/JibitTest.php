@@ -282,21 +282,64 @@ class JibitTest extends DriverTestCase
         $this->server->queue([
             $this->stubResponse(['accessToken' => 'the-access-token', 'refreshToken' => 'the-refresh-token']),
             $this->stubResponse(['status' => 'SUCCESSFUL']),
-            $this->stubResponse(['elements' => ['payerCardNumber' => '6037****1234']]),
+            $this->stubResponse(self::purchases([self::purchase(1234455, '603799******1234')])),
         ]);
 
-        $driver = $this->driver([], (new Invoice)->transactionId('purchase-1'));
+        $driver = $this->driver([], (new Invoice)->transactionId('1234455'));
 
         $receipt = $driver->verify();
 
         $this->assertSame('jibit', $receipt->getDriver());
-        $this->assertSame('purchase-1', $receipt->getReferenceId());
-        $this->assertSame('6037****1234', $receipt->getDetail('payerCard'));
+        $this->assertSame('1234455', $receipt->getReferenceId());
+        $this->assertSame('603799******1234', $receipt->getDetail('payerCard'));
 
         $requests = $this->server->requests();
 
-        $this->assertSame('/purchases/purchase-1/verify', $requests[1]['uri']);
-        $this->assertSame('/purchases?purchaseId=purchase-1', $requests[2]['uri']);
+        $this->assertSame('/purchases/1234455/verify', $requests[1]['uri']);
+        $this->assertSame('/purchases?purchaseId=1234455', $requests[2]['uri']);
+    }
+
+    public function testVerifyReadsTheCardOfThePurchaseItVerified(): void
+    {
+        $this->server->queue([
+            $this->stubResponse(['accessToken' => 'the-access-token', 'refreshToken' => 'the-refresh-token']),
+            $this->stubResponse(['status' => 'SUCCESSFUL']),
+            $this->stubResponse(self::purchases([
+                self::purchase(1234400, '502229******9999'),
+                self::purchase(1234455, '603799******1234'),
+            ])),
+        ]);
+
+        $driver = $this->driver([], (new Invoice)->transactionId(1234455));
+
+        $this->assertSame('603799******1234', $driver->verify()->getDetail('payerCard'));
+    }
+
+    #[DataProvider('ordersWithoutTheCard')]
+    public function testVerifyReturnsNoCardWhenTheOrderDoesNotListIt(array $order): void
+    {
+        $this->server->queue([
+            $this->stubResponse(['accessToken' => 'the-access-token', 'refreshToken' => 'the-refresh-token']),
+            $this->stubResponse(['status' => 'SUCCESSFUL']),
+            $this->stubResponse($order),
+        ]);
+
+        $driver = $this->driver([], (new Invoice)->transactionId('1234455'));
+
+        $this->assertSame('', $driver->verify()->getDetail('payerCard'));
+    }
+
+    public static function ordersWithoutTheCard(): array
+    {
+        $purchase = self::purchase(1234455, '603799******1234');
+        unset($purchase['pspMaskedCardNumber']);
+
+        return [
+            'no purchases' => [self::purchases([])],
+            'another purchase' => [self::purchases([self::purchase(1234400, '502229******9999')])],
+            'a purchase without its card' => [self::purchases([$purchase])],
+            'no elements' => [['pageNumber' => 0]],
+        ];
     }
 
     public function testVerifyFailsWhenTheAuthenticationIsRefused(): void
@@ -324,6 +367,33 @@ class JibitTest extends DriverTestCase
         $this->expectExceptionMessage('Payment encountered an issue.');
 
         $driver->verify();
+    }
+
+    /**
+     * The answer of the order lookup: a page of purchases.
+     */
+    private static function purchases(array $purchases): array
+    {
+        return [
+            'pageNumber' => 0,
+            'size' => 6,
+            'numberOfElements' => count($purchases),
+            'elements' => $purchases,
+        ];
+    }
+
+    /**
+     * A purchase of the order lookup.
+     */
+    private static function purchase(int $purchaseId, string $maskedCardNumber): array
+    {
+        return [
+            'purchaseId' => $purchaseId,
+            'purchaseIdStr' => (string) $purchaseId,
+            'state' => 'SUCCESS',
+            'pspMaskedCardNumber' => $maskedCardNumber,
+            'payerCardNumber' => '6037990000000000',
+        ];
     }
 
     private function queueTokenAndPurchase(): void

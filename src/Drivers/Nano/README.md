@@ -18,6 +18,8 @@ $config['drivers']['nano'] = [
     'maxAge' => 86400,                                // seconds a send block stays acceptable
     'confirmationTries' => 3,                         // reads of a send block that is not confirmed yet
     'confirmationDelay' => 1,                         // seconds between two of those reads
+    'timeout' => 10,                                  // seconds a read of the node may take
+    'connectTimeout' => 3,                            // seconds the connection to the node may take
     'paymentPageUrl' => 'https://merchant.example/pay/nano',
     'callbackUrl' => 'https://merchant.example/payments/nano/callback',
 ];
@@ -107,6 +109,10 @@ again later. `TimeoutException` extends `InvalidPaymentException`, so catch it f
 A send of less or more than the amount is refused, not kept as a partial or full payment: the coins are already in
 the `payTo` account, so a refund of such a send is the merchant's to make by hand. The node request does not follow
 redirects; point `nodeUrl` at the node itself.
+
+A read of the node gives up after `timeout` seconds, or after `connectTimeout` seconds when the node does not take the
+connection, and `verify()` throws `InvalidPaymentException` as for a node that can not be reached. With
+`confirmationTries` reads, a verification can take that many times `timeout`, plus the delays between them.
 
 ## Where the claims are kept
 
