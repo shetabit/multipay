@@ -441,7 +441,7 @@ if ($payment->supportsPartialRefunds()) {
 }
 ```
 
-`inquiry()` 返回一个 `Inquiry`。它的 `getStatus()` 返回 `Shetabit\Multipay\Constants\PaymentStatus` 枚举的一个成员，所有驱动都一样：`PENDING`、`PAID`、`VERIFIED`、`SETTLED`、`REVERSED`、`CANCELED`、`REFUNDED`、`FAILED` 或 `UNKNOWN`。它的详情中原样保存着网关的响应。`VERIFIED` 的支付仍在等待 `settle()`。`SETTLED` 的支付已经完成：没有结算步骤的网关会把已验证的支付报告为 `SETTLED`。
+`inquiry()` 返回一个 `Inquiry`。它的 `getStatus()` 返回 `Shetabit\Multipay\Constants\PaymentStatus` 枚举的一个成员，所有驱动都一样：`PENDING`、`PAID`、`VERIFIED`、`SETTLED`、`CANCELED`、`REFUNDED`、`FAILED` 或 `UNKNOWN`。它的详情中原样保存着网关的响应。`VERIFIED` 的支付仍在等待 `settle()`。`SETTLED` 的支付已经完成：没有结算步骤的网关会把已验证的支付报告为 `SETTLED`。`REFUNDED` 的支付已在结算之前或之后，将全部或部分金额退还给付款人。
 
 ```php
 use Shetabit\Multipay\Constants\PaymentStatus;

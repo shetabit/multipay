@@ -452,10 +452,10 @@ if ($payment->supportsPartialRefunds()) {
 ```
 
 `inquiry()` returns an `Inquiry`. Its `getStatus()` gives a case of the `Shetabit\Multipay\Constants\PaymentStatus`
-enum, the same for every driver: `PENDING`, `PAID`, `VERIFIED`, `SETTLED`, `REVERSED`, `CANCELED`, `REFUNDED`,
-`FAILED` or `UNKNOWN`. Its details hold the answer of the gateway, as it is.
-A `VERIFIED` payment still waits for `settle()`. A `SETTLED` one is complete: a gateway without a settlement
-reports a verified payment as `SETTLED`.
+enum, the same for every driver: `PENDING`, `PAID`, `VERIFIED`, `SETTLED`, `CANCELED`, `REFUNDED`, `FAILED` or
+`UNKNOWN`. Its details hold the answer of the gateway, as it is. A `VERIFIED` payment still waits for `settle()`. A
+`SETTLED` one is complete: a gateway without a settlement reports a verified payment as `SETTLED`. A `REFUNDED` one
+gave its money, or a part of it, back to the payer, before its settlement or after it.
 
 ```php
 use Shetabit\Multipay\Constants\PaymentStatus;

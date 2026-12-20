@@ -361,7 +361,7 @@ class SnappPay extends Driver implements
             'PENDING' => PaymentStatus::PENDING,
             'VERIFY' => PaymentStatus::VERIFIED,
             'SETTLE' => PaymentStatus::SETTLED,
-            'REVERT' => PaymentStatus::REVERSED,
+            'REVERT' => PaymentStatus::REFUNDED,
             'CANCEL' => PaymentStatus::CANCELED,
             default => PaymentStatus::UNKNOWN,
         };

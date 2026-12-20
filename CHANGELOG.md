@@ -74,6 +74,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   `new Foo()->bar()` replaces `(new Foo())->bar()` and `array_find()` replaces a hand written search loop.
   Nullable types are spelled `T|null` instead of `?T`, so that they read like every other union in the package, and
   class names are imported with `use` instead of being written out in full inside the code.
+- **Breaking:** `PaymentStatus::REVERSED` of 3.8.0 is merged into `PaymentStatus::REFUNDED`, as `Feature::REVERSE` is
+  into `Feature::REFUND`: an inquiry reports `REFUNDED` whenever the money of the payment, or a part of it, went back
+  to the payer, before its settlement or after it. Bajet, SnappPay and Zarinpal report their reversed payments as
+  `REFUNDED` now.
 - **Breaking:** `DriverInterface::purchase()` and `Driver::purchase()` declare `string|int|null`, and
   `DriverInterface::amount()` / `detail()` declare `static`. A custom driver has to declare compatible types, and the
   driver example of the readme files shows them.

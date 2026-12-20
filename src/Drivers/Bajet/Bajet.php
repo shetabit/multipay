@@ -139,8 +139,7 @@ class Bajet extends Driver implements Inquirable
                 'INIT', 'PEND' => PaymentStatus::PENDING,
                 'SUCCESS' => PaymentStatus::PAID,
                 'VERIFIED' => PaymentStatus::SETTLED,
-                'REVERSE' => PaymentStatus::REVERSED,
-                'REFUND' => PaymentStatus::REFUNDED,
+                'REVERSE', 'REFUND' => PaymentStatus::REFUNDED,
                 'FAILED' => PaymentStatus::FAILED,
                 default => PaymentStatus::UNKNOWN,
             };

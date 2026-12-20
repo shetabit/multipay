@@ -501,10 +501,11 @@ if ($payment->supportsPartialRefunds()) {
 <div dir="rtl">
 
 تُعيد `inquiry()` كائنًا من نوع `Inquiry`. وتُعطي دالته `getStatus()` حالةً من التعداد `Shetabit\Multipay\Constants\PaymentStatus`،
-وهي موحّدة لجميع المشغّلات: `PENDING`، `PAID`، `VERIFIED`، `SETTLED`، `REVERSED`، `CANCELED`، `REFUNDED`،
+وهي موحّدة لجميع المشغّلات: `PENDING`، `PAID`، `VERIFIED`، `SETTLED`، `CANCELED`، `REFUNDED`،
 `FAILED` أو `UNKNOWN`. أما تفاصيله فتحتوي على ردّ البوابة كما هو.
 الدفعة ذات الحالة `VERIFIED` ما زالت تنتظر `settle()`. أما الدفعة ذات الحالة `SETTLED` فقد اكتملت: البوابة التي لا
 تسوية فيها تُبلغ عن الدفعة التي تم التحقق منها بالحالة `SETTLED`.
+والدفعة ذات الحالة `REFUNDED` رُدّ مبلغها أو جزء منه إلى الدافع، قبل تسويتها أو بعدها.
 
 </div>
 

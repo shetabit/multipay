@@ -629,7 +629,7 @@ class SnappPayTest extends DriverTestCase
             'pending' => ['PENDING', PaymentStatus::PENDING],
             'verified' => ['VERIFY', PaymentStatus::VERIFIED],
             'settled' => ['SETTLE', PaymentStatus::SETTLED],
-            'reverted' => ['REVERT', PaymentStatus::REVERSED],
+            'reverted' => ['REVERT', PaymentStatus::REFUNDED],
             'canceled' => ['CANCEL', PaymentStatus::CANCELED],
             'unknown' => ['SOMETHING-NEW', PaymentStatus::UNKNOWN],
         ];

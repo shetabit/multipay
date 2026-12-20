@@ -491,7 +491,7 @@ if ($payment->supportsPartialRefunds()) {
 
 <div dir="rtl">
 
-`inquiry()` یک `Inquiry` برمی‌گرداند. متد `getStatus()` آن یکی از مقدارهای enum `Shetabit\Multipay\Constants\PaymentStatus` را برمی‌گرداند که برای همه‌ی درایورها یکسان است: `PENDING`، `PAID`، `VERIFIED`، `SETTLED`، `REVERSED`، `CANCELED`، `REFUNDED`، `FAILED` یا `UNKNOWN`. جزئیات (details) آن هم پاسخ درگاه را بدون تغییر در خود دارد. یک پرداخت `VERIFIED` هنوز منتظر `settle()` است. پرداخت `SETTLED` نهایی شده است: درگاهی که تسویه ندارد، پرداخت اعتبارسنجی‌شده را `SETTLED` گزارش می‌کند.
+`inquiry()` یک `Inquiry` برمی‌گرداند. متد `getStatus()` آن یکی از مقدارهای enum `Shetabit\Multipay\Constants\PaymentStatus` را برمی‌گرداند که برای همه‌ی درایورها یکسان است: `PENDING`، `PAID`، `VERIFIED`، `SETTLED`، `CANCELED`، `REFUNDED`، `FAILED` یا `UNKNOWN`. جزئیات (details) آن هم پاسخ درگاه را بدون تغییر در خود دارد. یک پرداخت `VERIFIED` هنوز منتظر `settle()` است. پرداخت `SETTLED` نهایی شده است: درگاهی که تسویه ندارد، پرداخت اعتبارسنجی‌شده را `SETTLED` گزارش می‌کند. پرداخت `REFUNDED` تمام یا بخشی از مبلغش را، پیش یا پس از تسویه، به پرداخت‌کننده پس داده است.
 
 </div>
 

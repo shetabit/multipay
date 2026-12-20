@@ -464,10 +464,11 @@ if ($payment->supportsPartialRefunds()) {
 ```
 
 `inquiry()` एक `Inquiry` रिटर्न करता है। इसका `getStatus()` मेथड `Shetabit\Multipay\Constants\PaymentStatus` enum का एक केस देता है,
-जो हर ड्राइवर के लिए एक जैसा है: `PENDING`, `PAID`, `VERIFIED`, `SETTLED`, `REVERSED`, `CANCELED`, `REFUNDED`,
+जो हर ड्राइवर के लिए एक जैसा है: `PENDING`, `PAID`, `VERIFIED`, `SETTLED`, `CANCELED`, `REFUNDED`,
 `FAILED` या `UNKNOWN`। इसकी डिटेल्स में गेटवे का जवाब ज्यों का त्यों रहता है।
 `VERIFIED` पेमेंट को अब भी `settle()` का इंतज़ार रहता है। `SETTLED` पेमेंट पूरा हो चुका है: जिस गेटवे में सेटलमेंट
 नहीं होता, वह वेरिफ़ाई हो चुके पेमेंट को `SETTLED` बताता है।
+`REFUNDED` पेमेंट की पूरी राशि या उसका कुछ हिस्सा, सेटलमेंट से पहले या बाद में, पेमेंट करने वाले को लौटा दिया गया है।
 
 ```php
 use Shetabit\Multipay\Constants\PaymentStatus;

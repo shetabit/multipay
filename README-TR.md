@@ -467,10 +467,12 @@ if ($payment->supportsPartialRefunds()) {
 ```
 
 `inquiry()` bir `Inquiry` döndürür. Bu nesnenin `getStatus()` metodu, `Shetabit\Multipay\Constants\PaymentStatus` enum'unun
-her sürücü için aynı olan değerlerinden birini verir: `PENDING`, `PAID`, `VERIFIED`, `SETTLED`, `REVERSED`, `CANCELED`,
+her sürücü için aynı olan değerlerinden birini verir: `PENDING`, `PAID`, `VERIFIED`, `SETTLED`, `CANCELED`,
 `REFUNDED`, `FAILED` veya `UNKNOWN`. Ayrıntıları ise ödeme geçidinin yanıtını olduğu gibi içerir.
 `VERIFIED` durumundaki bir ödeme hâlâ `settle()` bekler. `SETTLED` durumundaki bir ödeme tamamlanmıştır: kesinleştirme
 adımı olmayan bir ödeme geçidi, doğrulanmış bir ödemeyi `SETTLED` olarak bildirir.
+`REFUNDED` durumundaki bir ödemenin tutarının tamamı ya da bir kısmı, kesinleştirmeden önce ya da sonra ödeme
+yapan kişiye iade edilmiştir.
 
 ```php
 use Shetabit\Multipay\Constants\PaymentStatus;

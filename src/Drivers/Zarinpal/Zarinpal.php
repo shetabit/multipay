@@ -112,7 +112,7 @@ class Zarinpal extends Driver implements Inquirable, Refundable
             'PAID' => PaymentStatus::PAID,
             'IN_BANK' => PaymentStatus::PENDING,
             'FAILED' => PaymentStatus::FAILED,
-            'REVERSED' => PaymentStatus::REVERSED,
+            'REVERSED' => PaymentStatus::REFUNDED,
             default => PaymentStatus::UNKNOWN,
         };
 

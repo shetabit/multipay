@@ -239,6 +239,7 @@ class TorobPay extends Driver implements
         ], 'خطا در استعلام تراکنش')['response'];
 
         $status = match ($transaction['status'] ?? null) {
+            // a new order and a paid one that waits for its verification alike
             'PENDING' => PaymentStatus::PENDING,
             'VERIFY' => PaymentStatus::VERIFIED,
             'SETTLE' => PaymentStatus::SETTLED,

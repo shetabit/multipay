@@ -289,7 +289,7 @@ class ZarinpalTest extends DriverTestCase
             'paid' => ['PAID', PaymentStatus::PAID],
             'in bank' => ['IN_BANK', PaymentStatus::PENDING],
             'failed' => ['FAILED', PaymentStatus::FAILED],
-            'reversed' => ['REVERSED', PaymentStatus::REVERSED],
+            'reversed' => ['REVERSED', PaymentStatus::REFUNDED],
             'unknown' => ['SOMETHING-NEW', PaymentStatus::UNKNOWN],
         ];
     }
