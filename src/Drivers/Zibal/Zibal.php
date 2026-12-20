@@ -12,7 +12,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Zibal extends Driver
@@ -136,8 +135,8 @@ class Zibal extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        if (!is_null($successFlag = Request::input('success')) && !in_array($successFlag, [1, 2])) {
-            $status = Request::input('status');
+        if (!is_null($successFlag = $this->getRequest()->input('success')) && !in_array($successFlag, [1, 2])) {
+            $status = $this->getRequest()->input('status');
 
             throw new InvalidPaymentException($this->translateStatus($status), $status);
         }
@@ -145,7 +144,7 @@ class Zibal extends Driver
         //start verification
         $data = [
             'merchant' => $this->settings->merchantId,
-            'trackId' => (int) ($this->invoice->getTransactionId() ?? Request::input('trackId')),
+            'trackId' => (int) ($this->invoice->getTransactionId() ?? $this->getRequest()->input('trackId')),
         ];
 
         $response = $this->client->request(

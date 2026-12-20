@@ -11,7 +11,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use DateTimeZone;
 use DateTime;
 use Shetabit\Multipay\Traits\HasIranCurrency;
@@ -67,7 +66,7 @@ class Pasargad extends Driver
         $baseUrl = $this->settings->baseUrl;
 
         // the gateway registers the purchase only now, so a refusal fails the purchase
-        $paymentResult = $this->request(
+        $paymentResult = $this->sendRequest(
             $baseUrl.'/api/payment/purchase',
             $this->getPreparedInvoiceData(),
             'POST',
@@ -106,7 +105,7 @@ class Pasargad extends Driver
             throw new InvalidPaymentException('The transaction id of the payment is missing.');
         }
 
-        $invoiceId = Request::input('invoiceId');
+        $invoiceId = $this->getRequest()->input('invoiceId');
 
         // the callback has to be about the invoice number of the purchase
         if (!is_scalar($invoiceId) || (string) $invoiceId !== $invoiceNumber) {
@@ -115,7 +114,7 @@ class Pasargad extends Driver
 
         $baseUrl = $this->settings->baseUrl;
 
-        $invoiceInquiry = $this->request(
+        $invoiceInquiry = $this->sendRequest(
             $baseUrl.'/api/payment/payment-inquiry',
             [
                 'invoiceId' => $invoiceNumber
@@ -150,7 +149,7 @@ class Pasargad extends Driver
 
         $paymentUrlId = $invoiceDetails['url'];
 
-        $verifyResult = $this->request(
+        $verifyResult = $this->sendRequest(
             $baseUrl.'/api/payment/confirm-transactions',
             [
                 'invoice' => $invoiceNumber,
@@ -506,7 +505,7 @@ class Pasargad extends Driver
      * @throws PurchaseFailedException|InvalidPaymentException
      * @throws GuzzleException
      */
-    protected function request(
+    protected function sendRequest(
         string $url,
         array $body,
         string $method = 'POST',

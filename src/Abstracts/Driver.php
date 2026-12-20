@@ -9,6 +9,7 @@ use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
+use Shetabit\Multipay\Request;
 
 abstract class Driver implements DriverInterface
 {
@@ -23,6 +24,11 @@ abstract class Driver implements DriverInterface
      * The drivers receive them as an array and keep them as an object.
      */
     protected object $settings;
+
+    /**
+     * The request the gateway sent the payer back with, or null to read it from the super globals.
+     */
+    protected Request|null $request = null;
 
     /**
      * Driver constructor.
@@ -70,6 +76,27 @@ abstract class Driver implements DriverInterface
     public function getInvoice() : Invoice
     {
         return $this->invoice;
+    }
+
+    /**
+     * Set the request the gateway sent the payer back with.
+     */
+    public function request(Request $request) : static
+    {
+        $this->request = $request;
+
+        return $this;
+    }
+
+    /**
+     * Retrieve the request the gateway sent the payer back with.
+     *
+     * Without one, it is read from the super globals every time, which is right only
+     * where PHP starts afresh for every request, like PHP-FPM.
+     */
+    public function getRequest() : Request
+    {
+        return $this->request ?? Request::fromGlobals();
     }
 
     /**

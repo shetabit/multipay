@@ -12,7 +12,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Novinopay extends Driver
@@ -106,7 +105,7 @@ class Novinopay extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $paymentStatus = Request::input('PaymentStatus');
+        $paymentStatus = $this->getRequest()->input('PaymentStatus');
 
         if ($paymentStatus !== null && $paymentStatus !== 'OK') {
             throw new InvalidPaymentException('پرداخت ناموفق بوده و یا توسط کاربر لغو شده است.');
@@ -115,7 +114,7 @@ class Novinopay extends Driver
         $body = $this->send($this->settings->apiVerificationUrl, [
             'merchant_id' => $this->settings->merchantId,
             'amount' => (int) $this->convertAmountToRial($this->invoice->getAmount()),
-            'authority' => (string) ($this->invoice->getTransactionId() ?? Request::input('Authority')),
+            'authority' => (string) ($this->invoice->getTransactionId() ?? $this->getRequest()->input('Authority')),
         ]);
 
         $status = $this->status($body);

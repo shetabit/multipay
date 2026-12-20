@@ -39,6 +39,7 @@
     - [इनवॉइस पर्चेज़ करना](#purchase-invoice)
     - [इनवॉइस का पेमेंट करना](#pay-invoice)
     - [पेमेंट वेरिफ़ाई करना](#verify-payment)
+    - [लंबे समय तक चलने वाले ऐप्लिकेशन](#long-running-applications)
     - [वैकल्पिक फ़ीचर्स](#optional-features)
     - [उपयोगी मेथड्स](#useful-methods)
     - [कस्टम ड्राइवर बनाना:](#create-custom-drivers)
@@ -371,6 +372,30 @@ try {
 - `TimeoutException`: गेटवे ने जवाब नहीं दिया, इसलिए यह पता नहीं कि उसने पेमेंट वेरिफ़ाई किया या नहीं (snapppay), गेटवे
   अभी पेमेंट वेरिफ़ाई कर रहा है और आपसे उसे दोबारा वेरिफ़ाई करने को कहता है (payping), या Nano नेटवर्क ने अभी तक पेमेंट
   कन्फ़र्म नहीं किया है (nano)।
+
+<a name="long-running-applications"></a>
+#### लंबे समय तक चलने वाले ऐप्लिकेशन
+
+RoadRunner, Swoole, worker mode में FrankenPHP और Laravel Octane एक ही PHP प्रोसेस में कई रिक्वेस्ट हैंडल करते हैं।
+पैकेज इन रिक्वेस्ट्स के बीच अपनी कोई स्टेट नहीं रखता, इसलिए दो नियम काफ़ी हैं:
+
+- हर पेमेंट के लिए एक `Payment` बनाइए, और किसी एक को कभी भी रिक्वेस्ट्स के बीच शेयर मत कीजिए: यह उस पेमेंट का
+  इनवॉइस, ड्राइवर और लिसनर्स रखता है जिस पर यह काम कर रहा है।
+- `verify()` से पहले पेमेंट को वह रिक्वेस्ट दीजिए जिसके साथ गेटवे ने पेमेंट करने वाले को वापस भेजा। वरना ड्राइवर
+  सुपर ग्लोबल्स पढ़ते हैं, जिनमें मौजूदा रिक्वेस्ट सिर्फ़ वहीं होती है जहाँ PHP हर रिक्वेस्ट के लिए नए सिरे से शुरू
+  होता है, जैसे PHP-FPM।
+
+```php
+use Shetabit\Multipay\Request;
+
+// a PSR-7 request, like the one a RoadRunner worker receives
+$payment->request(Request::fromPsr($request));
+
+// or the query string and the body of any other request, like Laravel's
+$payment->request(new Request($request->query(), $request->post()));
+
+$receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
+```
 
 <a name="optional-features"></a>
 #### वैकल्पिक फ़ीचर्स
@@ -761,6 +786,9 @@ class MyDriver extends Driver
   
     // Verify the payment (we must verify to ensure that user has paid the invoice).
     public function verify(): ReceiptInterface {
+        // Read what the gateway sent back from $this->getRequest(), never from $_GET or $_POST.
+        $status = $this->getRequest()->input('status');
+
         $verifyPayment = $this->settings->verifyApiUrl;
   
         $verifyUrl = $verifyPayment.$this->invoice->getTransactionId();
@@ -856,11 +884,10 @@ uuid को कभी न बदलें: जिस ऐप्लिकेशन
 <a name="events"></a>
 #### इवेंट्स:
 
-**सूचना 1:** इवेंट लिसनर्स सभी पेमेंट्स के लिए ग्लोबल तौर पर रजिस्टर होंगे।
+**सूचना 1:** इवेंट लिसनर्स उसी पेमेंट के होते हैं जिसमें उन्हें जोड़ा गया है। हर पेमेंट को सुनने के लिए उन्हें
+वहीं जोड़िए जहाँ आपकी ऐप अपने पेमेंट्स बनाती है।
 
 **सूचना 2:** अगर आप चाहते हैं कि आपके लिसनर्स सही से काम करें, तो टारगेट इवेंट के डिस्पैच होने से पहले उन्हें सब्सक्राइब करना **ज़रूरी** है।
-
-> बेहतर होगा कि आप इवेंट्स को अपनी ऐप के एंट्री पॉइंट या मुख्य सर्विस प्रोवाइडर में सब्सक्राइब करें, ताकि किसी भी इवेंट के डिस्पैच होने से पहले वे सब्सक्राइब हो चुके हों।
 
 ---
 
@@ -874,7 +901,7 @@ uuid को कभी न बदलें: जिस ऐप्लिकेशन
 
 ```php
 // add purchase event listener
-Payment::addPurchaseListener(function($driver, $invoice) {
+$payment->addPurchaseListener(function($driver, $invoice) {
     echo $driver;
     echo $invoice;
 });
@@ -884,12 +911,12 @@ Payment::addPurchaseListener(function($driver, $invoice) {
 
 ```php
 // add pay event listener
-Payment::addPayListener(function($driver, $invoice) {
+$payment->addPayListener(function($driver, $invoice) {
     echo 'first listener';
 });
 
 // we can add multiple listeners
-Payment::addPayListener(function($driver, $invoice) {
+$payment->addPayListener(function($driver, $invoice) {
     echo 'second listener';
 });
 ```
@@ -907,14 +934,14 @@ $secondListener = function($driver, $invoice) {
     echo 'second listener';
 };
 
-Payment::addVerifyListener($firstListener);
-Payment::addVerifyListener($secondListener);
+$payment->addVerifyListener($firstListener);
+$payment->addVerifyListener($secondListener);
 
 // remove first listener
-Payment::removeVerifyListener($firstListener);
+$payment->removeVerifyListener($firstListener);
 
 // if we call remove listener without any arguments, it will remove all listeners
-Payment::removeVerifyListener(); // remove all verify listeners :D
+$payment->removeVerifyListener(); // remove all verify listeners :D
 ```
 
 <a name="local-driver"></a>

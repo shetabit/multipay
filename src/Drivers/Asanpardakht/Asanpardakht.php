@@ -14,7 +14,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Asanpardakht extends Driver implements Cancelable, Refundable
@@ -283,7 +282,7 @@ class Asanpardakht extends Driver implements Cancelable, Refundable
      */
     protected function localInvoiceId(): string|int|null
     {
-        $invoice = Request::input('invoice');
+        $invoice = $this->getRequest()->input('invoice');
 
         if (is_scalar($invoice) && ctype_digit((string) $invoice)) {
             return (string) $invoice;

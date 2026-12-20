@@ -10,7 +10,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Vandar extends Driver
@@ -106,8 +105,8 @@ class Vandar extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $token = Request::get('token');
-        $paymentStatus = Request::get('payment_status');
+        $token = $this->getRequest()->get('token');
+        $paymentStatus = $this->getRequest()->get('payment_status');
         $data = [
             'api_key' => $this->settings->merchantId,
             'token' => $token

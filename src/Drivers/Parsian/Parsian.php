@@ -9,7 +9,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 use SoapClient;
 
@@ -91,8 +90,8 @@ class Parsian extends Driver
      */
     public function verify() : ReceiptInterface
     {
-        $status = Request::input('status');
-        $token = $this->invoice->getTransactionId() ?? Request::input('Token');
+        $status = $this->getRequest()->input('status');
+        $token = $this->invoice->getTransactionId() ?? $this->getRequest()->input('Token');
 
         if (empty($token)) {
             throw new InvalidPaymentException('تراکنش توسط کاربر کنسل شده است.', (int)$status);
@@ -133,7 +132,7 @@ class Parsian extends Driver
      */
     protected function prepareVerificationData(): array
     {
-        $transactionId = $this->invoice->getTransactionId() ?? Request::input('Token');
+        $transactionId = $this->invoice->getTransactionId() ?? $this->getRequest()->input('Token');
 
         return [
             'LoginAccount' => $this->settings->merchantId,

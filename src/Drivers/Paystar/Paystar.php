@@ -10,7 +10,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Paystar extends Driver
@@ -123,9 +122,9 @@ class Paystar extends Driver
     public function verify() : ReceiptInterface
     {
         $amount = $this->convertAmountToRial($this->invoice->getAmount());
-        $refNum = Request::input('ref_num');
-        $cardNumber = Request::input('card_number');
-        $trackingCode = Request::input('tracking_code');
+        $refNum = $this->getRequest()->input('ref_num');
+        $cardNumber = $this->getRequest()->input('card_number');
+        $trackingCode = $this->getRequest()->input('tracking_code');
 
         if (!$trackingCode) {
             throw new InvalidPaymentException($this->translateStatus(-1), -1);

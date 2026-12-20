@@ -23,13 +23,14 @@ use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
+use Shetabit\Multipay\Request;
 
 class Zarinpal extends Driver implements Inquirable, Refundable
 {
     /**
      * Strategies map.
      */
-    public static array $strategies = [
+    public const array STRATEGIES = [
         'normal' => Normal::class,
         'sandbox' => Sandbox::class,
         'zaringate' => Zaringate::class,
@@ -90,6 +91,16 @@ class Zarinpal extends Driver implements Inquirable, Refundable
     public function verify() : ReceiptInterface
     {
         return $this->strategy->verify();
+    }
+
+    /**
+     * Set the request the gateway sent the payer back with, for the strategy that verifies it too.
+     */
+    public function request(Request $request) : static
+    {
+        $this->strategy->request($request);
+
+        return parent::request($request);
     }
 
     /**
@@ -154,7 +165,7 @@ class Zarinpal extends Driver implements Inquirable, Refundable
      */
     protected function getFreshStrategyInstance(Invoice $invoice, array|object $settings) : DriverInterface
     {
-        $strategy = static::$strategies[$this->getMode()] ?? null;
+        $strategy = static::STRATEGIES[$this->getMode()] ?? null;
 
         if (! $strategy) {
             $this->strategyNotFound();
@@ -167,7 +178,7 @@ class Zarinpal extends Driver implements Inquirable, Refundable
     {
         $message = sprintf(
             'Zarinpal payment mode not found (check your settings), valid modes are: %s',
-            implode(',', array_keys(static::$strategies))
+            implode(',', array_keys(static::STRATEGIES))
         );
 
         throw new DriverNotFoundException($message);

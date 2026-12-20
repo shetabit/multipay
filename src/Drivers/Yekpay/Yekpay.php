@@ -9,7 +9,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use SoapClient;
 use stdClass;
 
@@ -115,7 +114,7 @@ class Yekpay extends Driver
         $data = new stdClass();
 
         $data->merchantId = $this->settings->merchantId;
-        $data->authority = $this->invoice->getTransactionId() ?? Request::input('authority');
+        $data->authority = $this->invoice->getTransactionId() ?? $this->getRequest()->input('authority');
 
         $response = json_decode($client->verify($data));
 

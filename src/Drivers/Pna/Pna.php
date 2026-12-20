@@ -11,7 +11,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Pna extends Driver
@@ -103,7 +102,9 @@ class Pna extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $transactionId = $this->invoice->getTransactionId() ?? Request::input('Token') ?? Request::input('token');
+        $transactionId = $this->invoice->getTransactionId()
+            ?? $this->getRequest()->input('Token')
+            ?? $this->getRequest()->input('token');
         $data = [
             'CorporationPin' => $this->settings->CorporationPin,
             'Token' => $transactionId

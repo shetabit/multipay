@@ -7,6 +7,7 @@ use Shetabit\Multipay\Drivers\Rayanpay\Rayanpay;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
+use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Tests\Support\StubServer;
 use Shetabit\Multipay\Constants\IranCurrency;
 
@@ -23,16 +24,6 @@ class RayanpayTest extends DriverTestCase
         parent::setUp();
 
         $this->server = $this->stubServer();
-        $_SESSION = [];
-        $_POST = [];
-    }
-
-    protected function tearDown() : void
-    {
-        $_SESSION = [];
-        $_POST = [];
-
-        parent::tearDown();
     }
 
     protected function driverName() : string
@@ -73,7 +64,6 @@ class RayanpayTest extends DriverTestCase
 
         $this->assertMatchesRegularExpression('/^\d+$/', (string) $transactionId);
         $this->assertSame($transactionId, $driver->getInvoice()->getTransactionId());
-        $this->assertSame('ref-id-1', $_SESSION['RefId']);
 
         $requests = $this->server->requests();
 
@@ -166,18 +156,42 @@ class RayanpayTest extends DriverTestCase
 
     public function testPayPostsTheReferenceIdOfThePurchaseToTheGateway(): void
     {
-        $_SESSION['RefId'] = 'ref-id-1';
+        $this->server->queue([
+            $this->stubResponse(['accessToken' => 'the-token']),
+            $this->stubResponse(['accessToken' => 'the-token']),
+            $this->stubResponse([
+                'bankRedirectHtml' => '<form><input name="RefId" value="ref-id-1"></form>',
+            ]),
+        ]);
 
-        $form = $this->driver()->pay();
+        $driver = $this->driver();
+        $driver->detail('mobile', '989121112233')->amount(20000)->purchase();
+
+        $form = $driver->pay();
 
         $this->assertSame($this->settings()['apiPurchaseUrl'], $form->getAction());
         $this->assertSame('POST', $form->getMethod());
         $this->assertSame(['x_GateChanged' => 0, 'RefId' => 'ref-id-1'], $form->getInputs());
     }
 
+    public function testPayDoesNotPostTheReferenceIdOfAnotherPurchase(): void
+    {
+        $this->server->queue([
+            $this->stubResponse(['accessToken' => 'the-token']),
+            $this->stubResponse(['accessToken' => 'the-token']),
+            $this->stubResponse([
+                'bankRedirectHtml' => '<form><input name="RefId" value="ref-id-1"></form>',
+            ]),
+        ]);
+
+        $this->driver()->detail('mobile', '989121112233')->amount(20000)->purchase();
+
+        $this->assertNull($this->driver()->pay()->getInputs()['RefId']);
+    }
+
     public function testVerifyReturnsAReceipt(): void
     {
-        $_POST = ['RefId' => 'ref-id-1', 'ResCode' => '0'];
+        $callback = ['RefId' => 'ref-id-1', 'ResCode' => '0'];
 
         $this->server->queue([
             $this->stubResponse(['accessToken' => 'the-token']),
@@ -188,7 +202,7 @@ class RayanpayTest extends DriverTestCase
             ]),
         ]);
 
-        $driver = $this->driver([], (new Invoice)->transactionId('12345'));
+        $driver = $this->driver([], (new Invoice)->transactionId('12345'))->request(new Request([], $callback));
 
         $receipt = $driver->verify();
 
@@ -202,7 +216,7 @@ class RayanpayTest extends DriverTestCase
 
         $this->assertSame('/verify', $request['uri']);
         $this->assertSame(12345, $body['referenceId']);
-        $this->assertSame(http_build_query($_POST), $body['content']);
+        $this->assertSame(http_build_query($callback), $body['content']);
     }
 
     #[DataProvider('refusedVerificationRequests')]

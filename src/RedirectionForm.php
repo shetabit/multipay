@@ -10,9 +10,9 @@ use Closure;
 class RedirectionForm implements JsonSerializable, Stringable
 {
     /**
-     * Redirection form view's path
+     * Redirection form view's path, or null for the default one.
      */
-    protected static string|null $viewPath = null;
+    protected string|null $viewPath = null;
 
     /**
      * The function that renders the given view.
@@ -22,7 +22,7 @@ class RedirectionForm implements JsonSerializable, Stringable
      *
      * @var (\Closure(string $view, string $action, array $inputs, string $method): string)|null
      */
-    protected static Closure|null $viewRenderer = null;
+    protected Closure|null $viewRenderer = null;
 
     /**
      * Redirection form constructor.
@@ -44,28 +44,30 @@ class RedirectionForm implements JsonSerializable, Stringable
 
     /**
      * Set view path
-     *
-     *
      */
-    public static function setViewPath(string $path): void
+    public function setViewPath(string $path): static
     {
-        static::$viewPath = $path;
+        $this->viewPath = $path;
+
+        return $this;
     }
 
     /**
      * Retrieve view path.
      */
-    public static function getViewPath() : string
+    public function getViewPath() : string
     {
-        return static::$viewPath ?? static::getDefaultViewPath();
+        return $this->viewPath ?? static::getDefaultViewPath();
     }
 
     /**
      * Set view renderer
      */
-    public static function setViewRenderer(callable $renderer): void
+    public function setViewRenderer(callable $renderer): static
     {
-        static::$viewRenderer = $renderer instanceof Closure ? $renderer : Closure::fromCallable($renderer);
+        $this->viewRenderer = $renderer(...);
+
+        return $this;
     }
 
     /**
@@ -78,9 +80,14 @@ class RedirectionForm implements JsonSerializable, Stringable
         return static function (string $view, string $action, array $inputs, string $method): string {
             ob_start();
 
-            require($view);
+            try {
+                require($view);
 
-            return (string) ob_get_clean();
+                return (string) ob_get_contents();
+            } finally {
+                // close the buffer even when the view throws
+                ob_end_clean();
+            }
         };
     }
 
@@ -124,13 +131,13 @@ class RedirectionForm implements JsonSerializable, Stringable
     public function render() : string
     {
         $data = [
-            'view' => static::getViewPath(),
+            'view' => $this->getViewPath(),
             'action' => $this->getAction(),
             'inputs' => $this->getInputs(),
             'method' => $this->getMethod(),
         ];
 
-        $renderer = static::$viewRenderer ?? $this->getDefaultViewRenderer();
+        $renderer = $this->viewRenderer ?? $this->getDefaultViewRenderer();
 
         return $renderer(...$data);
     }

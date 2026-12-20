@@ -57,6 +57,13 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - A test that keeps the public methods of every driver to the driver contract and the feature contracts it implements.
 - The readme is available in Turkish, Arabic and Hindi, and the Persian and Chinese readme files cover the whole
   English one again.
+- `Shetabit\Multipay\Request` holds the request the gateway sent the payer back with. `Payment::request()` and
+  `Driver::request()` give it to the drivers, which read it with `getRequest()`. `Request::fromPsr()` takes a PSR-7
+  request, like the one a RoadRunner worker receives, and `Request::fromGlobals()` reads the super globals, which a
+  driver falls back to when it was given no request. The readme tells how to use the package in a long-running
+  process (RoadRunner, Swoole, FrankenPHP in worker mode, Laravel Octane).
+- A test that fails when a class of the package keeps static state, or when its code reads the super globals outside
+  `Request::fromGlobals()` or changes the state of the whole process, like `set_time_limit()` does.
 
 ### Changed
 - **Breaking:** PHP 8.4 is now the minimum required version (was PHP 8.0).
@@ -78,6 +85,22 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   into `Feature::REFUND`: an inquiry reports `REFUNDED` whenever the money of the payment, or a part of it, went back
   to the payer, before its settlement or after it. Bajet, SnappPay and Zarinpal report their reversed payments as
   `REFUNDED` now.
+- **Breaking:** the package keeps no state between two payments, so that a long-running process can handle many
+  requests with it. The event listeners belong to the payment they are added to: `addPurchaseListener()`,
+  `addPayListener()`, `addVerifyListener()` and their `remove...()` methods are no longer static, and return the
+  payment. They were shared by every payment of the process, so a listener added while one request was handled was
+  called for the payments of every later one.
+- **Breaking:** the view and the renderer of the redirection form belong to the payment and to the form too:
+  `Payment::setRedirectionFormViewPath()`, `getRedirectionFormViewPath()` and `setRedirectionFormViewRenderer()`, and
+  `RedirectionForm::setViewPath()`, `getViewPath()` and `setViewRenderer()` are no longer static, and the setters
+  return their object. `pay()` gives the form the view and the renderer of its payment; a driver with a view of its
+  own, like Local, keeps it.
+- **Breaking:** `Request` holds the data of one request: `input()`, `post()` and `get()` are no longer static, and
+  `postData()` gives the whole body. A driver reads its request with `$this->getRequest()`.
+  `DriverInterface` declares `request(Request $request): static`, which `Driver` implements: a driver of your own with
+  a method named `request()` or `getRequest()` has to rename it, as Pasargad's `request()` became `sendRequest()`.
+- **Breaking:** `Zarinpal::$strategies` is the `Zarinpal::STRATEGIES` constant. A subclass offers another mode by
+  overriding it.
 - **Breaking:** `DriverInterface::purchase()` and `Driver::purchase()` declare `string|int|null`, and
   `DriverInterface::amount()` / `detail()` declare `static`. A custom driver has to declare compatible types, and the
   driver example of the readme files shows them.
@@ -156,6 +179,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   `getJwtToken()` take the class of that exception.
 
 ### Removed
+- **Breaking:** `Request::overwrite()`, which replaced how every payment of the process read its request. Give
+  each payment its request with `Payment::request()` instead.
 - **Breaking:** `Driver::requireTransactionId()` of 3.8.0. Each driver checks the transaction id of the invoice where it
   uses it, and throws the exception of that operation when the id is missing.
 - **Breaking:** the `Payment::$callbackUrl` property, which nothing ever wrote to. The `callbackUrl()` method keeps the
@@ -168,6 +193,18 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   coverage badge.
 
 ### Fixed
+- **Rayanpay:** the RefId of the bank went from `purchase()` to `pay()` through `$_SESSION`, which a long-running
+  process shares between requests, so a payer could be sent to the bank with the RefId of another payment. It stays on
+  the driver now. `verify()` read the callback from `$_POST`, and reads the request of the payment now. **Breaking:**
+  call `pay()` on the payment that made the purchase.
+- **Atipay:** `verify()` read the callback from `$_POST`, which `Request::overwrite()` never reached. Its requests to
+  the gateway called `set_time_limit(30)`, which put a limit of 30 seconds on the rest of a long-running process;
+  cURL times them out after 30 seconds already.
+- **Behpardakht:** the driver did not verify the TLS certificate of the gateway when the request it handled came over
+  HTTP/2, which it read from `$_SERVER`. It always verifies the certificate now.
+- **Local:** `pay()` set the view of every later redirection form of the process to the one of the local gateway.
+- `RedirectionForm::render()` closes its output buffer when the view throws. A long-running process kept the buffer
+  open, with the output of its later requests in it.
 - `Payment::via()` with another driver drops the driver of the previous selection: a `verify()` after `purchase()` and
   `via()` on the same payment ran on the driver of the purchase. Selecting the same driver again keeps it, with the
   payment it works on.

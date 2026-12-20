@@ -10,7 +10,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Nextpay extends Driver
@@ -119,11 +118,11 @@ class Nextpay extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $transactionId = $this->invoice->getTransactionId() ?? Request::input('trans_id');
+        $transactionId = $this->invoice->getTransactionId() ?? $this->getRequest()->input('trans_id');
 
         $data = [
             'api_key' => $this->settings->merchantId,
-            'order_id' => Request::input('order_id'),
+            'order_id' => $this->getRequest()->input('order_id'),
             'amount' => $this->convertAmountToToman($this->invoice->getAmount()),
             'trans_id' => $transactionId,
         ];

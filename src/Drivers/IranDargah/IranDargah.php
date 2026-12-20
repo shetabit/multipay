@@ -10,7 +10,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class IranDargah extends Driver
@@ -103,7 +102,7 @@ class IranDargah extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $paymentCode = Request::input('code');
+        $paymentCode = $this->getRequest()->input('code');
 
         if ($paymentCode != 100) {
             throw new InvalidPaymentException($this->translateStatus($paymentCode), $paymentCode);
@@ -111,9 +110,9 @@ class IranDargah extends Driver
 
         $data = [
             'merchantID' => $this->settings->merchantId,
-            'authority' => $this->invoice->getTransactionId() ?? Request::input('authority'),
+            'authority' => $this->invoice->getTransactionId() ?? $this->getRequest()->input('authority'),
             'amount' => $this->getInvoiceAmount(),
-            'orderId' => Request::input('orderId'),
+            'orderId' => $this->getRequest()->input('orderId'),
         ];
 
         $response = $this->client->request(

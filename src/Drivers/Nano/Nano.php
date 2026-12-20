@@ -20,7 +20,6 @@ use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 
 /**
  * Nano (XNO): the payer sends the exact amount to the merchant's account, and verify() reads the send from a node.
@@ -104,7 +103,8 @@ class Nano extends Driver
             throw new InvalidPaymentException('The transaction id of the payment is missing.');
         }
 
-        $hash = strtoupper(trim((string) (Request::input('hash') ?? $this->invoice->getDetail('nanoBlockHash'))));
+        $hash = $this->getRequest()->input('hash') ?? $this->invoice->getDetail('nanoBlockHash');
+        $hash = strtoupper(trim((string) $hash));
 
         if (preg_match('/^[0-9A-F]{64}$/', $hash) !== 1) {
             throw new InvalidPaymentException('The payment has no valid Nano block hash.');

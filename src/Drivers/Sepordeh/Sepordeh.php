@@ -10,7 +10,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Sepordeh extends Driver
@@ -138,7 +137,7 @@ class Sepordeh extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $authority = $this->invoice->getTransactionId() ?? Request::input('authority');
+        $authority = $this->invoice->getTransactionId() ?? $this->getRequest()->input('authority');
         $data = [
             'merchant' => $this->settings->merchantId,
             'authority' => $authority,
@@ -167,7 +166,7 @@ class Sepordeh extends Driver
         $refId = $body['information']['invoice_id'];
         $detail = [
             'card' => $body['information']['card'],
-            'orderId' => Request::input('orderId')
+            'orderId' => $this->getRequest()->input('orderId')
         ];
 
         return $this->createReceipt($refId, $detail);

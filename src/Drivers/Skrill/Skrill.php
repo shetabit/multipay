@@ -11,7 +11,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 
 class Skrill extends Driver
 {
@@ -128,7 +127,7 @@ class Skrill extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $transactionId = $this->invoice->getTransactionId() ?? Request::input('transaction_id');
+        $transactionId = $this->invoice->getTransactionId() ?? $this->getRequest()->input('transaction_id');
 
         if (empty($transactionId)) {
             throw new InvalidPaymentException('The payment has no transaction id to verify.');

@@ -12,7 +12,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 
 class Digify extends Driver
 {
@@ -98,7 +97,7 @@ class Digify extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $orderUuid = Request::input('order_uuid');
+        $orderUuid = $this->getRequest()->input('order_uuid');
 
         if (!$orderUuid) {
             throw new InvalidPaymentException('order_uuid ارسال نشده است');
@@ -106,7 +105,7 @@ class Digify extends Driver
 
         [$status, $body] = $this->post(
             "/orders/api/v1/manager/{$orderUuid}/verify/",
-            ['merchant_unique_id' => Request::input('merchant_order_id')]
+            ['merchant_unique_id' => $this->getRequest()->input('merchant_order_id')]
         );
 
         if ($status !== 200) {

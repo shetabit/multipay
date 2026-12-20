@@ -16,6 +16,7 @@ use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
+use Shetabit\Multipay\Request as CallbackRequest;
 use ReflectionProperty;
 use Shetabit\Multipay\Constants\IranCurrency;
 
@@ -257,6 +258,20 @@ class ZarinpalTest extends DriverTestCase
         $this->assertSame('authority-from-callback', $this->requestJson()['authority']);
     }
 
+    public function testTheStrategyVerifiesWithTheGivenRequest(): void
+    {
+        $this->fakeRequest(['Authority' => 'authority-from-the-super-globals']);
+
+        $driver = $this->driver()->request(new CallbackRequest(['Authority' => 'authority-from-the-request']));
+        $this->fakeHttp($driver, [
+            $this->jsonResponse(['data' => ['code' => 100, 'ref_id' => 'reference-1'], 'errors' => []]),
+        ]);
+
+        $driver->amount(1000)->verify();
+
+        $this->assertSame('authority-from-the-request', $this->requestJson()['authority']);
+    }
+
     public function testVerifyFailsWithTheTranslatedErrorOfTheGateway(): void
     {
         $invoice = (new Invoice)->transactionId('authority-1');
@@ -329,21 +344,17 @@ class ZarinpalTest extends DriverTestCase
 
     public function testACustomModeUsesTheUrlsOfTheNormalMode(): void
     {
-        $strategies = Zarinpal::$strategies;
-        Zarinpal::$strategies['custom'] = Normal::class;
+        $invoice = new Invoice()->transactionId('authority-1');
+        $driver = new class ($invoice, $this->settings(['mode' => 'custom'])) extends Zarinpal {
+            public const array STRATEGIES = [...Zarinpal::STRATEGIES, 'custom' => Normal::class];
+        };
+        $this->fakeHttp($driver, [
+            $this->jsonResponse(['data' => ['code' => 100, 'status' => 'PAID'], 'errors' => []]),
+            $this->jsonResponse(['data' => ['code' => 100, 'message' => 'Reversed'], 'errors' => []]),
+        ]);
 
-        try {
-            $driver = $this->driver(['mode' => 'custom'], new Invoice()->transactionId('authority-1'));
-            $this->fakeHttp($driver, [
-                $this->jsonResponse(['data' => ['code' => 100, 'status' => 'PAID'], 'errors' => []]),
-                $this->jsonResponse(['data' => ['code' => 100, 'message' => 'Reversed'], 'errors' => []]),
-            ]);
-
-            $driver->inquiry();
-            $driver->refund();
-        } finally {
-            Zarinpal::$strategies = $strategies;
-        }
+        $driver->inquiry();
+        $driver->refund();
 
         $this->assertRequestedUrl($this->settings()['apiInquiryUrl']);
         $this->assertRequestedUrl($this->settings()['apiReverseUrl'], 1);

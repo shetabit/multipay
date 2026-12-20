@@ -10,7 +10,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use DateTimeZone;
 use DateTime;
 use Shetabit\Multipay\Traits\HasIranCurrency;
@@ -154,8 +153,8 @@ class Sadad extends Driver
     public function verify() : ReceiptInterface
     {
         $key = $this->settings->key;
-        $token = $this->invoice->getTransactionId() ?? Request::input('token');
-        $resCode = Request::input('ResCode');
+        $token = $this->invoice->getTransactionId() ?? $this->getRequest()->input('token');
+        $resCode = $this->getRequest()->input('ResCode');
 
         if ($resCode != 0) {
             throw new InvalidPaymentException($this->translateStatus($resCode), $resCode);
@@ -189,7 +188,7 @@ class Sadad extends Driver
         }
 
         /**
-         * شماره سفارش : $orderId = Request::input('OrderId')
+         * شماره سفارش : $orderId = $this->getRequest()->input('OrderId')
          * شماره پیگیری : $body->SystemTraceNo
          * شماره مرجع : $body->RetrievalRefNo
          */

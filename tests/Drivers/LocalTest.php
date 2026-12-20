@@ -7,7 +7,6 @@ use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Tests\TestCase;
 
 class LocalTest extends TestCase
@@ -81,10 +80,19 @@ class LocalTest extends TestCase
     {
         $driver = $this->getDriver();
         $driver->purchase();
+        $form = $driver->pay();
+
+        $this->assertStringEndsWith('resources/views/local-form.php', $form->getViewPath());
+        $this->assertFileExists($form->getViewPath());
+    }
+
+    public function testTheLocalGatewayViewIsNotTheViewOfOtherForms(): void
+    {
+        $driver = $this->getDriver();
+        $driver->purchase();
         $driver->pay();
 
-        $this->assertStringEndsWith('resources/views/local-form.php', RedirectionForm::getViewPath());
-        $this->assertFileExists(RedirectionForm::getViewPath());
+        $this->assertSame(RedirectionForm::getDefaultViewPath(), new RedirectionForm('/pay')->getViewPath());
     }
 
     public function testVerifyReturnsAReceiptForASuccessfulPayment(): void
@@ -147,10 +155,5 @@ class LocalTest extends TestCase
     private function settings() : array
     {
         return array_merge($this->config()['drivers']['local'], ['callbackUrl' => '/callback']);
-    }
-
-    private function fakeRequest(array $data) : void
-    {
-        Request::overwrite('input', fn ($name) => $data[$name] ?? null);
     }
 }

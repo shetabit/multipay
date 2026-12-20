@@ -8,7 +8,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
-use Shetabit\Multipay\Request;
 use Carbon\Carbon;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Traits\HasIranCurrency;
@@ -41,7 +40,7 @@ class Behpardakht extends Driver
 
     public function purchase(): string|int|null
     {
-        $soap = $this->client($this->settings->apiPurchaseUrl);
+        $soap = new SoapClient($this->settings->apiPurchaseUrl);
 
         $purchaseData = $this->preparePurchaseData();
 
@@ -95,14 +94,14 @@ class Behpardakht extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $resCode = Request::input('ResCode');
+        $resCode = $this->getRequest()->input('ResCode');
         if ($resCode != '0') {
             throw new InvalidPaymentException($this->translateStatus($resCode), $resCode);
         }
 
         $data = $this->prepareVerificationData();
 
-        $soap = $this->client($this->settings->apiVerificationUrl);
+        $soap = new SoapClient($this->settings->apiVerificationUrl);
 
         // step1: verify request
         $verifyResponse = (int)$soap->bpVerifyRequest($data)->return;
@@ -131,11 +130,11 @@ class Behpardakht extends Driver
         $receipt = $this->createReceipt($data['saleReferenceId']);
 
         $receipt->detail([
-            'RefId' => Request::input('RefId'),
-            'SaleOrderId' => Request::input('SaleOrderId'),
-            'CardHolderPan' => Request::input('CardHolderPan'),
-            'CardHolderInfo' => Request::input('CardHolderInfo'),
-            'SaleReferenceId' => Request::input('SaleReferenceId'),
+            'RefId' => $this->getRequest()->input('RefId'),
+            'SaleOrderId' => $this->getRequest()->input('SaleOrderId'),
+            'CardHolderPan' => $this->getRequest()->input('CardHolderPan'),
+            'CardHolderInfo' => $this->getRequest()->input('CardHolderInfo'),
+            'SaleReferenceId' => $this->getRequest()->input('SaleReferenceId'),
         ]);
 
         return $receipt;
@@ -156,9 +155,9 @@ class Behpardakht extends Driver
      */
     protected function prepareVerificationData(): array
     {
-        $orderId = Request::input('SaleOrderId');
-        $verifySaleOrderId = Request::input('SaleOrderId');
-        $verifySaleReferenceId = Request::input('SaleReferenceId');
+        $orderId = $this->getRequest()->input('SaleOrderId');
+        $verifySaleOrderId = $this->getRequest()->input('SaleOrderId');
+        $verifySaleReferenceId = $this->getRequest()->input('SaleReferenceId');
 
         return [
             'terminalId' => $this->settings->terminalId,
@@ -195,17 +194,6 @@ class Behpardakht extends Driver
             'additionalData' => $description,
             'payerId' => $payerId
         ];
-    }
-
-    private function client(string $url): SoapClient
-    {
-        if (isset($_SERVER['SERVER_PROTOCOL']) && $_SERVER['SERVER_PROTOCOL'] == 'HTTP/2.0') {
-            $context = stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-
-            return new SoapClient($url, ['stream_context' => $context]);
-        }
-
-        return new SoapClient($url);
     }
 
     /**

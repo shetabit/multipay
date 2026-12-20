@@ -10,7 +10,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 
 class Stripe extends Driver
 {
@@ -64,7 +63,7 @@ class Stripe extends Driver
 
     public function verify(): ReceiptInterface
     {
-        $sessionId = Request::input('session_id');
+        $sessionId = $this->getRequest()->input('session_id');
 
         if (empty($sessionId)) {
             throw new InvalidPaymentException('Session ID یافت نشد.');

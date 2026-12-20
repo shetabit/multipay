@@ -39,6 +39,7 @@
     - [下单](#purchase-invoice)
     - [支付账单](#pay-invoice)
     - [验证支付](#verify-payment)
+    - [常驻进程应用](#long-running-applications)
     - [可选功能](#optional-features)
     - [实用方法](#useful-methods)
     - [创建自定义驱动：](#create-custom-drivers)
@@ -360,6 +361,26 @@ try {
 
 - `PreviouslyVerifiedException`：网关之前已经验证过这笔支付，例如付款人刷新了回调页面（bajet、nano、novinopay、payping 和 zibal）。
 - `TimeoutException`：网关没有响应，因此无法确定它是否已经验证了这笔支付（snapppay）；网关仍在验证这笔支付，并要求您再次验证（payping）；或者 Nano 网络还没有确认这笔支付（nano）。
+
+<a name="long-running-applications"></a>
+#### 常驻进程应用
+
+RoadRunner、Swoole、worker 模式下的 FrankenPHP 以及 Laravel Octane 会在同一个 PHP 进程中处理许多请求。本包不会在这些请求之间保留任何自身的状态，因此只需遵守两条规则：
+
+- 为每一笔支付创建一个 `Payment`，绝不要在请求之间共享同一个：它保存着所处理支付的账单、驱动和监听器。
+- 在调用 `verify()` 之前，把网关将付款人送回时所带的请求交给这笔支付。否则驱动会读取超全局变量，而只有在 PHP 为每个请求重新启动的环境（例如 PHP-FPM）中，超全局变量才保存当前请求。
+
+```php
+use Shetabit\Multipay\Request;
+
+// a PSR-7 request, like the one a RoadRunner worker receives
+$payment->request(Request::fromPsr($request));
+
+// or the query string and the body of any other request, like Laravel's
+$payment->request(new Request($request->query(), $request->post()));
+
+$receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
+```
 
 <a name="optional-features"></a>
 #### 可选功能
@@ -701,6 +722,9 @@ class MyDriver extends Driver
   
     // Verify the payment (we must verify to ensure that user has paid the invoice).
     public function verify(): ReceiptInterface {
+        // Read what the gateway sent back from $this->getRequest(), never from $_GET or $_POST.
+        $status = $this->getRequest()->input('status');
+
         $verifyPayment = $this->settings->verifyApiUrl;
   
         $verifyUrl = $verifyPayment.$this->invoice->getTransactionId();
@@ -788,11 +812,9 @@ class MyDriver extends Driver implements Inquirable, Refundable
 <a name="events"></a>
 #### 事件：
 
-**注意 1：** 事件监听器是全局注册的，对所有支付都生效。
+**注意 1：** 事件监听器只属于添加它们的那笔支付。若要监听所有支付，请在应用创建支付的地方添加它们。
 
 **注意 2：** 如果希望监听器正常工作，**必须**在目标事件触发之前订阅它们。
-
-> 最好在应用的入口文件或主服务提供者（service provider）中订阅事件，这样就能确保在任何事件触发之前完成订阅。
 
 ---
 
@@ -806,7 +828,7 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
 ```php
 // add purchase event listener
-Payment::addPurchaseListener(function($driver, $invoice) {
+$payment->addPurchaseListener(function($driver, $invoice) {
     echo $driver;
     echo $invoice;
 });
@@ -816,12 +838,12 @@ Payment::addPurchaseListener(function($driver, $invoice) {
 
 ```php
 // add pay event listener
-Payment::addPayListener(function($driver, $invoice) {
+$payment->addPayListener(function($driver, $invoice) {
     echo 'first listener';
 });
 
 // we can add multiple listeners
-Payment::addPayListener(function($driver, $invoice) {
+$payment->addPayListener(function($driver, $invoice) {
     echo 'second listener';
 });
 ```
@@ -839,14 +861,14 @@ $secondListener = function($driver, $invoice) {
     echo 'second listener';
 };
 
-Payment::addVerifyListener($firstListener);
-Payment::addVerifyListener($secondListener);
+$payment->addVerifyListener($firstListener);
+$payment->addVerifyListener($secondListener);
 
 // remove first listener
-Payment::removeVerifyListener($firstListener);
+$payment->removeVerifyListener($firstListener);
 
 // if we call remove listener without any arguments, it will remove all listeners
-Payment::removeVerifyListener(); // remove all verify listeners :D
+$payment->removeVerifyListener(); // remove all verify listeners :D
 ```
 
 <a name="local-driver"></a>

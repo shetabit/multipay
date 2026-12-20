@@ -9,7 +9,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Irankish extends Driver
@@ -135,16 +134,16 @@ class Irankish extends Driver
      */
     public function verify() : ReceiptInterface
     {
-        $status = Request::input('responseCode');
-        if (Request::input('responseCode') != '00') {
+        $status = $this->getRequest()->input('responseCode');
+        if ($this->getRequest()->input('responseCode') != '00') {
             $this->notVerified($status);
         }
 
         $data = [
             'terminalId' => $this->settings->terminalId,
-            'retrievalReferenceNumber' => Request::input('retrievalReferenceNumber'),
-            'systemTraceAuditNumber' => Request::input('systemTraceAuditNumber'),
-            'tokenIdentity' => Request::input('token'),
+            'retrievalReferenceNumber' => $this->getRequest()->input('retrievalReferenceNumber'),
+            'systemTraceAuditNumber' => $this->getRequest()->input('systemTraceAuditNumber'),
+            'tokenIdentity' => $this->getRequest()->input('token'),
         ];
 
         $dataString = json_encode($data);

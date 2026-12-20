@@ -13,7 +13,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Payping extends Driver
@@ -216,9 +215,11 @@ class Payping extends Driver
      */
     private function callbackReferenceId() : string|int|null
     {
-        $data = Request::input('data');
+        $data = $this->getRequest()->input('data');
         $callback = is_string($data) ? json_decode($data, true) : null;
-        $refId = is_array($callback) ? $this->extractResponseValue($callback, 'paymentRefId') : Request::input('refid');
+        $refId = is_array($callback)
+            ? $this->extractResponseValue($callback, 'paymentRefId')
+            : $this->getRequest()->input('refid');
 
         return is_string($refId) || is_int($refId) ? $refId : null;
     }

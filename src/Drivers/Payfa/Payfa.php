@@ -10,7 +10,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Payfa extends Driver
@@ -103,7 +102,7 @@ class Payfa extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $paymentId = $this->invoice->getTransactionId() ?? Request::input('paymentId');
+        $paymentId = $this->invoice->getTransactionId() ?? $this->getRequest()->input('paymentId');
 
 
         $response = $this->client->request(
