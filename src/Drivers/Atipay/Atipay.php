@@ -9,7 +9,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 require_once __DIR__ . '/Core/fn.atipay.php';
@@ -104,7 +103,7 @@ class Atipay extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $params = $_POST;
+        $params = $this->getRequest()->postData();
         $result = fn_check_callback_data($params);
         if ($result['success'] == 1) { //will verify here
             $apiKey = $this->settings->apikey;
@@ -122,7 +121,7 @@ class Atipay extends Driver
             $receipt =  $this->createReceipt($params['referenceNumber']);
             $receipt->detail([
                 'referenceNo' => $params['referenceNumber'],
-                'rrn' => Request::input('rrn'),
+                'rrn' => $this->getRequest()->input('rrn'),
                 'pan' => $params['maskedPan']
             ]);
             return $receipt;

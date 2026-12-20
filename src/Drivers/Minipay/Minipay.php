@@ -5,7 +5,6 @@ namespace Shetabit\Multipay\Drivers\Minipay;
 use GuzzleHttp\Client;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
@@ -106,7 +105,7 @@ class Minipay extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $authority = $this->invoice->getTransactionId() ?? Request::input('Authority');
+        $authority = $this->invoice->getTransactionId() ?? $this->getRequest()->input('Authority');
         $data = [
             'merchant_id' => $this->settings->merchantId,
             'authority' => $authority,

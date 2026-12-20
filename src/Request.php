@@ -2,81 +2,75 @@
 
 namespace Shetabit\Multipay;
 
-final class Request
+use Psr\Http\Message\ServerRequestInterface;
+
+/**
+ * The request the gateway sent the payer back to the callback url with.
+ *
+ * It only holds the data it was created with, so every payment reads its own request,
+ * even in a process that handles many requests one after another or at the same time.
+ */
+final readonly class Request
 {
     /**
-     * HTTP request's data.
+     * @param array<array-key, mixed> $query the data of the query string, like $_GET
+     * @param array<array-key, mixed> $body  the data of the body, like $_POST
      */
-    private readonly array $requestData;
+    public function __construct(
+        private array $query = [],
+        private array $body = [],
+    ) {
+    }
 
     /**
-     * HTTP POST data.
-     */
-    private readonly array $postData;
-
-    /**
-     * HTTP GET data.
-     */
-    private readonly array $getData;
-
-    /**
-     * The readers that were put in place of the ones reading the super globals.
+     * The request in the super globals.
      *
-     * @var array<string, callable>
+     * They hold the current request only where PHP starts afresh for every request, like PHP-FPM.
      */
-    private static array $overwrittenMethods = [];
-
-    /**
-     * Request constructor.
-     */
-    public function __construct()
+    public static function fromGlobals(): self
     {
-        $this->requestData = $_REQUEST;
-        $this->postData = $_POST;
-        $this->getData = $_GET;
+        return new self($_GET, $_POST);
     }
 
     /**
-     * Retrieve HTTP request data.
+     * The given PSR-7 request, like the one a RoadRunner worker receives.
      */
-    public static function input(string $name) : mixed
+    public static function fromPsr(ServerRequestInterface $request): self
     {
-        if (isset(self::$overwrittenMethods['input'])) {
-            return (self::$overwrittenMethods['input'])($name);
-        }
-
-        return new self()->requestData[$name] ?? null;
+        return new self($request->getQueryParams(), (array) $request->getParsedBody());
     }
 
     /**
-     * Retrieve HTTP POST data.
+     * A field of the body, or of the query string when the body has none, like $_REQUEST.
      */
-    public static function post(string $name) : mixed
+    public function input(string $name) : mixed
     {
-        if (isset(self::$overwrittenMethods['post'])) {
-            return (self::$overwrittenMethods['post'])($name);
-        }
-
-        return new self()->postData[$name] ?? null;
+        return array_key_exists($name, $this->body) ? $this->body[$name] : $this->get($name);
     }
 
     /**
-     * Retrieve HTTP GET data.
+     * A field of the body.
      */
-    public static function get(string $name) : mixed
+    public function post(string $name) : mixed
     {
-        if (isset(self::$overwrittenMethods['get'])) {
-            return (self::$overwrittenMethods['get'])($name);
-        }
-
-        return new self()->getData[$name] ?? null;
+        return $this->body[$name] ?? null;
     }
 
     /**
-     * Read one of the methods above from somewhere else than the super globals.
+     * A field of the query string.
      */
-    public static function overwrite(string $method, callable $callback): void
+    public function get(string $name) : mixed
     {
-        self::$overwrittenMethods[$method] = $callback;
+        return $this->query[$name] ?? null;
+    }
+
+    /**
+     * Every field of the body.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function postData() : array
+    {
+        return $this->body;
     }
 }

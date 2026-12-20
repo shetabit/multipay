@@ -10,7 +10,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 use chillerlan\SimpleCache\CacheOptions;
 use chillerlan\SimpleCache\FileCache;
@@ -132,8 +131,8 @@ class Parspal extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $paymentStatusCode = Request::input('status');
-        $paymentReceiptNumber = Request::input('receipt_number');
+        $paymentStatusCode = $this->getRequest()->input('status');
+        $paymentReceiptNumber = $this->getRequest()->input('receipt_number');
 
         if ($paymentStatusCode != 100) {
             throw new InvalidPaymentException($this->translateStatus($paymentStatusCode), $paymentStatusCode);

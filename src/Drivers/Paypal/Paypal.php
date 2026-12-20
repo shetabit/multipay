@@ -11,7 +11,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 
 class Paypal extends Driver
 {
@@ -98,7 +97,7 @@ class Paypal extends Driver
      */
     public function verify() : ReceiptInterface
     {
-        $transactionId = Request::input('token') ?? $this->invoice->getTransactionId();
+        $transactionId = $this->getRequest()->input('token') ?? $this->invoice->getTransactionId();
 
         $accessToken = $this->getAccessToken();
         $verificationUrl = str_replace('{order_id}', $transactionId, $this->getVerificationUrl());

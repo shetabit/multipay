@@ -8,6 +8,7 @@ use Shetabit\Multipay\Exceptions\DriverNotFoundException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Payment;
 use Shetabit\Multipay\RedirectionForm;
+use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Tests\Drivers\BarDriver;
 use Shetabit\Multipay\Tests\Drivers\NotADriver;
 use Shetabit\Multipay\Tests\Mocks\MockPaymentManager;
@@ -335,11 +336,13 @@ class PaymentTest extends TestCase
     {
         $events = [];
 
-        Payment::addPurchaseListener(function ($driver, $invoice) use (&$events): void {
-            $events[] = [$driver, $invoice];
-        });
-
-        $this->getManagerFreshInstance()->via('bar')->amount(10000)->purchase();
+        $this->getManagerFreshInstance()
+            ->addPurchaseListener(function ($driver, $invoice) use (&$events): void {
+                $events[] = [$driver, $invoice];
+            })
+            ->via('bar')
+            ->amount(10000)
+            ->purchase();
 
         $this->assertCount(1, $events);
         $this->assertInstanceOf(BarDriver::class, $events[0][0]);
@@ -350,11 +353,14 @@ class PaymentTest extends TestCase
     {
         $events = [];
 
-        Payment::addPayListener(function ($driver, $invoice) use (&$events): void {
-            $events[] = [$driver, $invoice];
-        });
-
-        $this->getManagerFreshInstance()->via('bar')->amount(10000)->purchase()->pay();
+        $this->getManagerFreshInstance()
+            ->addPayListener(function ($driver, $invoice) use (&$events): void {
+                $events[] = [$driver, $invoice];
+            })
+            ->via('bar')
+            ->amount(10000)
+            ->purchase()
+            ->pay();
 
         $this->assertCount(1, $events);
         $this->assertInstanceOf(BarDriver::class, $events[0][0]);
@@ -364,11 +370,13 @@ class PaymentTest extends TestCase
     {
         $events = [];
 
-        Payment::addVerifyListener(function ($receipt, $driver, $invoice) use (&$events): void {
-            $events[] = [$receipt, $driver, $invoice];
-        });
-
-        $this->getManagerFreshInstance()->via('bar')->transactionId(BarDriver::TRANSACTION_ID)->verify();
+        $this->getManagerFreshInstance()
+            ->addVerifyListener(function ($receipt, $driver, $invoice) use (&$events): void {
+                $events[] = [$receipt, $driver, $invoice];
+            })
+            ->via('bar')
+            ->transactionId(BarDriver::TRANSACTION_ID)
+            ->verify();
 
         $this->assertCount(1, $events);
         $this->assertInstanceOf(ReceiptInterface::class, $events[0][0]);
@@ -382,10 +390,12 @@ class PaymentTest extends TestCase
             ++$calls;
         };
 
-        Payment::addPurchaseListener($listener);
-        Payment::removePurchaseListener($listener);
-
-        $this->getManagerFreshInstance()->via('bar')->amount(10000)->purchase();
+        $this->getManagerFreshInstance()
+            ->addPurchaseListener($listener)
+            ->removePurchaseListener($listener)
+            ->via('bar')
+            ->amount(10000)
+            ->purchase();
 
         $this->assertSame(0, $calls);
     }
@@ -397,12 +407,28 @@ class PaymentTest extends TestCase
             ++$calls;
         };
 
-        Payment::addPayListener($listener);
-        Payment::addVerifyListener($listener);
-        Payment::removePayListener();
-        Payment::removeVerifyListener();
+        $this->getManagerFreshInstance()
+            ->addPayListener($listener)
+            ->addVerifyListener($listener)
+            ->removePayListener()
+            ->removeVerifyListener()
+            ->via('bar')
+            ->amount(10000)
+            ->purchase()
+            ->pay();
 
-        $this->getManagerFreshInstance()->via('bar')->amount(10000)->purchase()->pay();
+        $this->assertSame(0, $calls);
+    }
+
+    public function testTheListenersOfAPaymentAreNotCalledForAnother(): void
+    {
+        $calls = 0;
+
+        $this->getManagerFreshInstance()->addPurchaseListener(function () use (&$calls): void {
+            ++$calls;
+        });
+
+        $this->getManagerFreshInstance()->via('bar')->amount(10000)->purchase();
 
         $this->assertSame(0, $calls);
     }
@@ -411,21 +437,103 @@ class PaymentTest extends TestCase
     {
         $path = __DIR__.'/Fixtures/views/custom-form.php';
 
-        Payment::setRedirectionFormViewPath($path);
+        $manager = $this->getManagerFreshInstance()->setRedirectionFormViewPath($path);
 
-        $this->assertSame($path, Payment::getRedirectionFormViewPath());
+        $this->assertSame($path, $manager->getRedirectionFormViewPath());
         $this->assertSame(RedirectionForm::getDefaultViewPath(), Payment::getRedirectionFormDefaultViewPath());
+        $this->assertSame($path, $manager->via('bar')->amount(10000)->purchase()->pay()->getViewPath());
+    }
+
+    public function testADriverWithAViewOfItsOwnKeepsIt(): void
+    {
+        $form = $this->getManagerFreshInstance()
+            ->setRedirectionFormViewPath(__DIR__.'/Fixtures/views/custom-form.php')
+            ->via('local')
+            ->purchase()
+            ->pay();
+
+        $this->assertStringEndsWith('resources/views/local-form.php', $form->getViewPath());
     }
 
     public function testTheRedirectionFormRendererCanBeConfiguredThroughTheManager(): void
     {
-        Payment::setRedirectionFormViewRenderer(
-            fn (string $view, string $action, array $inputs, string $method): string => 'rendered-by-the-manager'
-        );
-
-        $form = $this->getManagerFreshInstance()->via('bar')->amount(10000)->purchase()->pay();
+        $form = $this->getManagerFreshInstance()
+            ->setRedirectionFormViewRenderer(
+                fn (string $view, string $action, array $inputs, string $method): string => 'rendered-by-the-manager'
+            )
+            ->via('bar')
+            ->amount(10000)
+            ->purchase()
+            ->pay();
 
         $this->assertSame('rendered-by-the-manager', $form->render());
+    }
+
+    public function testTheRedirectionFormViewOfAPaymentIsNotTheViewOfAnother(): void
+    {
+        $this->getManagerFreshInstance()
+            ->setRedirectionFormViewPath(__DIR__.'/Fixtures/views/custom-form.php')
+            ->setRedirectionFormViewRenderer(
+                fn (string $view, string $action, array $inputs, string $method): string => 'rendered-by-the-manager'
+            );
+
+        $manager = $this->getManagerFreshInstance();
+        $form = $manager->via('bar')->amount(10000)->purchase()->pay();
+
+        $this->assertSame(RedirectionForm::getDefaultViewPath(), $manager->getRedirectionFormViewPath());
+        $this->assertSame(RedirectionForm::getDefaultViewPath(), $form->getViewPath());
+        $this->assertStringContainsString('<form', $form->render());
+    }
+
+    public function testItHandsTheRequestToTheDriversItCreates(): void
+    {
+        $request = new Request([], ['status' => 'OK']);
+        $driver = null;
+
+        $this->getManagerFreshInstance()
+            ->request($request)
+            ->via('bar')
+            ->transactionId(BarDriver::TRANSACTION_ID)
+            ->verify(function ($receipt, $verifier) use (&$driver): void {
+                $driver = $verifier;
+            });
+
+        $this->assertInstanceOf(BarDriver::class, $driver);
+        $this->assertSame($request, $driver->getRequest());
+    }
+
+    public function testItHandsTheRequestToTheDriverItWorksWithAlready(): void
+    {
+        $request = new Request([], ['status' => 'OK']);
+        $driver = null;
+
+        $this->getManagerFreshInstance()
+            ->via('bar')
+            ->amount(10000)
+            ->purchase(null, function ($purchaser) use (&$driver): void {
+                $driver = $purchaser;
+            })
+            ->request($request);
+
+        $this->assertInstanceOf(BarDriver::class, $driver);
+        $this->assertSame($request, $driver->getRequest());
+    }
+
+    public function testTheRequestOfAPaymentIsNotTheRequestOfAnother(): void
+    {
+        $this->getManagerFreshInstance()->request(new Request([], ['status' => 'from-another-payment']));
+        $this->fakeRequest(['status' => 'from-the-super-globals']);
+        $driver = null;
+
+        $this->getManagerFreshInstance()
+            ->via('bar')
+            ->transactionId(BarDriver::TRANSACTION_ID)
+            ->verify(function ($receipt, $verifier) use (&$driver): void {
+                $driver = $verifier;
+            });
+
+        $this->assertInstanceOf(BarDriver::class, $driver);
+        $this->assertSame('from-the-super-globals', $driver->getRequest()->input('status'));
     }
 
     protected function getManagerFreshInstance(): MockPaymentManager

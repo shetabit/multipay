@@ -4,6 +4,7 @@ namespace Shetabit\Multipay\Contracts;
 
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
+use Shetabit\Multipay\Request;
 
 interface DriverInterface
 {
@@ -26,6 +27,11 @@ interface DriverInterface
      * Retrieve the invoice the driver is working on.
      */
     public function getInvoice() : Invoice;
+
+    /**
+     * Set the request the gateway sent the payer back with, which verify() reads.
+     */
+    public function request(Request $request) : static;
 
     /**
      * Create new purchase

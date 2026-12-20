@@ -10,7 +10,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Aqayepardakht extends Driver
@@ -87,8 +86,8 @@ class Aqayepardakht extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $tracking_number = Request::post('tracking_number');
-        $transid = Request::post('transid');
+        $tracking_number = $this->getRequest()->post('tracking_number');
+        $transid = $this->getRequest()->post('transid');
         if ($tracking_number === null || $tracking_number === ''|| $transid === ''|| $transid === null) {
             $this->notVerified('پرداخت ناموفق.');
         }

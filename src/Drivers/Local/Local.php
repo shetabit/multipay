@@ -9,7 +9,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 
 class Local extends Driver
 {
@@ -50,9 +49,8 @@ class Local extends Driver
      */
     public function pay(): RedirectionForm
     {
-        RedirectionForm::setViewPath(__DIR__.'/../../../resources/views/local-form.php');
-
-        return new RedirectionForm('', $this->getFormData(), 'POST');
+        return new RedirectionForm('', $this->getFormData(), 'POST')
+            ->setViewPath(__DIR__.'/../../../resources/views/local-form.php');
     }
 
     /**
@@ -64,8 +62,8 @@ class Local extends Driver
     public function verify(): ReceiptInterface
     {
         $data = [
-            'transactionId' => Request::input('transactionId'),
-            'cancel' => Request::input('cancel')
+            'transactionId' => $this->getRequest()->input('transactionId'),
+            'cancel' => $this->getRequest()->input('cancel')
         ];
 
         $success = $data['transactionId'] && !$data['cancel'];

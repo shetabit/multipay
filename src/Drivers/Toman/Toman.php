@@ -10,7 +10,6 @@ use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
-use Shetabit\Multipay\Request;
 
 class Toman extends Driver
 {
@@ -78,7 +77,7 @@ class Toman extends Driver
     // Verify the payment (we must verify to ensure that user has paid the invoice).
     public function verify(): ReceiptInterface
     {
-        $state = Request::input('state');
+        $state = $this->getRequest()->input('state');
 
         $transactionId = $this->invoice->getTransactionId();
         $verifyUrl = $this->base_url . '/users/me/shops/' . $this->shop_slug . '/deals/' . $transactionId . '/verify';

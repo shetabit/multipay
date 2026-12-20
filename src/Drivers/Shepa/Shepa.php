@@ -10,7 +10,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Shepa extends Driver
@@ -106,7 +105,7 @@ class Shepa extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $paymentStatus = Request::input('status');
+        $paymentStatus = $this->getRequest()->input('status');
 
         if ($paymentStatus !== 'success') {
             throw new InvalidPaymentException('تراکنش از سوی کاربر لغو شد.');
@@ -114,7 +113,7 @@ class Shepa extends Driver
 
         $data = [
             'api' => $this->settings->merchantId,
-            'token' => $this->invoice->getTransactionId() ?? Request::input('token'),
+            'token' => $this->invoice->getTransactionId() ?? $this->getRequest()->input('token'),
             'amount' => $this->getInvoiceAmount()
         ];
 

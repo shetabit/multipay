@@ -23,6 +23,9 @@ use Shetabit\Multipay\Traits\InteractsWithRedirectionForm;
 use ReflectionClass;
 use Exception;
 
+/**
+ * The payment that is being worked on: create one for every payment, and never share one between requests.
+ */
 class Payment
 {
     use InteractsWithRedirectionForm;
@@ -52,6 +55,11 @@ class Payment
      * The invoice that is being paid.
      */
     protected Invoice $invoice;
+
+    /**
+     * The request the gateway sent the payer back with, or null to read it from the super globals.
+     */
+    protected Request|null $request = null;
 
     /**
      * PaymentManager constructor.
@@ -162,6 +170,20 @@ class Payment
     }
 
     /**
+     * Set the request the gateway sent the payer back with, which verify() reads.
+     *
+     * Without one, the drivers read the super globals, which hold the current request
+     * only where PHP starts afresh for every request, like PHP-FPM.
+     */
+    public function request(Request $request): static
+    {
+        $this->request = $request;
+        $this->driverInstance?->request($request);
+
+        return $this;
+    }
+
+    /**
      * Change the driver on the fly.
      *
      * Another driver starts afresh, while the current one keeps the payment it is working on.
@@ -233,7 +255,7 @@ class Payment
             $this->driverInstance->getInvoice()
         );
 
-        return $this->driverInstance->pay();
+        return $this->prepareRedirectionForm($this->driverInstance->pay());
     }
 
     /**
@@ -459,8 +481,9 @@ class Payment
     {
         $this->validateDriver();
         $class = $this->config['map'][$this->driver];
+        $driver = new $class($this->invoice, $this->settings);
 
-        return new $class($this->invoice, $this->settings);
+        return $this->request instanceof Request ? $driver->request($this->request) : $driver;
     }
 
     /**

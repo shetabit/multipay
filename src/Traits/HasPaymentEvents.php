@@ -7,74 +7,68 @@ use Shetabit\Multipay\EventEmitter;
 trait HasPaymentEvents
 {
     /**
-     * Event registerar.
+     * The listeners of the events of this payment.
      */
-    protected static EventEmitter|null $eventEmitter = null;
+    protected EventEmitter|null $eventEmitter = null;
 
     /**
-     * Add verification event listener.
-     *
-     *
+     * Add purchase event listener.
      */
-    public static function addPurchaseListener(callable $listener): void
+    public function addPurchaseListener(callable $listener): static
     {
-        static::singletoneEventEmitter();
+        $this->eventEmitter()->addEventListener('purchase', $listener);
 
-        static::$eventEmitter->addEventListener('purchase', $listener);
+        return $this;
     }
 
     /**
-     * Remove verification event listener.
+     * Remove purchase event listener.
      */
-    public static function removePurchaseListener(callable|null $listener = null): void
+    public function removePurchaseListener(callable|null $listener = null): static
     {
-        static::singletoneEventEmitter();
+        $this->eventEmitter()->removeEventListener('purchase', $listener);
 
-        static::$eventEmitter->removeEventListener('purchase', $listener);
+        return $this;
     }
 
     /**
      * Add pay event listener.
-     *
-     *
      */
-    public static function addPayListener(callable $listener): void
+    public function addPayListener(callable $listener): static
     {
-        static::singletoneEventEmitter();
+        $this->eventEmitter()->addEventListener('pay', $listener);
 
-        static::$eventEmitter->addEventListener('pay', $listener);
+        return $this;
     }
 
     /**
      * Remove pay event listener.
      */
-    public static function removePayListener(callable|null $listener = null): void
+    public function removePayListener(callable|null $listener = null): static
     {
-        static::singletoneEventEmitter();
+        $this->eventEmitter()->removeEventListener('pay', $listener);
 
-        static::$eventEmitter->removeEventListener('pay', $listener);
+        return $this;
     }
 
     /**
      * Add verification event listener.
-     *
-     *
      */
-    public static function addVerifyListener(callable $listener): void
+    public function addVerifyListener(callable $listener): static
     {
-        static::singletoneEventEmitter();
+        $this->eventEmitter()->addEventListener('verify', $listener);
 
-        static::$eventEmitter->addEventListener('verify', $listener);
+        return $this;
     }
 
     /**
      * Remove verification event listener.
      */
-    public static function removeVerifyListener(callable|null $listener = null): void
+    public function removeVerifyListener(callable|null $listener = null): static
     {
-        static::singletoneEventEmitter();
+        $this->eventEmitter()->removeEventListener('verify', $listener);
 
-        static::$eventEmitter->removeEventListener('verify', $listener);
+        return $this;
     }
 
     /**
@@ -82,16 +76,14 @@ trait HasPaymentEvents
      */
     protected function dispatchEvent(string $event, mixed ...$arguments) : void
     {
-        static::singletoneEventEmitter();
-
-        static::$eventEmitter->dispatch($event, ...$arguments);
+        $this->eventEmitter()->dispatch($event, ...$arguments);
     }
 
     /**
-     * Add an singletone event registerar.
+     * The event registrar of this payment.
      */
-    protected static function singletoneEventEmitter() : void
+    private function eventEmitter() : EventEmitter
     {
-        static::$eventEmitter ??= new EventEmitter();
+        return $this->eventEmitter ??= new EventEmitter();
     }
 }

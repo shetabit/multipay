@@ -11,7 +11,6 @@ use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Tests\TestCase;
 use ReflectionClass;
-use Shetabit\Multipay\Request;
 
 /**
  * These drivers talk SOAP to their gateway and build the soap client inside the
@@ -127,14 +126,5 @@ class SoapDriversTest extends TestCase
     private function settingsOf(string $driver) : array
     {
         return $this->config()['drivers'][$driver];
-    }
-
-    private function fakeRequest(array $input) : void
-    {
-        $reader = fn ($name) => $input[$name] ?? null;
-
-        Request::overwrite('input', $reader);
-        Request::overwrite('get', $reader);
-        Request::overwrite('post', $reader);
     }
 }

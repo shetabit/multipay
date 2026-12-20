@@ -22,7 +22,6 @@ use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class TorobPay extends Driver implements
@@ -142,7 +141,7 @@ class TorobPay extends Driver implements
      */
     public function verify(): ReceiptInterface
     {
-        $state = Request::input('state');
+        $state = $this->getRequest()->input('state');
 
         if ($state !== null && $state !== self::CALLBACK_SUCCESS_STATE) {
             throw new InvalidPaymentException('پرداخت توسط کاربر انجام نشد یا ناموفق بود.');

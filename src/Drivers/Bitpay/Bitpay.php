@@ -9,7 +9,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Bitpay extends Driver
@@ -75,8 +74,8 @@ class Bitpay extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $trans_id = Request::get('trans_id');
-        $id_get = Request::get('id_get');
+        $trans_id = $this->getRequest()->get('trans_id');
+        $id_get = $this->getRequest()->get('id_get');
         $api = $this->settings->api_token;
 
         $ch = curl_init();

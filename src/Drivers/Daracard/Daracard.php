@@ -11,7 +11,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 
 class Daracard extends Driver
 {
@@ -120,7 +119,7 @@ class Daracard extends Driver
     protected function verifyTransaction(): array
     {
         return $this->callApi('POST', $this->settings->apiVerificationUrl, [
-            'Token' => Request::input('Token')
+            'Token' => $this->getRequest()->input('Token')
         ]);
     }
 

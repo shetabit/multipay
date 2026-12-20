@@ -9,7 +9,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 use SoapClient;
 
@@ -96,7 +95,7 @@ class Zaringate extends Driver
     public function verify() : ReceiptInterface
     {
         $amount = $this->convertAmountToToman($this->invoice->getAmount());
-        $authority = $this->invoice->getTransactionId() ?? Request::input('Authority');
+        $authority = $this->invoice->getTransactionId() ?? $this->getRequest()->input('Authority');
 
         $data = [
             'MerchantID' => $this->settings->merchantId,

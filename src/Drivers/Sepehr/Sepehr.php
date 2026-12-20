@@ -9,7 +9,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Sepehr extends Driver
@@ -88,14 +87,15 @@ class Sepehr extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $responseCode = Request::input('respcode');
+        $responseCode = $this->getRequest()->input('respcode');
         $amount = $this->convertAmountToRial($this->invoice->getAmount());
 
         if ($responseCode != 0) {
             $this->notVerified($responseCode);
         }
 
-        $data_query = 'digitalreceipt=' . Request::input('digitalreceipt') . '&Tid=' . $this->settings->terminalId;
+        $data_query = 'digitalreceipt=' . $this->getRequest()->input('digitalreceipt')
+            . '&Tid=' . $this->settings->terminalId;
         $advice_array = $this->makeHttpChargeRequest('POST', $data_query, $this->settings->apiVerificationUrl);
         $decode_advice_array = json_decode($advice_array);
 
@@ -106,7 +106,7 @@ class Sepehr extends Driver
             if ($return_id != $amount) {
                 throw new InvalidPaymentException('مبلغ واریز با قیمت محصول برابر نیست');
             }
-            return $this->createReceipt(Request::input('rrn'));
+            return $this->createReceipt($this->getRequest()->input('rrn'));
         }
         $message = 'تراکنش نا موفق بود در صورت کسر مبلغ از حساب شما حداکثر پس از 72 ساعت مبلغ به حسابتان برمیگردد.';
         throw new InvalidPaymentException($message);

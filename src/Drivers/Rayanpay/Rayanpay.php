@@ -26,6 +26,11 @@ class Rayanpay extends Driver
     protected Client $client;
 
     /**
+     * The RefId the bank gave the purchase, which pay() sends the payer to the bank with.
+     */
+    protected string|null $refId = null;
+
+    /**
      * Rayanpay constructor.
      * Construct the class with the relevant settings.
      */
@@ -133,7 +138,7 @@ class Rayanpay extends Driver
             throw new PurchaseFailedException('پاسخ درگاه فاقد شناسه پرداخت (RefId) است.');
         }
 
-        $_SESSION['RefId'] = $node->getAttribute('value');
+        $this->refId = $node->getAttribute('value') ?: null;
 
         return $this->invoice->getTransactionId();
     }
@@ -145,7 +150,7 @@ class Rayanpay extends Driver
     {
         return $this->redirectWithForm($this->settings->apiPurchaseUrl, [
             'x_GateChanged' => 0,
-            'RefId' => empty($_SESSION['RefId']) ? null : $_SESSION['RefId'],
+            'RefId' => $this->refId,
         ], 'POST');
     }
 
@@ -161,7 +166,7 @@ class Rayanpay extends Driver
         $data = [
             'referenceId' => (int)$this->getInvoice()->getTransactionId(),
             'header' => '',
-            'content' => http_build_query($_POST),
+            'content' => http_build_query($this->getRequest()->postData()),
         ];
 
         $response = $this->makeHttpChargeRequest(

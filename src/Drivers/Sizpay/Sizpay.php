@@ -10,7 +10,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 use SoapClient;
 
@@ -103,7 +102,7 @@ class Sizpay extends Driver
      */
     public function verify() : ReceiptInterface
     {
-        $resCode = Request::input('ResCod');
+        $resCode = $this->getRequest()->input('ResCod');
         if (! in_array($resCode, ['0', '00'])) {
             $message = 'پرداخت توسط کاربر لغو شد';
             throw new InvalidPaymentException($message);
@@ -114,7 +113,7 @@ class Sizpay extends Driver
             'TerminalID'  => $this->settings->terminal,
             'UserName'    => $this->settings->username,
             'Password'    => $this->settings->password,
-            'Token'       => Request::input('Token'),
+            'Token'       => $this->getRequest()->input('Token'),
             'SignData'    => $this->settings->SignData
         ];
 

@@ -34,15 +34,29 @@ class RedirectionFormTest extends TestCase
 
     public function testItFallsBackToTheDefaultViewPath(): void
     {
-        $this->assertSame(RedirectionForm::getDefaultViewPath(), RedirectionForm::getViewPath());
+        $form = new RedirectionForm('https://example.com/pay');
+
+        $this->assertSame(RedirectionForm::getDefaultViewPath(), $form->getViewPath());
         $this->assertFileExists(RedirectionForm::getDefaultViewPath());
     }
 
     public function testTheViewPathCanBeChanged(): void
     {
-        RedirectionForm::setViewPath($this->customViewPath());
+        $form = new RedirectionForm('https://example.com/pay')->setViewPath($this->customViewPath());
 
-        $this->assertSame($this->customViewPath(), RedirectionForm::getViewPath());
+        $this->assertSame($this->customViewPath(), $form->getViewPath());
+    }
+
+    public function testTheViewOfAFormIsNotTheViewOfAnother(): void
+    {
+        new RedirectionForm('https://example.com/pay')
+            ->setViewPath($this->customViewPath())
+            ->setViewRenderer($this->rendererReturning('custom'));
+
+        $form = new RedirectionForm('https://example.com/pay');
+
+        $this->assertSame(RedirectionForm::getDefaultViewPath(), $form->getViewPath());
+        $this->assertStringContainsString('action="https://example.com/pay"', $form->render());
     }
 
     public function testItRendersTheDefaultView(): void
@@ -59,9 +73,8 @@ class RedirectionFormTest extends TestCase
 
     public function testItRendersACustomView(): void
     {
-        RedirectionForm::setViewPath($this->customViewPath());
-
-        $form = new RedirectionForm('https://example.com/pay', ['amount' => 10000, 'token' => 'abc'], 'GET');
+        $form = new RedirectionForm('https://example.com/pay', ['amount' => 10000, 'token' => 'abc'], 'GET')
+            ->setViewPath($this->customViewPath());
 
         $this->assertStringContainsString(
             'custom-view:GET:https://example.com/pay:amount,token',
@@ -73,7 +86,7 @@ class RedirectionFormTest extends TestCase
     {
         $received = [];
 
-        RedirectionForm::setViewRenderer(
+        $form = new RedirectionForm('https://example.com/pay', ['amount' => 10000], 'GET')->setViewRenderer(
             function (string $view, string $action, array $inputs, string $method) use (&$received): string {
                 $received = ['view' => $view, 'action' => $action, 'inputs' => $inputs, 'method' => $method];
 
@@ -81,10 +94,8 @@ class RedirectionFormTest extends TestCase
             }
         );
 
-        $form = new RedirectionForm('https://example.com/pay', ['amount' => 10000], 'GET');
-
         $this->assertSame('rendered-by-custom-renderer', $form->render());
-        $this->assertSame(RedirectionForm::getViewPath(), $received['view']);
+        $this->assertSame($form->getViewPath(), $received['view']);
         $this->assertSame('https://example.com/pay', $received['action']);
         $this->assertSame(['amount' => 10000], $received['inputs']);
         $this->assertSame('GET', $received['method']);
@@ -94,23 +105,21 @@ class RedirectionFormTest extends TestCase
     {
         // The renderer is invoked with named arguments, so it has to declare the
         // $view, $action, $inputs and $method parameters.
-        RedirectionForm::setViewRenderer($this->rendererReturning('ok'));
+        $form = new RedirectionForm('https://example.com/pay')->setViewRenderer($this->rendererReturning('ok'));
 
-        $this->assertSame('ok', new RedirectionForm('https://example.com/pay')->render());
+        $this->assertSame('ok', $form->render());
 
-        RedirectionForm::setViewRenderer(fn (): string => 'never-called');
+        $form->setViewRenderer(fn (): string => 'never-called');
 
         $this->expectException(Error::class);
         $this->expectExceptionMessage('Unknown named parameter $view');
 
-        new RedirectionForm('https://example.com/pay')->render();
+        $form->render();
     }
 
     public function testItIsRenderedWhenCastedToString(): void
     {
-        RedirectionForm::setViewRenderer($this->rendererReturning('rendered'));
-
-        $form = new RedirectionForm('https://example.com/pay');
+        $form = new RedirectionForm('https://example.com/pay')->setViewRenderer($this->rendererReturning('rendered'));
 
         $this->assertSame('rendered', $form->toString());
         $this->assertSame('rendered', (string) $form);
@@ -156,11 +165,19 @@ class RedirectionFormTest extends TestCase
         $form->toJson();
     }
 
-    public function testTheStaticViewStateDoesNotLeakBetweenTests(): void
+    public function testAViewThatThrowsLeavesNoOutputBufferOpen(): void
     {
-        // testTheViewPathCanBeChanged() and testItRendersACustomView() both set a custom
-        // view path. The base test case has to reset it after each test.
-        $this->assertSame(RedirectionForm::getDefaultViewPath(), RedirectionForm::getViewPath());
+        $level = ob_get_level();
+        $form = new RedirectionForm('https://example.com/pay')->setViewPath(__DIR__.'/Fixtures/views/broken-form.php');
+
+        try {
+            $form->render();
+            $this->fail('The view should have thrown.');
+        } catch (Exception $exception) {
+            $this->assertSame('The view is broken.', $exception->getMessage());
+        }
+
+        $this->assertSame($level, ob_get_level());
     }
 
     private function customViewPath() : string

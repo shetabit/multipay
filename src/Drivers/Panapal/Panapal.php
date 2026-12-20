@@ -10,7 +10,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Panapal extends Driver
@@ -132,13 +131,13 @@ class Panapal extends Driver
      */
     public function verify() : ReceiptInterface
     {
-        $PaymentStatus = Request::input('PaymentStatus');
+        $PaymentStatus = $this->getRequest()->input('PaymentStatus');
         if ($PaymentStatus != 'OK') {
             throw new InvalidPaymentException('تراکنش از سوی کاربر لغو شد');
         }
 
-        $Authority = Request::input('Authority');
-        $InvoiceID = Request::input('InvoiceID');
+        $Authority = $this->getRequest()->input('Authority');
+        $InvoiceID = $this->getRequest()->input('InvoiceID');
 
         if ($Authority != $this->invoice->getTransactionId()) {
             throw new InvalidPaymentException('اطلاعات تراکنش دریافتی با صورتحساب همخوانی ندارد');

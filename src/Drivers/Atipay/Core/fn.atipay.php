@@ -145,8 +145,6 @@ function fn_check_callback_params(array $params): bool
 
 function wsRequestGet($url): bool|string
 {
-    set_time_limit(30);
-
     $ch = curl_init($url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
@@ -165,7 +163,6 @@ function wsRequestGet($url): bool|string
 
 function wsRequestPost($url, $params)
 {
-    set_time_limit(30);
     $ch = curl_init($url);
     $postFields = json_encode($params);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);

@@ -10,7 +10,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 use const CURLOPT_SSL_CIPHER_LIST;
 
@@ -73,7 +72,7 @@ class Fanavacard extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $transaction_amount = Request::input('transactionAmount');
+        $transaction_amount = $this->getRequest()->input('transactionAmount');
         $amount = $this->convertAmountToRial($this->invoice->getAmount());
 
         // a callback without the amount of the invoice is not a payment of the invoice: it must not
@@ -82,7 +81,7 @@ class Fanavacard extends Driver
             throw new InvalidPaymentException('مبلغ تراکنش با مبلغ فاکتور مطابقت ندارد');
         }
 
-        $param = ['Token'=>Request::input('token'), 'RefNum'=>Request::input('RefNum')];
+        $param = ['Token'=>$this->getRequest()->input('token'), 'RefNum'=>$this->getRequest()->input('RefNum')];
         $response = $this->client->post($this->settings->apiVerificationUrl, [
             'json'=> array_merge(
                 ['WSContext'=> $this->getWsContext()],
@@ -106,7 +105,7 @@ class Fanavacard extends Driver
             throw new InvalidPaymentException('مبلغ تراکنش برگشت داده شد');
         }
 
-        return $this->createReceipt(Request::input('ResNum'));
+        return $this->createReceipt($this->getRequest()->input('ResNum'));
     }
 
 
@@ -119,14 +118,14 @@ class Fanavacard extends Driver
     {
         $receipt = new Receipt('fanavacard', $referenceId);
         $receipt->detail([
-                             'ResNum'=>Request::input('ResNum'),
-                             'RefNum'=>Request::input('RefNum'),
-                             'token'=>Request::input('token'),
-                             'CustomerRefNum'=>Request::input('CustomerRefNum'),
-                             'CardMaskPan'=>Request::input('CardMaskPan'),
-                             'transactionAmount'=>Request::input('transactionAmount'),
-                             'emailAddress'=>Request::input('emailAddress'),
-                             'mobileNo'=>Request::input('mobileNo'),
+                             'ResNum'=>$this->getRequest()->input('ResNum'),
+                             'RefNum'=>$this->getRequest()->input('RefNum'),
+                             'token'=>$this->getRequest()->input('token'),
+                             'CustomerRefNum'=>$this->getRequest()->input('CustomerRefNum'),
+                             'CardMaskPan'=>$this->getRequest()->input('CardMaskPan'),
+                             'transactionAmount'=>$this->getRequest()->input('transactionAmount'),
+                             'emailAddress'=>$this->getRequest()->input('emailAddress'),
+                             'mobileNo'=>$this->getRequest()->input('mobileNo'),
                          ]);
         return $receipt;
     }

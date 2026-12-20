@@ -11,7 +11,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Refah extends Driver
@@ -111,8 +110,8 @@ class Refah extends Driver
     public function verify(): ReceiptInterface
     {
         $amount = $this->convertAmountToRial($this->invoice->getAmount());
-        $refNum = Request::input('RRN');
-        $status = Request::input('status');
+        $refNum = $this->getRequest()->input('RRN');
+        $status = $this->getRequest()->input('status');
 
         if ($refNum <= 0 || $status != 0) {
             throw new InvalidPaymentException('Verify failed with status code : '.$status, $status);
@@ -122,7 +121,7 @@ class Refah extends Driver
             'userName' => $this->settings->username,
             'password' => $this->settings->password,
             'amount' => $amount,
-            'token' => Request::input('Token'),
+            'token' => $this->getRequest()->input('Token'),
         ];
 
         $response = $this->client->request(

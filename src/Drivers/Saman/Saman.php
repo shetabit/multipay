@@ -9,7 +9,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 use SoapClient;
 
@@ -104,12 +103,12 @@ class Saman extends Driver
         }
 
         // a callback of another purchase is refused before the gateway is asked
-        if ($resNum !== (string) Request::input('ResNum')) {
+        if ($resNum !== (string) $this->getRequest()->input('ResNum')) {
             $this->notVerified(-101);
         }
 
         $data = [
-            'RefNum' => Request::input('RefNum'),
+            'RefNum' => $this->getRequest()->input('RefNum'),
             'merchantId' => $this->settings->merchantId,
             'password' => $this->settings->password,
         ];
@@ -130,10 +129,10 @@ class Saman extends Driver
 
         $receipt =  $this->createReceipt($data['RefNum']);
         $receipt->detail([
-            'traceNo' => Request::input('TraceNo'),
-            'referenceNo' => Request::input('RRN'),
-            'transactionId' => Request::input('RefNum'),
-            'cardNo' => Request::input('SecurePan'),
+            'traceNo' => $this->getRequest()->input('TraceNo'),
+            'referenceNo' => $this->getRequest()->input('RRN'),
+            'transactionId' => $this->getRequest()->input('RefNum'),
+            'cardNo' => $this->getRequest()->input('SecurePan'),
         ]);
 
         return $receipt;

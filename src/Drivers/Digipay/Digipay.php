@@ -18,7 +18,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Digipay extends Driver implements Settleable, Refundable
@@ -152,11 +151,11 @@ class Digipay extends Driver implements Settleable, Refundable
         /**
          * @see https://docs.mydigipay.com/upg.html#ticket_type
          */
-        $digipayTicketType = Request::input('type');
-        $tracingId = Request::input('trackingCode');
-        $providerId = $this->invoice->getDetail('providerId') ?? Request::input('providerId');
+        $digipayTicketType = $this->getRequest()->input('type');
+        $tracingId = $this->getRequest()->input('trackingCode');
+        $providerId = $this->invoice->getDetail('providerId') ?? $this->getRequest()->input('providerId');
         $amount = $this->convertAmountToRial($this->invoice->getAmount());
-        $callbackAmount = Request::input('amount');
+        $callbackAmount = $this->getRequest()->input('amount');
 
         // a payment of another amount stays unverified, and Digipay reverses it after 3 minutes
         if ($callbackAmount !== null && $callbackAmount !== '' && !$this->isAmount($callbackAmount, $amount)) {

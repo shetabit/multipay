@@ -10,7 +10,6 @@ use GuzzleHttp\Psr7\Response;
 use Psr\Http\Message\RequestInterface;
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Invoice;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Tests\Support\StubServer;
 use Shetabit\Multipay\Tests\TestCase;
 use ReflectionProperty;
@@ -193,18 +192,6 @@ abstract class DriverTestCase extends TestCase
         parse_str($this->requestBody($index), $form);
 
         return $form;
-    }
-
-    /**
-     * Pretend the gateway called back with the given data.
-     */
-    protected function fakeRequest(array $input) : void
-    {
-        $reader = fn ($name) => $input[$name] ?? null;
-
-        Request::overwrite('input', $reader);
-        Request::overwrite('get', $reader);
-        Request::overwrite('post', $reader);
     }
 
     /**

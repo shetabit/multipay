@@ -37,6 +37,7 @@ For **Laravel** integration you can use [shetabit/payment](https://github.com/sh
     - [Purchase invoice](#purchase-invoice)
     - [Pay invoice](#pay-invoice)
     - [Verify payment](#verify-payment)
+    - [Long-running applications](#long-running-applications)
     - [Optional features](#optional-features)
     - [Useful methods](#useful-methods)
     - [Create custom drivers:](#create-custom-drivers)
@@ -361,6 +362,28 @@ catch them first to tell them apart:
 - `TimeoutException`: the gateway did not answer, so it is unknown whether it verified the payment (snapppay), the
   gateway is still verifying the payment and asks you to verify it again (payping), or the Nano network has not
   confirmed the payment yet (nano).
+
+#### Long-running applications
+
+RoadRunner, Swoole, FrankenPHP in worker mode and Laravel Octane handle many requests in the same PHP process. The
+package keeps no state of its own between them, so two rules are enough:
+
+- Create a `Payment` for every payment, and never share one between requests: it keeps the invoice, the driver and
+  the listeners of the payment it works on.
+- Give the payment the request the gateway sent the payer back with, before `verify()`. Otherwise the drivers read the
+  super globals, which hold the current request only where PHP starts afresh for every request, like PHP-FPM.
+
+```php
+use Shetabit\Multipay\Request;
+
+// a PSR-7 request, like the one a RoadRunner worker receives
+$payment->request(Request::fromPsr($request));
+
+// or the query string and the body of any other request, like Laravel's
+$payment->request(new Request($request->query(), $request->post()));
+
+$receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
+```
 
 #### Optional features
 
@@ -749,6 +772,9 @@ class MyDriver extends Driver
   
     // Verify the payment (we must verify to ensure that user has paid the invoice).
     public function verify(): ReceiptInterface {
+        // Read what the gateway sent back from $this->getRequest(), never from $_GET or $_POST.
+        $status = $this->getRequest()->input('status');
+
         $verifyPayment = $this->settings->verifyApiUrl;
   
         $verifyUrl = $verifyPayment.$this->invoice->getTransactionId();
@@ -842,11 +868,10 @@ back, return `false` from `supportsPartialRefunds()` and call `$this->requireWho
 
 #### Events:
 
-**Notice 1:** event listeners will be registered globaly for all payments.
+**Notice 1:** event listeners belong to the payment they are added to. To listen to every payment, add them
+where your application creates its payments.
 
 **Notice 2:** if you want your listeners work correctly, you **must** subcribe them before the target event dispatches.
-
-> Its better to subcribe events in your app's entry point or main service provider, so events will be subcribed before any events dispatches.
 
 ---
 
@@ -860,7 +885,7 @@ You can listen for 3 events:
 
 ```php
 // add purchase event listener
-Payment::addPurchaseListener(function($driver, $invoice) {
+$payment->addPurchaseListener(function($driver, $invoice) {
     echo $driver;
     echo $invoice;
 });
@@ -870,12 +895,12 @@ Payment::addPurchaseListener(function($driver, $invoice) {
 
 ```php
 // add pay event listener
-Payment::addPayListener(function($driver, $invoice) {
+$payment->addPayListener(function($driver, $invoice) {
     echo 'first listener';
 });
 
 // we can add multiple listeners
-Payment::addPayListener(function($driver, $invoice) {
+$payment->addPayListener(function($driver, $invoice) {
     echo 'second listener';
 });
 ```
@@ -893,14 +918,14 @@ $secondListener = function($driver, $invoice) {
     echo 'second listener';
 };
 
-Payment::addVerifyListener($firstListener);
-Payment::addVerifyListener($secondListener);
+$payment->addVerifyListener($firstListener);
+$payment->addVerifyListener($secondListener);
 
 // remove first listener
-Payment::removeVerifyListener($firstListener);
+$payment->removeVerifyListener($firstListener);
 
 // if we call remove listener without any arguments, it will remove all listeners
-Payment::removeVerifyListener(); // remove all verify listeners :D
+$payment->removeVerifyListener(); // remove all verify listeners :D
 ```
 
 ## Local driver

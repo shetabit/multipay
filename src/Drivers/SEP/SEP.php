@@ -10,7 +10,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class SEP extends Driver
@@ -120,17 +119,17 @@ class SEP extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $status = (int)Request::input('Status');
+        $status = (int)$this->getRequest()->input('Status');
         if ($status !== 2) {
             throw new InvalidPaymentException($this->translateStatus($status), $status);
         }
 
         $data = [
-            'RefNum' => Request::input('RefNum'),
+            'RefNum' => $this->getRequest()->input('RefNum'),
             'TerminalNumber' => $this->settings->terminalId,
         ];
 
-        if ($this->invoice->getTransactionId() !== Request::input('Token')) {
+        if ($this->invoice->getTransactionId() !== $this->getRequest()->input('Token')) {
             $this->notVerified(-108);
         }
 
@@ -163,7 +162,7 @@ class SEP extends Driver
         $receipt->detail([
             'traceNo' => $transactionDetail['StraceNo'],
             'referenceNo' => $transactionDetail['RRN'],
-            'transactionId' => Request::input('ResNum'),
+            'transactionId' => $this->getRequest()->input('ResNum'),
             'RefNum' => $transactionDetail['RefNum'],
             'cardNo' => $transactionDetail['MaskedPan'],
         ]);

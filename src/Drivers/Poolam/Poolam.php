@@ -10,7 +10,6 @@ use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Poolam extends Driver
@@ -102,7 +101,7 @@ class Poolam extends Driver
             'api_key' => $this->settings->merchantId,
         ];
 
-        $transactionId = $this->invoice->getTransactionId() ?? Request::input('invoice_key');
+        $transactionId = $this->invoice->getTransactionId() ?? $this->getRequest()->input('invoice_key');
         $url = $this->settings->apiVerificationUrl.$transactionId;
 
         $response = $this->client->request(

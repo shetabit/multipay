@@ -2,99 +2,70 @@
 
 namespace Shetabit\Multipay\Tests;
 
+use GuzzleHttp\Psr7\ServerRequest;
 use Shetabit\Multipay\Request;
 
 class RequestTest extends TestCase
 {
-    private array $originalSuperGlobals = [];
-
-    protected function setUp() : void
+    public function testInputReadsTheBodyBeforeTheQueryString(): void
     {
-        parent::setUp();
+        $request = new Request(['id' => 'from-query', 'page' => '2'], ['id' => 'from-body', 'empty' => '']);
 
-        $this->originalSuperGlobals = [
-            'request' => $_REQUEST,
-            'post' => $_POST,
-            'get' => $_GET,
-        ];
+        $this->assertSame('from-body', $request->input('id'));
+        $this->assertSame('2', $request->input('page'));
+        $this->assertSame('', $request->input('empty'));
     }
 
-    protected function tearDown() : void
+    public function testPostAndGetReadTheirOwnPartOnly(): void
     {
-        $_REQUEST = $this->originalSuperGlobals['request'];
-        $_POST = $this->originalSuperGlobals['post'];
-        $_GET = $this->originalSuperGlobals['get'];
+        $request = new Request(['id' => 'from-query'], ['id' => 'from-body', 'status' => 'OK']);
 
-        parent::tearDown();
+        $this->assertSame('from-body', $request->post('id'));
+        $this->assertSame('from-query', $request->get('id'));
+        $this->assertNull($request->get('status'));
+        $this->assertSame(['id' => 'from-body', 'status' => 'OK'], $request->postData());
     }
 
-    public function testItReadsTheRequestData(): void
+    public function testMissingFieldsAreNull(): void
     {
-        $_REQUEST['transactionId'] = '123';
+        $request = new Request();
 
-        $this->assertSame('123', Request::input('transactionId'));
+        $this->assertNull($request->input('missing'));
+        $this->assertNull($request->post('missing'));
+        $this->assertNull($request->get('missing'));
+        $this->assertSame([], $request->postData());
     }
 
-    public function testItReadsThePostData(): void
+    public function testItReadsTheSuperGlobals(): void
     {
-        $_POST['transactionId'] = '456';
+        $_GET = ['id' => 'from-query'];
+        $_POST = ['status' => 'OK'];
 
-        $this->assertSame('456', Request::post('transactionId'));
+        $request = Request::fromGlobals();
+
+        $this->assertSame('from-query', $request->get('id'));
+        $this->assertSame('OK', $request->post('status'));
     }
 
-    public function testItReadsTheGetData(): void
+    public function testItReadsAPsrRequest(): void
     {
-        $_GET['transactionId'] = '789';
+        $request = Request::fromPsr(
+            new ServerRequest('POST', '/callback')
+                ->withQueryParams(['id' => 'from-query'])
+                ->withParsedBody(['status' => 'OK'])
+        );
 
-        $this->assertSame('789', Request::get('transactionId'));
+        $this->assertSame('from-query', $request->get('id'));
+        $this->assertSame('OK', $request->post('status'));
     }
 
-    public function testMissingKeysAreNull(): void
+    public function testThePsrRequestMayHaveNoBodyOrAnObjectForIt(): void
     {
-        $this->assertNull(Request::input('missing'));
-        $this->assertNull(Request::post('missing'));
-        $this->assertNull(Request::get('missing'));
-    }
-
-    public function testTheInputMethodCanBeOverwritten(): void
-    {
-        $_REQUEST['transactionId'] = 'from-super-global';
-
-        Request::overwrite('input', fn ($name): string => 'overwritten:'.$name);
-
-        $this->assertSame('overwritten:transactionId', Request::input('transactionId'));
-    }
-
-    public function testThePostMethodCanBeOverwritten(): void
-    {
-        Request::overwrite('post', fn ($name): string => 'overwritten:'.$name);
-
-        $this->assertSame('overwritten:transactionId', Request::post('transactionId'));
-    }
-
-    public function testTheGetMethodCanBeOverwritten(): void
-    {
-        Request::overwrite('get', fn ($name): string => 'overwritten:'.$name);
-
-        $this->assertSame('overwritten:transactionId', Request::get('transactionId'));
-    }
-
-    public function testOverwritingOneMethodDoesNotAffectTheOthers(): void
-    {
-        $_POST['transactionId'] = 'from-post';
-        $_GET['transactionId'] = 'from-get';
-
-        Request::overwrite('input', fn ($name): string => 'overwritten');
-
-        $this->assertSame('overwritten', Request::input('transactionId'));
-        $this->assertSame('from-post', Request::post('transactionId'));
-        $this->assertSame('from-get', Request::get('transactionId'));
-    }
-
-    public function testOverwrittenMethodsDoNotLeakBetweenTests(): void
-    {
-        $_REQUEST['transactionId'] = 'from-super-global';
-
-        $this->assertSame('from-super-global', Request::input('transactionId'));
+        $this->assertSame([], Request::fromPsr(new ServerRequest('GET', '/callback'))->postData());
+        $this->assertSame(
+            'OK',
+            Request::fromPsr(new ServerRequest('POST', '/callback')->withParsedBody((object) ['status' => 'OK']))
+                ->post('status')
+        );
     }
 }

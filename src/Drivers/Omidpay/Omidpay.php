@@ -10,7 +10,6 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
 class Omidpay extends Driver
@@ -110,8 +109,8 @@ class Omidpay extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $token = $this->invoice->getTransactionId() ?? Request::input('token');
-        $refNum = Request::input('RefNum');
+        $token = $this->invoice->getTransactionId() ?? $this->getRequest()->input('token');
+        $refNum = $this->getRequest()->input('RefNum');
 
         $response = $this->client->request(
             'POST',

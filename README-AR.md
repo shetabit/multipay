@@ -41,6 +41,7 @@
     - [إنشاء طلب الدفع للفاتورة](#purchase-invoice)
     - [دفع الفاتورة](#pay-invoice)
     - [التحقق من الدفع](#verify-payment)
+    - [التطبيقات طويلة التشغيل](#long-running-applications)
     - [الميزات الاختيارية](#optional-features)
     - [دوال مفيدة](#useful-methods)
     - [إنشاء مشغّلات مخصّصة:](#create-custom-drivers)
@@ -407,6 +408,33 @@ try {
   (bajet، nano، novinopay، payping وzibal).
 - `TimeoutException`: لم تستجب البوابة، لذا لا يُعرف ما إذا كانت قد تحققت من الدفع (snapppay)، أو ما زالت البوابة
   تتحقق من الدفع وتطلب منك التحقق منه مرة أخرى (payping)، أو لم تؤكد شبكة Nano الدفع بعد (nano).
+
+<a name="long-running-applications"></a>
+#### التطبيقات طويلة التشغيل (long-running)
+
+تعالج RoadRunner وSwoole وFrankenPHP في وضع worker وLaravel Octane طلبات كثيرة في عملية PHP واحدة. لا تحتفظ الحزمة
+بأي حالة خاصة بها بين هذه الطلبات، لذا تكفي قاعدتان:
+
+- أنشئ `Payment` لكل دفعة، ولا تشارك واحدة بين الطلبات أبدًا: فهي تحتفظ بالفاتورة والمشغّل والمستمعات الخاصة بالدفعة
+  التي تعمل عليها.
+- أعطِ الدفعة الطلب الذي أعادت به البوابة الدافع، قبل `verify()`. وإلا تقرأ المشغّلات المتغيرات العامة (super globals)،
+  التي لا تحمل الطلب الحالي إلا حيث يبدأ PHP من جديد مع كل طلب، مثل PHP-FPM.
+
+</div>
+
+```php
+use Shetabit\Multipay\Request;
+
+// a PSR-7 request, like the one a RoadRunner worker receives
+$payment->request(Request::fromPsr($request));
+
+// or the query string and the body of any other request, like Laravel's
+$payment->request(new Request($request->query(), $request->post()));
+
+$receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
+```
+
+<div dir="rtl">
 
 <a name="optional-features"></a>
 #### الميزات الاختيارية
@@ -832,6 +860,9 @@ class MyDriver extends Driver
   
     // Verify the payment (we must verify to ensure that user has paid the invoice).
     public function verify(): ReceiptInterface {
+        // Read what the gateway sent back from $this->getRequest(), never from $_GET or $_POST.
+        $status = $this->getRequest()->input('status');
+
         $verifyPayment = $this->settings->verifyApiUrl;
   
         $verifyUrl = $verifyPayment.$this->invoice->getTransactionId();
@@ -935,11 +966,10 @@ class MyDriver extends Driver implements Inquirable, Refundable
 <a name="events"></a>
 #### الأحداث:
 
-**تنبيه 1:** تُسجَّل مستمعات الأحداث (event listeners) بشكل شامل (global)، فتسري على جميع عمليات الدفع.
+**تنبيه 1:** تنتمي مستمعات الأحداث (event listeners) إلى الدفعة التي أُضيفت إليها. للاستماع إلى جميع عمليات الدفع،
+أضفها حيث ينشئ تطبيقك عمليات الدفع.
 
 **تنبيه 2:** إذا أردت أن تعمل المستمعات بشكل صحيح، **يجب** أن تُسجّلها قبل إطلاق الحدث المستهدف.
-
-> من الأفضل تسجيل المستمعات في نقطة الدخول (entry point) لتطبيقك أو في مزوّد الخدمة (service provider) الرئيسي، حتى تُسجَّل قبل إطلاق أي حدث.
 
 ---
 
@@ -955,7 +985,7 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
 ```php
 // add purchase event listener
-Payment::addPurchaseListener(function($driver, $invoice) {
+$payment->addPurchaseListener(function($driver, $invoice) {
     echo $driver;
     echo $invoice;
 });
@@ -969,12 +999,12 @@ Payment::addPurchaseListener(function($driver, $invoice) {
 
 ```php
 // add pay event listener
-Payment::addPayListener(function($driver, $invoice) {
+$payment->addPayListener(function($driver, $invoice) {
     echo 'first listener';
 });
 
 // we can add multiple listeners
-Payment::addPayListener(function($driver, $invoice) {
+$payment->addPayListener(function($driver, $invoice) {
     echo 'second listener';
 });
 ```
@@ -996,14 +1026,14 @@ $secondListener = function($driver, $invoice) {
     echo 'second listener';
 };
 
-Payment::addVerifyListener($firstListener);
-Payment::addVerifyListener($secondListener);
+$payment->addVerifyListener($firstListener);
+$payment->addVerifyListener($secondListener);
 
 // remove first listener
-Payment::removeVerifyListener($firstListener);
+$payment->removeVerifyListener($firstListener);
 
 // if we call remove listener without any arguments, it will remove all listeners
-Payment::removeVerifyListener(); // remove all verify listeners :D
+$payment->removeVerifyListener(); // remove all verify listeners :D
 ```
 
 <div dir="rtl">

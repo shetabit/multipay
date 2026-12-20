@@ -12,6 +12,7 @@ use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
+use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Tests\Drivers\BarDriver;
 use Exception;
 
@@ -32,6 +33,26 @@ class DriverTest extends TestCase
 
         $this->assertSame($driver, $driver->invoice($invoice));
         $this->assertSame($invoice, $driver->getInvoice());
+    }
+
+    public function testItReadsTheGivenRequest(): void
+    {
+        $driver = new BarDriver(new Invoice, []);
+        $request = new Request([], ['status' => 'OK']);
+
+        $this->assertSame($driver, $driver->request($request));
+        $this->assertSame($request, $driver->getRequest());
+    }
+
+    public function testWithoutARequestItReadsTheSuperGlobalsEveryTime(): void
+    {
+        $driver = new BarDriver(new Invoice, []);
+
+        $this->fakeRequest(['status' => 'OK']);
+        $this->assertSame('OK', $driver->getRequest()->input('status'));
+
+        $this->fakeRequest(['status' => 'NOK']);
+        $this->assertSame('NOK', $driver->getRequest()->input('status'));
     }
 
     public function testTheAmountIsSetOnTheInvoice(): void

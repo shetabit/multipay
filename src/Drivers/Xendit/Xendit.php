@@ -15,7 +15,6 @@ use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
-use Shetabit\Multipay\Request;
 
 class Xendit extends Driver implements Inquirable
 {
@@ -126,9 +125,9 @@ class Xendit extends Driver implements Inquirable
         
         if (empty($invoiceId)) {
             // Try to get from request parameters
-            $invoiceId = Request::input('invoice_id')
-                       ?? Request::input('id')
-                       ?? Request::input('external_id');
+            $invoiceId = $this->getRequest()->input('invoice_id')
+                       ?? $this->getRequest()->input('id')
+                       ?? $this->getRequest()->input('external_id');
         }
 
         if (empty($invoiceId)) {
