@@ -79,27 +79,27 @@ class DriverFeaturesTest extends TestCase
     public static function featuresOfTheDrivers(): array
     {
         return [
-            'asanpardakht' => ['asanpardakht', [Feature::REVERSE, Feature::CANCEL]],
+            'asanpardakht' => ['asanpardakht', [Feature::CANCEL, Feature::REFUND]],
             'bajet' => ['bajet', [Feature::INQUIRY]],
-            'digipay' => ['digipay', [Feature::REVERSE, Feature::REFUND, Feature::DELIVER]],
+            'digipay' => ['digipay', [Feature::SETTLE, Feature::REFUND]],
             'snapppay' => ['snapppay', [
                 Feature::INQUIRY,
                 Feature::CHECK_ELIGIBILITY,
                 Feature::SETTLE,
-                Feature::REVERSE,
                 Feature::CANCEL,
+                Feature::REFUND,
                 Feature::UPDATE,
             ]],
             'torobpay' => ['torobpay', [
                 Feature::INQUIRY,
                 Feature::CHECK_ELIGIBILITY,
                 Feature::SETTLE,
-                Feature::REVERSE,
                 Feature::CANCEL,
+                Feature::REFUND,
                 Feature::UPDATE,
             ]],
             'xendit' => ['xendit', [Feature::INQUIRY]],
-            'zarinpal' => ['zarinpal', [Feature::INQUIRY, Feature::REVERSE]],
+            'zarinpal' => ['zarinpal', [Feature::INQUIRY, Feature::REFUND]],
             'local' => ['local', []],
         ];
     }

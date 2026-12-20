@@ -302,7 +302,7 @@ class AsanpardakhtTest extends DriverTestCase
 
         $driver = $this->driver([], (new Invoice)->transactionId('the-token'));
         $driver->verify();
-        $driver->reverse();
+        $driver->refund();
 
         $this->assertSame(
             ['merchantConfigurationId' => 1234, 'payGateTranId' => 987654],
@@ -320,7 +320,7 @@ class AsanpardakhtTest extends DriverTestCase
         $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('ارتباط با درگاه پرداخت برقرار نشد.');
 
-        $driver->reverse();
+        $driver->refund();
     }
 
     #[DataProvider('operations')]
@@ -374,10 +374,24 @@ class AsanpardakhtTest extends DriverTestCase
         }
     }
 
+    public function testARefundOfAPartOfThePaymentIsRefusedWithoutAskingTheGateway(): void
+    {
+        $driver = $this->driver([], (new Invoice)->amount(1000)->transactionId('the-token')->referenceId('987654'));
+
+        try {
+            $driver->refund(300);
+
+            $this->fail('A part of the payment was refunded.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame('The gateway can only refund the whole amount of the payment.', $exception->getMessage());
+            $this->assertSame([], $this->server->requests());
+        }
+    }
+
     public static function operations(): array
     {
         return [
-            'reverse' => ['reverse', '/Reverse'],
+            'refund' => ['refund', '/Reverse'],
             'cancel' => ['cancel', '/Cancel'],
         ];
     }

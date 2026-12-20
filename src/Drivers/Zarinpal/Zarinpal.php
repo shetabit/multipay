@@ -13,7 +13,7 @@ use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
-use Shetabit\Multipay\Contracts\Reversible;
+use Shetabit\Multipay\Contracts\Refundable;
 use Shetabit\Multipay\Drivers\Zarinpal\Strategies\Normal;
 use Shetabit\Multipay\Drivers\Zarinpal\Strategies\Sandbox;
 use Shetabit\Multipay\Drivers\Zarinpal\Strategies\Zaringate;
@@ -23,7 +23,7 @@ use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 
-class Zarinpal extends Driver implements Inquirable, Reversible
+class Zarinpal extends Driver implements Inquirable, Refundable
 {
     /**
      * Strategies map.
@@ -114,12 +114,14 @@ class Zarinpal extends Driver implements Inquirable, Reversible
     }
 
     /**
-     * Reverse the payment, which the gateway allows within 30 minutes of the payment.
+     * Give the whole payment back, with a reverse that the gateway allows within 30 minutes of the payment.
      *
      * @throws InvalidPaymentException
      */
-    public function reverse(): ReceiptInterface
+    public function refund(int|float|null $amount = null): ReceiptInterface
     {
+        $this->requireWholeRefund($amount);
+
         $authority = $this->requireTransactionId();
 
         return new Receipt('zarinpal', $authority)->detail($this->call($this->getReverseUrl(), $authority));

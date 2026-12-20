@@ -31,7 +31,7 @@ class ZarinpalTest extends DriverTestCase
     }
 
     /**
-     * The strategy purchases and verifies, the driver itself inquires and reverses, so both get the fake client.
+     * The strategy purchases and verifies, the driver itself inquires and refunds, so both get the fake client.
      */
     protected function fakeHttp(Driver $driver, array $responses, array $clientOptions = []) : void
     {
@@ -320,9 +320,9 @@ class ZarinpalTest extends DriverTestCase
             'inquiry in normal mode' => ['inquiry', 'normal', $normal.'inquiry.json'],
             'inquiry in sandbox mode' => ['inquiry', 'sandbox', $sandbox.'inquiry.json'],
             'inquiry in zaringate mode' => ['inquiry', 'zaringate', $normal.'inquiry.json'],
-            'reverse in normal mode' => ['reverse', 'normal', $normal.'reverse.json'],
-            'reverse in sandbox mode' => ['reverse', 'sandbox', $sandbox.'reverse.json'],
-            'reverse in zaringate mode' => ['reverse', 'zaringate', $normal.'reverse.json'],
+            'refund in normal mode' => ['refund', 'normal', $normal.'reverse.json'],
+            'refund in sandbox mode' => ['refund', 'sandbox', $sandbox.'reverse.json'],
+            'refund in zaringate mode' => ['refund', 'zaringate', $normal.'reverse.json'],
         ];
     }
 
@@ -339,7 +339,7 @@ class ZarinpalTest extends DriverTestCase
             ]);
 
             $driver->inquiry();
-            $driver->reverse();
+            $driver->refund();
         } finally {
             Zarinpal::$strategies = $strategies;
         }
@@ -365,22 +365,22 @@ class ZarinpalTest extends DriverTestCase
         $driver->inquiry();
     }
 
-    public function testReverseReturnsAReceiptOfTheAuthority(): void
+    public function testRefundReturnsAReceiptOfTheAuthority(): void
     {
         $driver = $this->driver([], new Invoice()->transactionId('authority-1'));
         $this->fakeHttp($driver, [
             $this->jsonResponse(['data' => ['code' => 100, 'message' => 'Reversed'], 'errors' => []]),
         ]);
 
-        $receipt = $driver->reverse();
+        $receipt = $driver->refund();
 
         $this->assertSame('zarinpal', $receipt->getDriver());
         $this->assertSame('authority-1', $receipt->getReferenceId());
         $this->assertSame(['code' => 100, 'message' => 'Reversed'], $receipt->getDetails());
     }
 
-    #[DataProvider('reverseErrors')]
-    public function testReverseFailsWithTheTranslatedErrorOfTheGateway(int $code, string $error, string $message): void
+    #[DataProvider('refundErrors')]
+    public function testRefundFailsWithTheTranslatedErrorOfTheGateway(int $code, string $error, string $message): void
     {
         $errors = ['message' => $error, 'code' => $code, 'validations' => []];
         $driver = $this->driver([], new Invoice()->transactionId('authority-1'));
@@ -390,10 +390,10 @@ class ZarinpalTest extends DriverTestCase
         $this->expectExceptionCode($code);
         $this->expectExceptionMessage($message);
 
-        $driver->reverse();
+        $driver->refund();
     }
 
-    public static function reverseErrors(): array
+    public static function refundErrors(): array
     {
         return [
             'not reversible' => [
@@ -467,6 +467,6 @@ class ZarinpalTest extends DriverTestCase
 
     public static function operations(): array
     {
-        return ['inquiry' => ['inquiry'], 'reverse' => ['reverse']];
+        return ['inquiry' => ['inquiry'], 'refund' => ['refund']];
     }
 }

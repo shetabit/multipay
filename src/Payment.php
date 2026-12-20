@@ -4,13 +4,11 @@ namespace Shetabit\Multipay;
 
 use Shetabit\Multipay\Constants\Feature;
 use Shetabit\Multipay\Contracts\Cancelable;
-use Shetabit\Multipay\Contracts\Deliverable;
 use Shetabit\Multipay\Contracts\DriverInterface;
 use Shetabit\Multipay\Contracts\EligibilityCheckable;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Contracts\Refundable;
-use Shetabit\Multipay\Contracts\Reversible;
 use Shetabit\Multipay\Contracts\Settleable;
 use Shetabit\Multipay\Contracts\Updatable;
 use Shetabit\Multipay\Exceptions\DriverNotFoundException;
@@ -316,7 +314,7 @@ class Payment
     }
 
     /**
-     * Settle the verified payment.
+     * Settle the verified payment: tell the gateway that it is final, for example because its goods were delivered.
      *
      * @throws FeatureNotSupportedException
      * @throws InvalidPaymentException
@@ -327,20 +325,6 @@ class Payment
         assert($driver instanceof Settleable);
 
         return $driver->settle();
-    }
-
-    /**
-     * Reverse the verified payment, which gives its whole amount back to the payer.
-     *
-     * @throws FeatureNotSupportedException
-     * @throws InvalidPaymentException
-     */
-    public function reverse(): ReceiptInterface
-    {
-        $driver = $this->driverSupporting(Feature::REVERSE);
-        assert($driver instanceof Reversible);
-
-        return $driver->reverse();
     }
 
     /**
@@ -358,9 +342,9 @@ class Payment
     }
 
     /**
-     * Give the given amount of the settled payment back to the payer.
+     * Give the given amount of the payment back to the payer, or its whole amount when none is given.
      *
-     * @param int|float|null $amount in the currency of the invoice; the amount of the invoice when null
+     * @param int|float|null $amount in the currency of the invoice; the whole amount when null
      *
      * @throws FeatureNotSupportedException
      * @throws InvalidPaymentException
@@ -371,20 +355,6 @@ class Payment
         assert($driver instanceof Refundable);
 
         return $driver->refund($amount);
-    }
-
-    /**
-     * Tell the gateway that the goods of the payment were delivered.
-     *
-     * @throws FeatureNotSupportedException
-     * @throws InvalidPaymentException
-     */
-    public function deliver(): ReceiptInterface
-    {
-        $driver = $this->driverSupporting(Feature::DELIVER);
-        assert($driver instanceof Deliverable);
-
-        return $driver->deliver();
     }
 
     /**

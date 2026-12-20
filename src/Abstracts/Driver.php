@@ -112,6 +112,20 @@ abstract class Driver implements DriverInterface
     }
 
     /**
+     * Refuse to refund a part of the payment, for the gateways that can only give its whole amount back.
+     *
+     * @param int|float|null $amount in the currency of the invoice; the whole amount when null
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function requireWholeRefund(int|float|null $amount) : void
+    {
+        if ($amount !== null && (float) $amount !== (float) $this->invoice->getAmount()) {
+            throw new InvalidPaymentException('The gateway can only refund the whole amount of the payment.');
+        }
+    }
+
+    /**
      * The uuid of the invoice as a number, for the gateways that take nothing else as an order id.
      *
      * A uuid that is a whole number of at most 18 digits is sent as it is. Any other uuid becomes a

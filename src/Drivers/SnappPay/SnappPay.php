@@ -13,7 +13,7 @@ use Shetabit\Multipay\Contracts\Cancelable;
 use Shetabit\Multipay\Contracts\EligibilityCheckable;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
-use Shetabit\Multipay\Contracts\Reversible;
+use Shetabit\Multipay\Contracts\Refundable;
 use Shetabit\Multipay\Contracts\Settleable;
 use Shetabit\Multipay\Contracts\Updatable;
 use Shetabit\Multipay\Eligibility;
@@ -30,8 +30,8 @@ class SnappPay extends Driver implements
     Inquirable,
     EligibilityCheckable,
     Settleable,
-    Reversible,
     Cancelable,
+    Refundable,
     Updatable
 {
     use HasIranCurrency;
@@ -308,10 +308,14 @@ class SnappPay extends Driver implements
     }
 
     /**
+     * Give the whole payment back, with a revert of SnappPay.
+     *
      * @throws InvalidPaymentException
      */
-    public function reverse(): ReceiptInterface
+    public function refund(int|float|null $amount = null): ReceiptInterface
     {
+        $this->requireWholeRefund($amount);
+
         return $this->receipt($this->call('POST', self::REVERT_URL, [
             RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
         ], 'خطا در Revert تراکنش'));

@@ -138,7 +138,7 @@ class TorobPayTest extends DriverTestCase
             'inquiry' => ['inquiry', InvalidPaymentException::class],
             'checkEligibility' => ['checkEligibility', InvalidPaymentException::class],
             'settle' => ['settle', InvalidPaymentException::class],
-            'reverse' => ['reverse', InvalidPaymentException::class],
+            'refund' => ['refund', InvalidPaymentException::class],
             'cancel' => ['cancel', InvalidPaymentException::class],
             'update' => ['update', InvalidPaymentException::class],
         ];
@@ -715,7 +715,7 @@ class TorobPayTest extends DriverTestCase
     {
         return [
             'settle' => ['settle', '/api/online/payment/v1/settle'],
-            'reverse' => ['reverse', '/api/online/payment/v1/revert'],
+            'refund' => ['refund', '/api/online/payment/v1/revert'],
             'cancel' => ['cancel', '/api/online/payment/v1/cancel'],
         ];
     }

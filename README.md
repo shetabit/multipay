@@ -364,7 +364,7 @@ catch them first to tell them apart:
 
 #### Optional features
 
-Besides purchase, pay and verify, some gateways can do more: look a payment up, reverse it, refund it, and so on.
+Besides purchase, pay and verify, some gateways can do more: look a payment up, settle it, refund it, and so on.
 These are the optional features of the drivers. Each feature is a case of the `Shetabit\Multipay\Constants\Feature`
 enum, a small contract in `Shetabit\Multipay\Contracts` that a driver implements, and a method of `Payment` with the
 same name.
@@ -373,11 +373,9 @@ same name.
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | Asks the gateway for the state of the payment, without changing it. | bajet, snapppay, torobpay, xendit, zarinpal |
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | Asks the gateway, before the purchase, whether the amount of the invoice can be paid with it. | snapppay, torobpay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | Settles a verified payment, for the gateways that do not finish a payment without it. | snapppay, torobpay |
-| `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | Reverses a verified payment: its whole amount goes back to the payer. Most gateways allow it only until they settle the payment. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | Settles a verified payment, for the gateways that do not finish a payment without it, for example once its goods are delivered. | digipay, snapppay, torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | Cancels the whole payment. | asanpardakht, snapppay, torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | Gives the given amount of a settled payment back to the payer, or its whole amount when none is given. | digipay |
-| `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | Tells the gateway that the goods of the payment were delivered. | digipay |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | Gives the given amount of a payment back to the payer, or its whole amount when none is given. A gateway that can only give the whole amount back refuses any other amount. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | Sends the changed order of a settled payment to the gateway, for example after the payer returned an item. | snapppay, torobpay |
 
 ##### Check a feature before you use it
@@ -399,7 +397,7 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 }
 
 // Or list the features of a driver.
-$features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature::REFUND, Feature::DELIVER]
+$features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
 ```
 
 `supports()` and `features()` only look at the class of the driver: they do not create the driver, so they never send
@@ -429,8 +427,8 @@ $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
 
 // Store $receipt->getReferenceId() with the transaction id of the order.
 
-if ($orderCanNotBeShipped && $payment->supports(Feature::REVERSE)) {
-    $payment->reverse();
+if ($orderCanNotBeShipped && $payment->supports(Feature::REFUND)) {
+    $payment->refund();
 }
 
 // Later, in another request: give 300 of the 1000 back.
@@ -475,8 +473,8 @@ in its details.
 
 ##### Notes on the drivers
 
-- **asanpardakht**: `verify()` settles the payment already. `reverse()` and `cancel()` use the reference id, which is
-  the `payGateTranID` of the gateway.
+- **asanpardakht**: `verify()` settles the payment already. `refund()` and `cancel()` use the reference id, which is
+  the `payGateTranID` of the gateway. `refund()` reverses the whole payment, so it takes no other amount.
 - **bajet**: `inquiry()` uses the transaction id, and does not settle the payment.
 - **digipay**: the purchase needs the mobile number of the payer in the `phone`, `cellphone` or `mobile` detail. The
   `providerId` detail sets the providerId of the purchase, which is the uuid of the invoice without it. `verify()`
@@ -485,26 +483,27 @@ in its details.
   reverses its payment after 3 minutes, and an answer of another amount throws too, although Digipay verified that
   payment, which then has to be refunded. The features use the reference id (the tracking code) and need the `type`
   detail, the type of the ticket that the gateway sends to your callback: `$payment->detail('type', $type)`.
-  `reverse()` sends the `providerId` detail, or the transaction id when there is no such detail. `refund()` needs the
-  `providerId` detail: an id of its own for the refund, not the providerId of the purchase. `deliver()` also needs
-  the `invoiceNumber`, `deliveryDate` and `products` details, and works for tickets of type 5 and 13 only.
-  `deliveryDate` is a `DateTimeInterface`, or a `Y-m-d` date that takes the time of the request; Digipay gets it in
-  epoch milliseconds.
-- **snapppay**: settle a payment after its verification; before that, it can be reversed. `update()` sends the
-  amount of the invoice and its `cartList` detail, like the purchase does, and the optional `discountAmount` and
-  `externalSourceAmount` details.
-- **torobpay**: the features use the transaction id. `reverse()` only works before the verification; later,
-  `cancel()` the payment. `update()` can only lower the amount, and refuses an order with a discount: it sends the
-  amount of the invoice and its `cartItems` detail, like the purchase does. The purchase needs the `address`,
-  `postalCode`, `customer_full_name`, `city`, `province` and `registration_phone_number` keys of the `optionalField`
-  detail, which also takes the optional `discountAmount` and `externalSourceAmount`. `inquiry()` reports the
-  `REVERT` status of TorobPay as `PaymentStatus::FAILED`, because TorobPay reports a failed, a reverted and a
-  canceled order alike.
+  `refund()` without an amount reverses the purchase, which gives its whole amount back, and sends the `providerId`
+  detail, or the transaction id when there is no such detail. `refund()` with an amount sends a refund request for it,
+  and needs the `providerId` detail: an id of its own for the refund, not the providerId of the purchase. `settle()`
+  tells Digipay that the goods were delivered: it also needs the `invoiceNumber`, `deliveryDate` and `products`
+  details, and works for tickets of type 5 and 13 only. `deliveryDate` is a `DateTimeInterface`, or a `Y-m-d` date
+  that takes the time of the request; Digipay gets it in epoch milliseconds.
+- **snapppay**: settle a payment after its verification; before that, `refund()` gives its whole amount back.
+  `update()` sends the amount of the invoice and its `cartList` detail, like the purchase does, and the optional
+  `discountAmount` and `externalSourceAmount` details.
+- **torobpay**: the features use the transaction id. `refund()` gives the whole amount back, and only before the
+  verification; later, `cancel()` the payment. `update()` can only lower the amount, and refuses an order with a
+  discount: it sends the amount of the invoice and its `cartItems` detail, like the purchase does. The purchase needs
+  the `address`, `postalCode`, `customer_full_name`, `city`, `province` and `registration_phone_number` keys of the
+  `optionalField` detail, which also takes the optional `discountAmount` and `externalSourceAmount`. `inquiry()`
+  reports the `REVERT` status of TorobPay as `PaymentStatus::FAILED`, because TorobPay reports a failed, a reverted
+  and a canceled order alike.
 - **xendit**: the features use the transaction id.
-- **zarinpal**: `inquiry()` and `reverse()` use the transaction id (the authority of the payment), in every mode.
-  Zarinpal reverses a payment only within 30 minutes of the payment, and only when the IP address of your server is
-  set on the terminal in the Zarinpal panel. `inquiry()` only reports the state of a payment: never use it instead
-  of `verify()`.
+- **zarinpal**: `inquiry()` and `refund()` use the transaction id (the authority of the payment), in every mode.
+  `refund()` gives the whole amount back, which Zarinpal allows only within 30 minutes of the payment, and only when
+  the IP address of your server is set on the terminal in the Zarinpal panel. `inquiry()` only reports the state of a
+  payment: never use it instead of `verify()`.
 
 ##### Keep your code ready for another driver
 
@@ -818,6 +817,9 @@ that a feature can be added for every driver.
 
 If your gateway only takes a number as the order id, send `$this->numericUuid()` instead of the uuid of the invoice.
 Never change the uuid: the application that gave it needs it back.
+
+If your gateway can only give the whole amount of a payment back, call `$this->requireWholeRefund($amount)` first in
+`refund()`: it refuses any other amount before anything is sent.
 
 #### Events:
 

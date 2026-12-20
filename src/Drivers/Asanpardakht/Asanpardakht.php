@@ -6,7 +6,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Contracts\Cancelable;
-use Shetabit\Multipay\Contracts\Reversible;
+use Shetabit\Multipay\Contracts\Refundable;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
@@ -16,7 +16,7 @@ use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
-class Asanpardakht extends Driver implements Reversible, Cancelable
+class Asanpardakht extends Driver implements Cancelable, Refundable
 {
     use HasIranCurrency;
     const TokenURL = 'Token';
@@ -181,10 +181,14 @@ class Asanpardakht extends Driver implements Reversible, Cancelable
     }
 
     /**
+     * Give the whole payment back, with a reverse of the gateway.
+     *
      * @throws InvalidPaymentException
      */
-    public function reverse(): ReceiptInterface
+    public function refund(int|float|null $amount = null): ReceiptInterface
     {
+        $this->requireWholeRefund($amount);
+
         return $this->operate(self::ReverseURL);
     }
 

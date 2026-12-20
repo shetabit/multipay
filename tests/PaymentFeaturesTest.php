@@ -106,7 +106,7 @@ class PaymentFeaturesTest extends TestCase
         $payment->verify();
 
         $this->assertSame(FeatureDriver::REFERENCE_ID, $payment->getInvoice()->getReferenceId());
-        $this->assertSame(FeatureDriver::REFERENCE_ID, $payment->reverse()->getDetail('referenceId'));
+        $this->assertSame(FeatureDriver::REFERENCE_ID, $payment->refund()->getDetail('referenceId'));
     }
 
     public function testTheReferenceIdCanBeSetThroughThePayment(): void
@@ -122,7 +122,7 @@ class PaymentFeaturesTest extends TestCase
         $payment = $this->manager()->via('bar');
         $payment->purchase((new Invoice)->amount(1000));
 
-        $receipt = $payment->via('feature')->reverse();
+        $receipt = $payment->via('feature')->refund();
 
         $this->assertSame(FeatureDriver::DRIVER_NAME, $receipt->getDriver());
     }
@@ -144,7 +144,7 @@ class PaymentFeaturesTest extends TestCase
         $payment = $this->manager()->via('feature')->transactionId('transaction-1');
         $payment->verify();
 
-        $receipt = $payment->transactionId('transaction-2')->reverse();
+        $receipt = $payment->transactionId('transaction-2')->refund();
 
         $this->assertSame('transaction-2', $receipt->getDetail('transactionId'));
         $this->assertNull($receipt->getDetail('referenceId'));

@@ -9,10 +9,9 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\RequestOptions;
 use Shetabit\Multipay\Abstracts\Driver;
-use Shetabit\Multipay\Contracts\Deliverable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Contracts\Refundable;
-use Shetabit\Multipay\Contracts\Reversible;
+use Shetabit\Multipay\Contracts\Settleable;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
@@ -21,7 +20,7 @@ use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Request;
 use Shetabit\Multipay\Traits\HasIranCurrency;
 
-class Digipay extends Driver implements Reversible, Refundable, Deliverable
+class Digipay extends Driver implements Settleable, Refundable
 {
     use HasIranCurrency;
 
@@ -263,30 +262,13 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
     }
 
     /**
-     * @see https://docs.mydigipay.com/upg.html#_purchase_reverse
+     * Settle the payment, which Digipay calls the delivery of its goods.
      *
-     * @throws InvalidPaymentException
-     */
-    public function reverse(): ReceiptInterface
-    {
-        $trackingCode = $this->requireReferenceId();
-
-        $answer = $this->call(self::REVERSE_URL, [
-            'trackingCode' => $trackingCode,
-            'providerId' => $this->invoice->getDetail('providerId')
-                ?? $this->invoice->getTransactionId()
-                ?? throw new InvalidPaymentException('"providerId" is required for this method.'),
-        ], 'خطا در هنگام درخواست برای برگشت وجه رخ داده است.');
-
-        return new Receipt('digipay', $trackingCode)->detail($answer);
-    }
-
-    /**
      * @see https://docs.mydigipay.com/upg.html#_purchase_delivery
      *
      * @throws InvalidPaymentException
      */
-    public function deliver(): ReceiptInterface
+    public function settle(): ReceiptInterface
     {
         if (!in_array($this->ticketType(), [5, 13])) {
             throw new InvalidPaymentException('This method is not supported for this type.');
@@ -331,11 +313,15 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
     }
 
     /**
+     * Give the whole payment back with a reverse of the purchase, or the given amount with a refund request.
+     *
      * @throws InvalidPaymentException
      */
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        $amount ??= $this->invoice->getAmount();
+        if ($amount === null) {
+            return $this->reversePurchase();
+        }
 
         if ($amount <= 0) {
             throw new InvalidPaymentException('The amount to refund must be greater than zero.');
@@ -351,6 +337,27 @@ class Digipay extends Driver implements Reversible, Refundable, Deliverable
         ], 'خطا در هنگام درخواست مرجوعی تراکنش رخ داده است.');
 
         return new Receipt('digipay', $saleTrackingCode)->detail($answer);
+    }
+
+    /**
+     * Give the whole payment back, with a reverse of the purchase.
+     *
+     * @see https://docs.mydigipay.com/upg.html#_purchase_reverse
+     *
+     * @throws InvalidPaymentException
+     */
+    protected function reversePurchase(): ReceiptInterface
+    {
+        $trackingCode = $this->requireReferenceId();
+
+        $answer = $this->call(self::REVERSE_URL, [
+            'trackingCode' => $trackingCode,
+            'providerId' => $this->invoice->getDetail('providerId')
+                ?? $this->invoice->getTransactionId()
+                ?? throw new InvalidPaymentException('"providerId" is required for this method.'),
+        ], 'خطا در هنگام درخواست برای برگشت وجه رخ داده است.');
+
+        return new Receipt('digipay', $trackingCode)->detail($answer);
     }
 
     /**
