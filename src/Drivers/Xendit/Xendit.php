@@ -143,8 +143,8 @@ class Xendit extends Driver implements Inquirable
                 throw new InvalidPaymentException('Invalid invoice response.');
             }
 
-            // Check invoice status
-            if (strtolower($result['status']) !== 'paid') {
+            // a paid invoice becomes settled once its money reaches the balance of the merchant
+            if (!in_array(strtoupper((string) ($result['status'] ?? '')), ['PAID', 'SETTLED'], true)) {
                 throw new InvalidPaymentException(
                     'Invoice not paid. Status: ' . ($result['status'] ?? 'Unknown')
                 );

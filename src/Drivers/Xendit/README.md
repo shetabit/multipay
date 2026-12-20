@@ -91,6 +91,9 @@ $inquiry->getStatus();  // PaymentStatus::PENDING, PAID, SETTLED, or FAILED when
 $inquiry->getDetails(); // The invoice, as Xendit returns it
 ```
 
+An invoice is `PAID` until its money reaches your balance, then `SETTLED`: `verify()` accepts both. An invoice paid
+with QRIS or QRPH stays `PAID`, though its money still reaches your balance.
+
 ## Webhook Handling
 
 Xendit sends webhook notifications for payment status updates. Set up your webhook endpoint in Xendit dashboard and handle the verification:

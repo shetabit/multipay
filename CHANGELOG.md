@@ -197,6 +197,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   no longer sends the `transactionId` of the callback as the payment token when the invoice has no transaction id:
   that is the id the shop gave the purchase (the uuid of the invoice), which the gateway does not take.
 - **Xendit:** a failed request for the invoice throws `InvalidPaymentException`; the exception of Guzzle escaped before.
+- **Xendit:** `verify()` refused an invoice that Xendit had settled already, with "Invoice not paid. Status: SETTLED".
+  An invoice is `PAID` until its money reaches the balance of the merchant and `SETTLED` after: both verify now.
 - **Digipay:** `getRefundConfig()` read the HTTP response as an array, and always failed.
 - **Digipay:** `reverse()`, `refund()`, `deliver()` and `getRefundConfig()` fail when the `result.status` of the
   answer is not 0, which is how Digipay refuses a request. They read a `result.code` that Digipay does not send, so a
