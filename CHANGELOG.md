@@ -36,7 +36,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   receipt on the invoice. Another transaction id forgets the reference id, so a feature never acts on the reference id
   of another payment.
 - `Driver::requireTransactionId()`, `Driver::requireReferenceId()` and `Driver::requireWholeRefund()` for the features
-  of custom drivers.
+  of custom drivers. The first two take the class of the exception they throw, `InvalidPaymentException` by default.
+- `InvalidRefundException`, which extends `InvalidPaymentException`: every failure of `refund()` throws it, so a
+  failed refund can be caught on its own.
 - `Driver::numericUuid()`: the uuid of the invoice as a number, for the gateways that only take numbers as order ids.
 - **Nano:** a driver for payments in XNO, the currency of the Nano network. The payer sends the exact amount straight
   to your account, and `verify()` reads the send block from a Nano node you choose, with no API key, private key or
@@ -58,10 +60,11 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - **Breaking:** two pairs of features of 3.8.0 did the same thing under two names, so each pair became one feature.
   `Feature::DELIVER` (`Deliverable`, `deliver()`) is now `Feature::SETTLE` (`Settleable`, `settle()`): Digipay's
   delivery settles its payment the way SnappPay and TorobPay settle theirs. `Feature::REVERSE` (`Reversible`,
-  `reverse()`) is now `Feature::REFUND` (`Refundable`, `refund()`): `refund()` without an amount gives the whole payment
-  back. Asanpardakht, SnappPay, TorobPay and Zarinpal can only give the whole amount back, so their `refund()`
-  refuses any other amount before it sends a request. Digipay's `refund()` reverses the purchase when no amount is
-  given, and sends a refund request otherwise: a refund request of the whole payment needs its amount now.
+  `reverse()`) is now `Feature::REFUND` (`Refundable`, `refund()`): `refund()` without an amount gives the whole
+  payment back. Asanpardakht, SnappPay, TorobPay and Zarinpal can only give the whole amount back, so their `refund()`
+  throws an `InvalidRefundException` for any other amount before it sends a request. Digipay's `refund()` reverses the
+  purchase when no amount is given, and sends a refund request otherwise: a refund request of the whole payment needs
+  its amount now.
 - The package was modernized for PHP 8.4. Every parameter, return value and property of `src/` declares a type now
   (365 parameters, 466 return values and 103 properties, none left untyped), promoted constructor properties and
   `readonly` are used where a value never changes, methods that only ever throw are typed `never`,
@@ -111,7 +114,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   - Xendit: `fetchInvoice()` is `inquiry()`.
 
   The features throw `InvalidPaymentException` when the gateway refuses them or can not be reached, also where they
-  threw `PurchaseFailedException` before.
+  threw `PurchaseFailedException` before. `refund()` throws `InvalidRefundException`, which extends it.
 - **Bajet:** the mobile number is optional when an order is created.
 - **Bajet:** every operation authenticates on its own and keeps no token in the driver, so a driver shared by an event
   loop holds no state between requests. A `401` gets a new token and the request is sent once more; a `403` is not

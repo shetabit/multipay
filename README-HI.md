@@ -416,7 +416,8 @@ $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::
 
 जिस फ़ीचर को ड्राइवर सपोर्ट नहीं करता, उसे इस्तेमाल करने पर गेटवे को कुछ भी भेजे जाने से पहले ही
 `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (एक `BadMethodCallException`) थ्रो होता है। जब गेटवे किसी फ़ीचर को
-मना कर देता है, तो मेथड गेटवे के मैसेज के साथ `InvalidPaymentException` थ्रो करता है।
+मना कर देता है, तो मेथड गेटवे के मैसेज के साथ `InvalidPaymentException` थ्रो करता है। `refund()` हर नाकामी पर
+`InvalidRefundException` थ्रो करता है, जो `InvalidPaymentException` को एक्सटेंड करता है, ताकि आप नाकाम रिफ़ंड को अलग से कैच कर सकें।
 
 <a name="use-a-feature"></a>
 ##### फ़ीचर का इस्तेमाल
@@ -432,7 +433,7 @@ $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::
 
 ```php
 use Shetabit\Multipay\Constants\Feature;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 // In the callback, right after the verification.
 $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
@@ -453,7 +454,7 @@ $payment->via($order->driver)
 if ($payment->supports(Feature::REFUND)) {
     try {
         $receipt = $payment->refund(300);
-    } catch (InvalidPaymentException $exception) {
+    } catch (InvalidRefundException $exception) {
         echo $exception->getMessage();
     }
 }
@@ -792,6 +793,7 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
 class MyDriver extends Driver implements Inquirable, Refundable
@@ -811,11 +813,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        // Throws an InvalidPaymentException when the invoice has no reference id.
-        $referenceId = $this->requireReferenceId();
+        // Throws an InvalidRefundException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId(InvalidRefundException::class);
         $amount ??= $this->invoice->getAmount();
 
-        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        // Ask the gateway to refund the amount, and throw an InvalidRefundException when it refuses.
         ...
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
@@ -830,8 +832,10 @@ class MyDriver extends Driver implements Inquirable, Refundable
 अगर आपका गेटवे ऑर्डर आईडी के रूप में सिर्फ़ नंबर लेता है, तो इनवॉइस के uuid की जगह `$this->numericUuid()` भेजें।
 uuid को कभी न बदलें: जिस ऐप्लिकेशन ने इसे दिया है, उसे यह वापस चाहिए।
 
-अगर आपका गेटवे किसी पेमेंट की सिर्फ़ पूरी राशि लौटा सकता है, तो `refund()` में सबसे पहले `$this->requireWholeRefund($amount)`
-कॉल करें: यह कोई भी रिक्वेस्ट भेजने से पहले किसी दूसरी राशि को अस्वीकार कर देता है।
+`refund()` की हर नाकामी पर `InvalidRefundException` थ्रो करें। `requireTransactionId()` और `requireReferenceId()` उस
+एक्सेप्शन की क्लास लेते हैं जिसे वे थ्रो करते हैं, जो डिफ़ॉल्ट रूप से `InvalidPaymentException` है। अगर आपका गेटवे किसी पेमेंट की
+सिर्फ़ पूरी राशि लौटा सकता है, तो `refund()` में सबसे पहले `$this->requireWholeRefund($amount)` कॉल करें: यह कोई भी रिक्वेस्ट भेजने
+से पहले किसी दूसरी राशि के लिए `InvalidRefundException` थ्रो करता है।
 
 <a name="events"></a>
 #### इवेंट्स:

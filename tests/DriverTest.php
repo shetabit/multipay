@@ -9,6 +9,7 @@ use RecursiveIteratorIterator;
 use ReflectionMethod;
 use Shetabit\Multipay\Constants\IranCurrency;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Tests\Drivers\BarDriver;
@@ -197,10 +198,52 @@ class DriverTest extends TestCase
 
     public function testARefundOfAPartOfThePaymentIsRefused(): void
     {
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException(InvalidRefundException::class);
         $this->expectExceptionMessage('The gateway can only refund the whole amount of the payment.');
 
         $this->requireWholeRefund(300, (new Invoice)->amount(1000));
+    }
+
+    public function testAFailedRefundIsAnInvalidPaymentToo(): void
+    {
+        $this->assertInstanceOf(InvalidPaymentException::class, new InvalidRefundException());
+    }
+
+    #[DataProvider('requiredIds')]
+    public function testAMissingIdThrowsTheGivenException(string $method, string $message): void
+    {
+        $driver = new BarDriver(new Invoice, []);
+
+        try {
+            new ReflectionMethod($driver, $method)->invoke($driver, InvalidRefundException::class);
+
+            $this->fail("$method did not fail.");
+        } catch (InvalidRefundException $exception) {
+            $this->assertSame($message, $exception->getMessage());
+        }
+    }
+
+    #[DataProvider('requiredIds')]
+    public function testAMissingIdThrowsAnInvalidPaymentByDefault(string $method, string $message): void
+    {
+        $driver = new BarDriver(new Invoice, []);
+
+        try {
+            new ReflectionMethod($driver, $method)->invoke($driver);
+
+            $this->fail("$method did not fail.");
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame(InvalidPaymentException::class, $exception::class);
+            $this->assertSame($message, $exception->getMessage());
+        }
+    }
+
+    public static function requiredIds(): array
+    {
+        return [
+            'transaction id' => ['requireTransactionId', 'The transaction id of the payment is missing.'],
+            'reference id' => ['requireReferenceId', 'The reference id of the payment is missing.'],
+        ];
     }
 
     private function requireWholeRefund(int|float|null $amount, Invoice $invoice): void

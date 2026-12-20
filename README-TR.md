@@ -417,7 +417,9 @@ istek göndermezler.
 
 Sürücünün desteklemediği bir özelliği kullanmaya çalışırsanız, ödeme geçidine hiçbir şey gönderilmeden önce bir
 `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (bir `BadMethodCallException`) fırlatılır. Ödeme geçidi bir
-özelliği reddettiğinde ise metot, ödeme geçidinin mesajını içeren bir `InvalidPaymentException` fırlatır.
+özelliği reddettiğinde ise metot, ödeme geçidinin mesajını içeren bir `InvalidPaymentException` fırlatır. `refund()` her
+başarısızlıkta, `InvalidPaymentException` sınıfını genişleten bir `InvalidRefundException` fırlatır; böylece başarısız bir
+iadeyi ayrıca yakalayabilirsiniz.
 
 ##### Bir özelliği kullanma
 
@@ -434,7 +436,7 @@ Bir özellik, ödemeyi faturadaki kimlikler üzerinden bulur:
 
 ```php
 use Shetabit\Multipay\Constants\Feature;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 // In the callback, right after the verification.
 $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
@@ -455,7 +457,7 @@ $payment->via($order->driver)
 if ($payment->supports(Feature::REFUND)) {
     try {
         $receipt = $payment->refund(300);
-    } catch (InvalidPaymentException $exception) {
+    } catch (InvalidRefundException $exception) {
         echo $exception->getMessage();
     }
 }
@@ -800,6 +802,7 @@ Bir [isteğe bağlı özelliği](#optional-features) sunmak için sürücünüzd
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
 class MyDriver extends Driver implements Inquirable, Refundable
@@ -819,11 +822,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        // Throws an InvalidPaymentException when the invoice has no reference id.
-        $referenceId = $this->requireReferenceId();
+        // Throws an InvalidRefundException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId(InvalidRefundException::class);
         $amount ??= $this->invoice->getAmount();
 
-        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        // Ask the gateway to refund the amount, and throw an InvalidRefundException when it refuses.
         ...
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
@@ -838,8 +841,10 @@ lütfen bir issue açın; böylece her sürücü için kullanılabilecek bir öz
 Ödeme geçidiniz sipariş kimliği olarak yalnızca sayı kabul ediyorsa, faturanın uuid'si yerine `$this->numericUuid()`
 gönderin. Faturanın uuid'sini ise asla değiştirmeyin: onu veren uygulama bu değeri geri bekler.
 
-Ödeme geçidiniz bir ödemenin yalnızca tamamını iade edebiliyorsa, `refund()` içinde önce
-`$this->requireWholeRefund($amount)` çağırın: bu metot, hiçbir istek gönderilmeden başka bir tutarı reddeder.
+`refund()` içindeki her başarısızlık için bir `InvalidRefundException` fırlatın. `requireTransactionId()` ve
+`requireReferenceId()`, fırlatacakları istisnanın sınıfını alır; varsayılanı `InvalidPaymentException`'dır. Ödeme
+geçidiniz bir ödemenin yalnızca tamamını iade edebiliyorsa, `refund()` içinde önce `$this->requireWholeRefund($amount)`
+çağırın: bu metot, hiçbir istek gönderilmeden başka bir tutar için `InvalidRefundException` fırlatır.
 
 <a name="events"></a>
 #### Olaylar:

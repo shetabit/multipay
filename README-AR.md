@@ -451,7 +451,7 @@ $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::
 
 تكتفي `supports()` و`features()` بفحص كلاس المشغّل: فهما لا تُنشئان المشغّل، ولذلك لا ترسلان أي طلب إلى البوابة على الإطلاق.
 
-يؤدي استخدام ميزة لا يدعمها المشغّل إلى إطلاق الاستثناء `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (وهو من نوع `BadMethodCallException`) قبل إرسال أي شيء إلى البوابة. وعندما ترفض البوابة الميزة، تُطلق الدالة استثناء `InvalidPaymentException` يحمل رسالة البوابة.
+يؤدي استخدام ميزة لا يدعمها المشغّل إلى إطلاق الاستثناء `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (وهو من نوع `BadMethodCallException`) قبل إرسال أي شيء إلى البوابة. وعندما ترفض البوابة الميزة، تُطلق الدالة استثناء `InvalidPaymentException` يحمل رسالة البوابة. وتُطلق كل حالات فشل `refund()` الاستثناء `InvalidRefundException`، وهو يرث من `InvalidPaymentException`، لذا يمكنك التقاط فشل الاسترداد وحده.
 
 ##### استخدام ميزة
 
@@ -468,7 +468,7 @@ $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::
 
 ```php
 use Shetabit\Multipay\Constants\Feature;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 // In the callback, right after the verification.
 $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
@@ -489,7 +489,7 @@ $payment->via($order->driver)
 if ($payment->supports(Feature::REFUND)) {
     try {
         $receipt = $payment->refund(300);
-    } catch (InvalidPaymentException $exception) {
+    } catch (InvalidRefundException $exception) {
         echo $exception->getMessage();
     }
 }
@@ -872,6 +872,7 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
 class MyDriver extends Driver implements Inquirable, Refundable
@@ -891,11 +892,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        // Throws an InvalidPaymentException when the invoice has no reference id.
-        $referenceId = $this->requireReferenceId();
+        // Throws an InvalidRefundException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId(InvalidRefundException::class);
         $amount ??= $this->invoice->getAmount();
 
-        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        // Ask the gateway to refund the amount, and throw an InvalidRefundException when it refuses.
         ...
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
@@ -912,8 +913,9 @@ class MyDriver extends Driver implements Inquirable, Refundable
 إذا كانت بوابتك لا تقبل إلا رقمًا كمُعرّف للطلب، فأرسل `$this->numericUuid()` بدلًا من المُعرّف الفريد للفاتورة (uuid).
 ولا تُغيّر المُعرّف الفريد أبدًا: فالتطبيق الذي عيّنه يحتاج إلى استعادته.
 
-إذا كانت بوابتك لا تردّ إلا كامل مبلغ الدفعة، فاستدعِ `$this->requireWholeRefund($amount)` أولًا في `refund()`: فهي ترفض
-أي مبلغ آخر قبل إرسال أي طلب.
+أطلِق الاستثناء `InvalidRefundException` عند كل فشل في `refund()`. وتأخذ `requireTransactionId()` و`requireReferenceId()` صنف
+الاستثناء الذي تُطلقانه، وهو `InvalidPaymentException` افتراضيًا. إذا كانت بوابتك لا تردّ إلا كامل مبلغ الدفعة، فاستدعِ
+`$this->requireWholeRefund($amount)` أولًا في `refund()`: فهي تُطلق `InvalidRefundException` لأي مبلغ آخر قبل إرسال أي طلب.
 
 <a name="events"></a>
 #### الأحداث:

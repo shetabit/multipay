@@ -405,7 +405,8 @@ a request to the gateway.
 
 Using a feature that the driver does not support throws a `Shetabit\Multipay\Exceptions\FeatureNotSupportedException`
 (a `BadMethodCallException`) before anything is sent to the gateway. When the gateway refuses a feature, the method
-throws an `InvalidPaymentException` with the message of the gateway.
+throws an `InvalidPaymentException` with the message of the gateway. Every failure of `refund()` throws an
+`InvalidRefundException`, which extends `InvalidPaymentException`, so you can catch a failed refund on its own.
 
 ##### Use a feature
 
@@ -420,7 +421,7 @@ A feature finds the payment by the ids of the invoice:
 
 ```php
 use Shetabit\Multipay\Constants\Feature;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 // In the callback, right after the verification.
 $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
@@ -441,7 +442,7 @@ $payment->via($order->driver)
 if ($payment->supports(Feature::REFUND)) {
     try {
         $receipt = $payment->refund(300);
-    } catch (InvalidPaymentException $exception) {
+    } catch (InvalidRefundException $exception) {
         echo $exception->getMessage();
     }
 }
@@ -780,6 +781,7 @@ To offer an [optional feature](#optional-features), implement its contract in yo
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
 class MyDriver extends Driver implements Inquirable, Refundable
@@ -799,11 +801,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        // Throws an InvalidPaymentException when the invoice has no reference id.
-        $referenceId = $this->requireReferenceId();
+        // Throws an InvalidRefundException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId(InvalidRefundException::class);
         $amount ??= $this->invoice->getAmount();
 
-        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        // Ask the gateway to refund the amount, and throw an InvalidRefundException when it refuses.
         ...
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
@@ -818,8 +820,10 @@ that a feature can be added for every driver.
 If your gateway only takes a number as the order id, send `$this->numericUuid()` instead of the uuid of the invoice.
 Never change the uuid: the application that gave it needs it back.
 
-If your gateway can only give the whole amount of a payment back, call `$this->requireWholeRefund($amount)` first in
-`refund()`: it refuses any other amount before anything is sent.
+Throw an `InvalidRefundException` for every failure of `refund()`. `requireTransactionId()` and `requireReferenceId()`
+take the class of the exception they throw, `InvalidPaymentException` by default. If your gateway can only give the
+whole amount of a payment back, call `$this->requireWholeRefund($amount)` first in `refund()`: it throws an
+`InvalidRefundException` for any other amount before anything is sent.
 
 #### Events:
 

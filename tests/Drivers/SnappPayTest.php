@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Drivers\SnappPay\SnappPay;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Invoice;
@@ -125,7 +126,7 @@ class SnappPayTest extends DriverTestCase
             'checkEligibility' => ['checkEligibility', InvalidPaymentException::class],
             'inquiry' => ['inquiry', InvalidPaymentException::class],
             'settle' => ['settle', InvalidPaymentException::class],
-            'refund' => ['refund', InvalidPaymentException::class],
+            'refund' => ['refund', InvalidRefundException::class],
             'cancel' => ['cancel', InvalidPaymentException::class],
             'update' => ['update', InvalidPaymentException::class],
         ];
@@ -503,8 +504,8 @@ class SnappPayTest extends DriverTestCase
         $this->assertSame('Bearer oauth-token', $this->request(1)->getHeaderLine('Authorization'));
     }
 
-    #[DataProvider('operationNames')]
-    public function testAnOperationFailsWithTheMessageOfTheGateway(string $operation): void
+    #[DataProvider('operationFailures')]
+    public function testAnOperationFailsWithTheMessageOfTheGateway(string $operation, string $exception): void
     {
         $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
         $this->fakeHttp($driver, [
@@ -512,15 +513,15 @@ class SnappPayTest extends DriverTestCase
             $this->jsonResponse(['successful' => false, 'errorData' => ['message' => 'not allowed']], 400),
         ]);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException($exception);
         $this->expectExceptionMessage('not allowed');
         $this->expectExceptionCode(400);
 
         $driver->{$operation}();
     }
 
-    #[DataProvider('operationNames')]
-    public function testAnOperationNeedsThePaymentToken(string $operation): void
+    #[DataProvider('operationFailures')]
+    public function testAnOperationNeedsThePaymentToken(string $operation, string $exception): void
     {
         $driver = $this->driver();
         $this->fakeHttp($driver, []);
@@ -529,8 +530,9 @@ class SnappPayTest extends DriverTestCase
             $driver->{$operation}();
 
             $this->fail('The operation did not need the payment token.');
-        } catch (InvalidPaymentException $exception) {
-            $this->assertSame('The transaction id of the payment is missing.', $exception->getMessage());
+        } catch (InvalidPaymentException $failure) {
+            $this->assertInstanceOf($exception, $failure);
+            $this->assertSame('The transaction id of the payment is missing.', $failure->getMessage());
             $this->assertSame(0, $this->requestCount());
         }
     }
@@ -544,9 +546,16 @@ class SnappPayTest extends DriverTestCase
         ];
     }
 
-    public static function operationNames(): array
+    /**
+     * The operations, with the exception each of them fails with.
+     */
+    public static function operationFailures(): array
     {
-        return array_map(fn (array $operation) => [$operation[0]], self::operations());
+        return [
+            'settle' => ['settle', InvalidPaymentException::class],
+            'refund' => ['refund', InvalidRefundException::class],
+            'cancel' => ['cancel', InvalidPaymentException::class],
+        ];
     }
 
     public function testAnOperationFallsBackToThePaymentTokenAsTheReference(): void

@@ -5,6 +5,7 @@ namespace Shetabit\Multipay\Tests\Drivers;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Asanpardakht\Asanpardakht;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Tests\Support\StubServer;
@@ -317,7 +318,7 @@ class AsanpardakhtTest extends DriverTestCase
             (new Invoice)->transactionId('the-token')->referenceId('987654')
         );
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException(InvalidRefundException::class);
         $this->expectExceptionMessage('ارتباط با درگاه پرداخت برقرار نشد.');
 
         $driver->refund();
@@ -345,22 +346,22 @@ class AsanpardakhtTest extends DriverTestCase
         $this->assertSame('the-password', $request['headers']['pwd']);
     }
 
-    #[DataProvider('operationNames')]
-    public function testAnOperationFailsWithTheTranslatedStatusOfTheGateway(string $operation): void
+    #[DataProvider('operationFailures')]
+    public function testAnOperationFailsWithTheTranslatedStatusOfTheGateway(string $operation, string $exception): void
     {
         $this->server->queue([$this->stubResponse(['message' => 'too late'], 400)]);
 
         $driver = $this->driver([], (new Invoice)->transactionId('the-token')->referenceId('987654'));
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException($exception);
         $this->expectExceptionMessage('bad request');
         $this->expectExceptionCode(400);
 
         $driver->{$operation}();
     }
 
-    #[DataProvider('operationNames')]
-    public function testAnOperationNeedsThePayGateTransactionIdOfThePayment(string $operation): void
+    #[DataProvider('operationFailures')]
+    public function testAnOperationNeedsThePayGateTransactionIdOfThePayment(string $operation, string $exception): void
     {
         $driver = $this->driver([], (new Invoice)->transactionId('the-token'));
 
@@ -368,8 +369,9 @@ class AsanpardakhtTest extends DriverTestCase
             $driver->{$operation}();
 
             $this->fail('The operation did not need the pay gate transaction id.');
-        } catch (InvalidPaymentException $exception) {
-            $this->assertSame('The reference id of the payment is missing.', $exception->getMessage());
+        } catch (InvalidPaymentException $failure) {
+            $this->assertInstanceOf($exception, $failure);
+            $this->assertSame('The reference id of the payment is missing.', $failure->getMessage());
             $this->assertSame([], $this->server->requests());
         }
     }
@@ -382,7 +384,7 @@ class AsanpardakhtTest extends DriverTestCase
             $driver->refund(300);
 
             $this->fail('A part of the payment was refunded.');
-        } catch (InvalidPaymentException $exception) {
+        } catch (InvalidRefundException $exception) {
             $this->assertSame('The gateway can only refund the whole amount of the payment.', $exception->getMessage());
             $this->assertSame([], $this->server->requests());
         }
@@ -396,8 +398,14 @@ class AsanpardakhtTest extends DriverTestCase
         ];
     }
 
-    public static function operationNames(): array
+    /**
+     * The operations, with the exception each of them fails with.
+     */
+    public static function operationFailures(): array
     {
-        return array_map(fn (array $operation) => [$operation[0]], self::operations());
+        return [
+            'refund' => ['refund', InvalidRefundException::class],
+            'cancel' => ['cancel', InvalidPaymentException::class],
+        ];
     }
 }

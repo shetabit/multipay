@@ -2,7 +2,7 @@
 
 namespace Shetabit\Multipay\Contracts;
 
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 /**
  * A driver that can give the money of a payment back: as a whole, and in part where the gateway allows it.
@@ -16,7 +16,7 @@ interface Refundable
      *
      * @param int|float|null $amount in the currency of the invoice; the whole amount when null
      *
-     * @throws InvalidPaymentException
+     * @throws InvalidRefundException
      */
     public function refund(int|float|null $amount = null): ReceiptInterface;
 }

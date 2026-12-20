@@ -14,6 +14,7 @@ use Shetabit\Multipay\Contracts\Updatable;
 use Shetabit\Multipay\Exceptions\DriverNotFoundException;
 use Shetabit\Multipay\Exceptions\FeatureNotSupportedException;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -347,7 +348,7 @@ class Payment
      * @param int|float|null $amount in the currency of the invoice; the whole amount when null
      *
      * @throws FeatureNotSupportedException
-     * @throws InvalidPaymentException
+     * @throws InvalidRefundException
      */
     public function refund(int|float|null $amount = null): ReceiptInterface
     {

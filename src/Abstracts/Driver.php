@@ -6,6 +6,7 @@ use Shetabit\Multipay\Constants\IranCurrency;
 use Shetabit\Multipay\Contracts\DriverInterface;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
 
@@ -82,14 +83,16 @@ abstract class Driver implements DriverInterface
     /**
      * Retrieve the transaction id the gateway gave the purchase of the invoice.
      *
+     * @param class-string<InvalidPaymentException> $exception thrown when the invoice has no transaction id
+     *
      * @throws InvalidPaymentException
      */
-    protected function requireTransactionId() : string|int
+    protected function requireTransactionId(string $exception = InvalidPaymentException::class) : string|int
     {
         $id = $this->invoice->getTransactionId();
 
         if ($id === null || $id === '') {
-            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+            throw new $exception('The transaction id of the payment is missing.');
         }
 
         return $id;
@@ -98,14 +101,16 @@ abstract class Driver implements DriverInterface
     /**
      * Retrieve the reference id the gateway gave the payment when it was verified.
      *
+     * @param class-string<InvalidPaymentException> $exception thrown when the invoice has no reference id
+     *
      * @throws InvalidPaymentException
      */
-    protected function requireReferenceId() : string|int
+    protected function requireReferenceId(string $exception = InvalidPaymentException::class) : string|int
     {
         $id = $this->invoice->getReferenceId();
 
         if ($id === null || $id === '') {
-            throw new InvalidPaymentException('The reference id of the payment is missing.');
+            throw new $exception('The reference id of the payment is missing.');
         }
 
         return $id;
@@ -116,12 +121,12 @@ abstract class Driver implements DriverInterface
      *
      * @param int|float|null $amount in the currency of the invoice; the whole amount when null
      *
-     * @throws InvalidPaymentException
+     * @throws InvalidRefundException
      */
     protected function requireWholeRefund(int|float|null $amount) : void
     {
         if ($amount !== null && (float) $amount !== (float) $this->invoice->getAmount()) {
-            throw new InvalidPaymentException('The gateway can only refund the whole amount of the payment.');
+            throw new InvalidRefundException('The gateway can only refund the whole amount of the payment.');
         }
     }
 

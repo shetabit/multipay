@@ -16,6 +16,7 @@ use Shetabit\Multipay\Contracts\Settleable;
 use Shetabit\Multipay\Contracts\Updatable;
 use Shetabit\Multipay\Eligibility;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
@@ -187,15 +188,15 @@ class TorobPay extends Driver implements
     /**
      * Give the whole payment back, with a revert of TorobPay.
      *
-     * @throws InvalidPaymentException
+     * @throws InvalidRefundException
      */
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
         $this->requireWholeRefund($amount);
 
         return $this->receipt($this->call('POST', self::REVERT_URL, [
-            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
-        ], 'خطا در برگشت تراکنش'));
+            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId(InvalidRefundException::class)],
+        ], 'خطا در برگشت تراکنش', InvalidRefundException::class));
     }
 
     /**

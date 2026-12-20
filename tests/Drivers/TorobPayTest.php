@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Drivers\TorobPay\TorobPay;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Constants\IranCurrency;
@@ -138,7 +139,7 @@ class TorobPayTest extends DriverTestCase
             'inquiry' => ['inquiry', InvalidPaymentException::class],
             'checkEligibility' => ['checkEligibility', InvalidPaymentException::class],
             'settle' => ['settle', InvalidPaymentException::class],
-            'refund' => ['refund', InvalidPaymentException::class],
+            'refund' => ['refund', InvalidRefundException::class],
             'cancel' => ['cancel', InvalidPaymentException::class],
             'update' => ['update', InvalidPaymentException::class],
         ];
@@ -680,8 +681,8 @@ class TorobPayTest extends DriverTestCase
         $this->assertSame('Bearer jwt-token', $this->request(1)->getHeaderLine('Authorization'));
     }
 
-    #[DataProvider('operationNames')]
-    public function testAnOperationFailsWithTheMessageOfTheGateway(string $operation): void
+    #[DataProvider('operationFailures')]
+    public function testAnOperationFailsWithTheMessageOfTheGateway(string $operation, string $exception): void
     {
         $driver = $this->driver([], (new Invoice)->transactionId('payment-token-1'));
         $this->fakeHttp($driver, [
@@ -689,14 +690,14 @@ class TorobPayTest extends DriverTestCase
             $this->jsonResponse(['successful' => false, 'error' => ['message' => 'not allowed']]),
         ]);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException($exception);
         $this->expectExceptionMessage('not allowed');
 
         $driver->{$operation}();
     }
 
-    #[DataProvider('operationNames')]
-    public function testAnOperationNeedsThePaymentToken(string $operation): void
+    #[DataProvider('operationFailures')]
+    public function testAnOperationNeedsThePaymentToken(string $operation, string $exception): void
     {
         $driver = $this->driver();
         $this->fakeHttp($driver, []);
@@ -705,8 +706,9 @@ class TorobPayTest extends DriverTestCase
             $driver->{$operation}();
 
             $this->fail('The operation did not need the payment token.');
-        } catch (InvalidPaymentException $exception) {
-            $this->assertSame('The transaction id of the payment is missing.', $exception->getMessage());
+        } catch (InvalidPaymentException $failure) {
+            $this->assertInstanceOf($exception, $failure);
+            $this->assertSame('The transaction id of the payment is missing.', $failure->getMessage());
             $this->assertSame(0, $this->requestCount());
         }
     }
@@ -720,11 +722,16 @@ class TorobPayTest extends DriverTestCase
         ];
     }
 
-    public static function operationNames(): array
+    /**
+     * The operations, with the exception each of them fails with.
+     */
+    public static function operationFailures(): array
     {
         return [
-            ...array_map(fn (array $operation) => [$operation[0]], self::operations()),
-            'update' => ['update'],
+            'settle' => ['settle', InvalidPaymentException::class],
+            'refund' => ['refund', InvalidRefundException::class],
+            'cancel' => ['cancel', InvalidPaymentException::class],
+            'update' => ['update', InvalidPaymentException::class],
         ];
     }
 

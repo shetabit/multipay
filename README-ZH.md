@@ -399,7 +399,7 @@ $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::
 
 `supports()` 和 `features()` 只检查驱动的类，不会创建驱动实例，因此永远不会向网关发送请求。
 
-如果使用了驱动不支持的功能，会在向网关发送任何内容之前抛出 `Shetabit\Multipay\Exceptions\FeatureNotSupportedException`（它是一个 `BadMethodCallException`）。如果网关拒绝执行该功能，对应的方法会抛出 `InvalidPaymentException`，其中带有网关返回的消息。
+如果使用了驱动不支持的功能，会在向网关发送任何内容之前抛出 `Shetabit\Multipay\Exceptions\FeatureNotSupportedException`（它是一个 `BadMethodCallException`）。如果网关拒绝执行该功能，对应的方法会抛出 `InvalidPaymentException`，其中带有网关返回的消息。`refund()` 的所有失败都会抛出 `InvalidRefundException`，它继承自 `InvalidPaymentException`，因此你可以单独捕获退款失败。
 
 ##### 使用功能
 
@@ -411,7 +411,7 @@ $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::
 
 ```php
 use Shetabit\Multipay\Constants\Feature;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 // In the callback, right after the verification.
 $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
@@ -432,7 +432,7 @@ $payment->via($order->driver)
 if ($payment->supports(Feature::REFUND)) {
     try {
         $receipt = $payment->refund(300);
-    } catch (InvalidPaymentException $exception) {
+    } catch (InvalidRefundException $exception) {
         echo $exception->getMessage();
     }
 }
@@ -733,6 +733,7 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
 class MyDriver extends Driver implements Inquirable, Refundable
@@ -752,11 +753,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        // Throws an InvalidPaymentException when the invoice has no reference id.
-        $referenceId = $this->requireReferenceId();
+        // Throws an InvalidRefundException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId(InvalidRefundException::class);
         $amount ??= $this->invoice->getAmount();
 
-        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        // Ask the gateway to refund the amount, and throw an InvalidRefundException when it refuses.
         ...
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
@@ -768,7 +769,7 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
 如果你的网关只接受数字形式的订单号，请发送 `$this->numericUuid()`，而不是账单的 uuid。永远不要修改 uuid：设置它的应用之后还需要原样取回它。
 
-如果你的网关只能退还一笔支付的全部金额，请在 `refund()` 中首先调用 `$this->requireWholeRefund($amount)`：它会在发送任何请求之前拒绝其他金额。
+`refund()` 的每一种失败都请抛出 `InvalidRefundException`。`requireTransactionId()` 和 `requireReferenceId()` 接受它们要抛出的异常类，默认为 `InvalidPaymentException`。如果你的网关只能退还一笔支付的全部金额，请在 `refund()` 中首先调用 `$this->requireWholeRefund($amount)`：它会在发送任何请求之前，对其他金额抛出 `InvalidRefundException`。
 
 <a name="events"></a>
 #### 事件：

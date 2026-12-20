@@ -19,6 +19,7 @@ use Shetabit\Multipay\Contracts\Updatable;
 use Shetabit\Multipay\Eligibility;
 use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
@@ -310,15 +311,15 @@ class SnappPay extends Driver implements
     /**
      * Give the whole payment back, with a revert of SnappPay.
      *
-     * @throws InvalidPaymentException
+     * @throws InvalidRefundException
      */
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
         $this->requireWholeRefund($amount);
 
         return $this->receipt($this->call('POST', self::REVERT_URL, [
-            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
-        ], 'خطا در Revert تراکنش'));
+            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId(InvalidRefundException::class)],
+        ], 'خطا در Revert تراکنش', InvalidRefundException::class));
     }
 
     /**
@@ -387,27 +388,34 @@ class SnappPay extends Driver implements
     /**
      * Send a request about the payment to the gateway, and retrieve its answer.
      *
+     * @param class-string<InvalidPaymentException> $exception thrown when the request fails
+     *
      * @throws InvalidPaymentException
      */
-    private function call(string $method, string $path, array $options, string $failureMessage): array
-    {
+    private function call(
+        string $method,
+        string $path,
+        array $options,
+        string $failureMessage,
+        string $exception = InvalidPaymentException::class
+    ): array {
         try {
             $response = $this->client->request($method, $this->settings->apiPaymentUrl.$path, $options + [
                 RequestOptions::HEADERS => [
                     'Accept' => 'application/json',
-                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
+                    'Authorization' => 'Bearer '.$this->oauthToken($exception),
                 ],
                 RequestOptions::HTTP_ERRORS => false,
             ]);
-        } catch (GuzzleException $exception) {
-            throw new InvalidPaymentException($failureMessage, 0, $exception);
+        } catch (GuzzleException $guzzleException) {
+            throw new $exception($failureMessage, 0, $guzzleException);
         }
 
         $body = json_decode($response->getBody()->getContents(), true);
 
         if ($response->getStatusCode() !== 200 || ($body['successful'] ?? false) !== true) {
             $message = $body['errorData']['message'] ?? $failureMessage;
-            throw new InvalidPaymentException($message, $response->getStatusCode());
+            throw new $exception($message, $response->getStatusCode());
         }
 
         return is_array($body['response'] ?? null) ? $body['response'] : [];

@@ -442,7 +442,7 @@ $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::
 
 `supports()` و `features()` فقط به کلاس درایور نگاه می‌کنند: درایور را نمی‌سازند، پس هیچ‌وقت درخواستی به درگاه نمی‌فرستند.
 
-استفاده از قابلیتی که درایور از آن پشتیبانی نمی‌کند، پیش از اینکه چیزی به درگاه فرستاده شود، یک استثنا از نوع `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (که یک `BadMethodCallException` است) ایجاد می‌کند. اگر درگاه درخواست یک قابلیت را رد کند، متد یک استثنا از نوع `InvalidPaymentException` با پیام درگاه ایجاد می‌کند.
+استفاده از قابلیتی که درایور از آن پشتیبانی نمی‌کند، پیش از اینکه چیزی به درگاه فرستاده شود، یک استثنا از نوع `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (که یک `BadMethodCallException` است) ایجاد می‌کند. اگر درگاه درخواست یک قابلیت را رد کند، متد یک استثنا از نوع `InvalidPaymentException` با پیام درگاه ایجاد می‌کند. هر خطای `refund()` یک استثنا از نوع `InvalidRefundException` ایجاد می‌کند که از `InvalidPaymentException` ارث می‌برد، پس می‌توانید استرداد وجهِ ناموفق را جداگانه catch کنید.
 
 ##### استفاده از یک قابلیت
 
@@ -459,7 +459,7 @@ $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::
 
 ```php
 use Shetabit\Multipay\Constants\Feature;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 // In the callback, right after the verification.
 $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
@@ -480,7 +480,7 @@ $payment->via($order->driver)
 if ($payment->supports(Feature::REFUND)) {
     try {
         $receipt = $payment->refund(300);
-    } catch (InvalidPaymentException $exception) {
+    } catch (InvalidRefundException $exception) {
         echo $exception->getMessage();
     }
 }
@@ -850,6 +850,7 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
 class MyDriver extends Driver implements Inquirable, Refundable
@@ -869,11 +870,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        // Throws an InvalidPaymentException when the invoice has no reference id.
-        $referenceId = $this->requireReferenceId();
+        // Throws an InvalidRefundException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId(InvalidRefundException::class);
         $amount ??= $this->invoice->getAmount();
 
-        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        // Ask the gateway to refund the amount, and throw an InvalidRefundException when it refuses.
         ...
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
@@ -890,8 +891,10 @@ class MyDriver extends Driver implements Inquirable, Refundable
 اگر درگاه شما فقط یک عدد را به عنوان شناسه سفارش قبول می‌کند، به جای uuid صورتحساب، `$this->numericUuid()` را بفرستید.
 هیچ‌وقت uuid را تغییر ندهید: برنامه‌ای که آن را داده است، باید همان را پس بگیرد.
 
-اگر درگاه شما فقط کل مبلغ یک پرداخت را پس می‌دهد، در `refund()` اول `$this->requireWholeRefund($amount)` را صدا بزنید: این متد پیش از
-فرستادن هر درخواستی، هر مبلغ دیگری را رد می‌کند.
+برای هر خطای `refund()` یک `InvalidRefundException` ایجاد کنید. `requireTransactionId()` و `requireReferenceId()` کلاس استثنایی را
+که ایجاد می‌کنند می‌گیرند که به طور پیش‌فرض `InvalidPaymentException` است. اگر درگاه شما فقط کل مبلغ یک پرداخت را پس می‌دهد، در
+`refund()` اول `$this->requireWholeRefund($amount)` را صدا بزنید: این متد پیش از فرستادن هر درخواستی، برای هر مبلغ دیگری یک
+`InvalidRefundException` ایجاد می‌کند.
 
 <a name="events"></a>
 #### رویدادها:

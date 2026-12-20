@@ -8,6 +8,7 @@ use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Contracts\Cancelable;
 use Shetabit\Multipay\Contracts\Refundable;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
@@ -183,13 +184,13 @@ class Asanpardakht extends Driver implements Cancelable, Refundable
     /**
      * Give the whole payment back, with a reverse of the gateway.
      *
-     * @throws InvalidPaymentException
+     * @throws InvalidRefundException
      */
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
         $this->requireWholeRefund($amount);
 
-        return $this->operate(self::ReverseURL);
+        return $this->operate(self::ReverseURL, InvalidRefundException::class);
     }
 
     /**
@@ -203,23 +204,25 @@ class Asanpardakht extends Driver implements Cancelable, Refundable
     /**
      * Ask the gateway for an operation on the verified payment.
      *
+     * @param class-string<InvalidPaymentException> $exception thrown when the operation fails
+     *
      * @throws InvalidPaymentException
      */
-    protected function operate(string $url): Receipt
+    protected function operate(string $url, string $exception = InvalidPaymentException::class): Receipt
     {
-        $payGateTransactionId = $this->requireReferenceId();
+        $payGateTransactionId = $this->requireReferenceId($exception);
 
         try {
             $result = $this->callApi('POST', $url, [
                 'merchantConfigurationId' => (int)$this->settings->merchantConfigID,
                 'payGateTranId' => (int)$payGateTransactionId,
             ]);
-        } catch (GuzzleException $exception) {
-            throw new InvalidPaymentException('ارتباط با درگاه پرداخت برقرار نشد.', 0, $exception);
+        } catch (GuzzleException $guzzleException) {
+            throw new $exception('ارتباط با درگاه پرداخت برقرار نشد.', 0, $guzzleException);
         }
 
         if ($result['status_code'] != 200) {
-            throw new InvalidPaymentException($this->translateStatus($result['status_code']), $result['status_code']);
+            throw new $exception($this->translateStatus($result['status_code']), $result['status_code']);
         }
 
         return $this->createReceipt($payGateTransactionId)

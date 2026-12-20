@@ -13,6 +13,7 @@ use Shetabit\Multipay\Drivers\Zarinpal\Strategies\Zaringate;
 use Shetabit\Multipay\Drivers\Zarinpal\Zarinpal;
 use Shetabit\Multipay\Exceptions\DriverNotFoundException;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use ReflectionProperty;
@@ -386,7 +387,7 @@ class ZarinpalTest extends DriverTestCase
         $driver = $this->driver([], new Invoice()->transactionId('authority-1'));
         $this->fakeHttp($driver, [$this->jsonResponse(['data' => [], 'errors' => $errors])]);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException(InvalidRefundException::class);
         $this->expectExceptionCode($code);
         $this->expectExceptionMessage($message);
 
@@ -420,12 +421,12 @@ class ZarinpalTest extends DriverTestCase
     }
 
     #[DataProvider('operations')]
-    public function testAnOperationNeedsTheAuthorityOfThePayment(string $operation): void
+    public function testAnOperationNeedsTheAuthorityOfThePayment(string $operation, string $exception): void
     {
         $driver = $this->driver();
         $this->fakeHttp($driver, []);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException($exception);
         $this->expectExceptionMessage('The transaction id of the payment is missing.');
 
         try {
@@ -436,7 +437,7 @@ class ZarinpalTest extends DriverTestCase
     }
 
     #[DataProvider('operations')]
-    public function testAnOperationFailsWhenTheGatewayIsNotReachable(string $operation): void
+    public function testAnOperationFailsWhenTheGatewayIsNotReachable(string $operation, string $exception): void
     {
         $failure = new ConnectException('connection refused', new Request('POST', 'https://payment.zarinpal.com'));
         $driver = $this->driver([], new Invoice()->transactionId('authority-1'));
@@ -446,27 +447,34 @@ class ZarinpalTest extends DriverTestCase
             $driver->{$operation}();
 
             $this->fail('The operation did not fail.');
-        } catch (InvalidPaymentException $exception) {
-            $this->assertSame('خطا در ارتباط با درگاه زرین پال', $exception->getMessage());
-            $this->assertSame($failure, $exception->getPrevious());
+        } catch (InvalidPaymentException $thrown) {
+            $this->assertInstanceOf($exception, $thrown);
+            $this->assertSame('خطا در ارتباط با درگاه زرین پال', $thrown->getMessage());
+            $this->assertSame($failure, $thrown->getPrevious());
         }
     }
 
     #[DataProvider('operations')]
-    public function testAnOperationFailsOnAnUnknownAnswer(string $operation): void
+    public function testAnOperationFailsOnAnUnknownAnswer(string $operation, string $exception): void
     {
         $driver = $this->driver([], new Invoice()->transactionId('authority-1'));
         $this->fakeHttp($driver, [$this->response('<html>Bad gateway</html>', 502)]);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException($exception);
         $this->expectExceptionCode(0);
         $this->expectExceptionMessage('خطای ناشناخته رخ داده است');
 
         $driver->{$operation}();
     }
 
+    /**
+     * The operations, with the exception each of them fails with.
+     */
     public static function operations(): array
     {
-        return ['inquiry' => ['inquiry'], 'refund' => ['refund']];
+        return [
+            'inquiry' => ['inquiry', InvalidPaymentException::class],
+            'refund' => ['refund', InvalidRefundException::class],
+        ];
     }
 }
