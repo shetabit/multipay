@@ -81,24 +81,6 @@ abstract class Driver implements DriverInterface
     }
 
     /**
-     * Retrieve the transaction id the gateway gave the purchase of the invoice.
-     *
-     * @param class-string<InvalidPaymentException> $exception thrown when the invoice has no transaction id
-     *
-     * @throws InvalidPaymentException
-     */
-    protected function requireTransactionId(string $exception = InvalidPaymentException::class) : string|int
-    {
-        $id = $this->invoice->getTransactionId();
-
-        if ($id === null || $id === '') {
-            throw new $exception('The transaction id of the payment is missing.');
-        }
-
-        return $id;
-    }
-
-    /**
      * Retrieve the reference id the gateway gave the payment when it was verified.
      *
      * @param class-string<InvalidPaymentException> $exception thrown when the invoice has no reference id

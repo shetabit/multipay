@@ -148,7 +148,11 @@ class TorobPay extends Driver implements
             throw new InvalidPaymentException('پرداخت توسط کاربر انجام نشد یا ناموفق بود.');
         }
 
-        $paymentToken = $this->requireTransactionId();
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         $body = $this->call('POST', self::VERIFY_URL, [
             RequestOptions::JSON => ['paymentToken' => $paymentToken],
@@ -180,8 +184,14 @@ class TorobPay extends Driver implements
      */
     public function settle(): ReceiptInterface
     {
-        return $this->receipt($this->call('POST', self::SETTLE_URL, [
-            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
+        return $this->receipt($paymentToken, $this->call('POST', self::SETTLE_URL, [
+            RequestOptions::JSON => ['paymentToken' => $paymentToken],
         ], 'خطا در تایید نهایی تراکنش رخ داده است.'));
     }
 
@@ -194,8 +204,14 @@ class TorobPay extends Driver implements
     {
         $this->requireWholeRefund($amount);
 
-        return $this->receipt($this->call('POST', self::REVERT_URL, [
-            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId(InvalidRefundException::class)],
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidRefundException('The transaction id of the payment is missing.');
+        }
+
+        return $this->receipt($paymentToken, $this->call('POST', self::REVERT_URL, [
+            RequestOptions::JSON => ['paymentToken' => $paymentToken],
         ], 'خطا در برگشت تراکنش', InvalidRefundException::class));
     }
 
@@ -212,8 +228,14 @@ class TorobPay extends Driver implements
      */
     public function inquiry(): Inquiry
     {
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
         $transaction = $this->call('GET', self::STATUS_URL, [
-            RequestOptions::QUERY => ['paymentToken' => $this->requireTransactionId()],
+            RequestOptions::QUERY => ['paymentToken' => $paymentToken],
         ], 'خطا در استعلام تراکنش')['response'];
 
         $status = match ($transaction['status'] ?? null) {
@@ -233,8 +255,14 @@ class TorobPay extends Driver implements
      */
     public function cancel(): ReceiptInterface
     {
-        return $this->receipt($this->call('POST', self::CANCEL, [
-            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
+        return $this->receipt($paymentToken, $this->call('POST', self::CANCEL, [
+            RequestOptions::JSON => ['paymentToken' => $paymentToken],
         ], 'خطا در لغو تراکنش'));
     }
 
@@ -243,9 +271,15 @@ class TorobPay extends Driver implements
      */
     public function update(): ReceiptInterface
     {
-        return $this->receipt($this->call('POST', self::UPDATE_URL, [
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
+        return $this->receipt($paymentToken, $this->call('POST', self::UPDATE_URL, [
             RequestOptions::JSON => [
-                'paymentToken' => $this->requireTransactionId(),
+                'paymentToken' => $paymentToken,
                 'amount' => $this->invoiceAmount(),
                 'paymentMethodTypeDto' => self::PAYMENT_METHOD_TYPE,
                 'cartList' => $this->generateCartList(),
@@ -312,14 +346,12 @@ class TorobPay extends Driver implements
 
     /**
      * Generate the receipt of an operation on the payment.
-     *
-     * @throws InvalidPaymentException
      */
-    private function receipt(array $body): Receipt
+    private function receipt(string|int $paymentToken, array $body): Receipt
     {
         $answer = $body['response'];
 
-        return new Receipt('torobpay', $answer['transactionId'] ?? $this->requireTransactionId())->detail($answer);
+        return new Receipt('torobpay', $answer['transactionId'] ?? $paymentToken)->detail($answer);
     }
 
     /**

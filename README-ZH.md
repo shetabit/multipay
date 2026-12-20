@@ -737,6 +737,7 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
@@ -746,8 +747,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function inquiry(): Inquiry
     {
-        // Throws an InvalidPaymentException when the invoice has no transaction id.
-        $transactionId = $this->requireTransactionId();
+        $transactionId = $this->invoice->getTransactionId();
+
+        if ($transactionId === null || $transactionId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         // Ask the gateway for the state of the payment.
         ...
@@ -779,7 +783,7 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
 如果你的网关只接受数字形式的订单号，请发送 `$this->numericUuid()`，而不是账单的 uuid。永远不要修改 uuid：设置它的应用之后还需要原样取回它。
 
-`refund()` 的每一种失败都请抛出 `InvalidRefundException`。`requireTransactionId()` 和 `requireReferenceId()` 接受它们要抛出的异常类，默认为 `InvalidPaymentException`。如果你的网关只能退还一笔支付的全部金额，请让 `supportsPartialRefunds()` 返回 `false`，并在 `refund()` 中首先调用 `$this->requireWholeRefund($amount)`：它会在发送任何请求之前，对其他金额抛出 `InvalidRefundException`。
+`refund()` 的每一种失败都请抛出 `InvalidRefundException`。`requireReferenceId()` 接受它要抛出的异常类，默认为 `InvalidPaymentException`。如果你的网关只能退还一笔支付的全部金额，请让 `supportsPartialRefunds()` 返回 `false`，并在 `refund()` 中首先调用 `$this->requireWholeRefund($amount)`：它会在发送任何请求之前，对其他金额抛出 `InvalidRefundException`。
 
 <a name="events"></a>
 #### 事件：

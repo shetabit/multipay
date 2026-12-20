@@ -797,6 +797,7 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
@@ -806,8 +807,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function inquiry(): Inquiry
     {
-        // Throws an InvalidPaymentException when the invoice has no transaction id.
-        $transactionId = $this->requireTransactionId();
+        $transactionId = $this->invoice->getTransactionId();
+
+        if ($transactionId === null || $transactionId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         // Ask the gateway for the state of the payment.
         ...
@@ -842,8 +846,8 @@ class MyDriver extends Driver implements Inquirable, Refundable
 अगर आपका गेटवे ऑर्डर आईडी के रूप में सिर्फ़ नंबर लेता है, तो इनवॉइस के uuid की जगह `$this->numericUuid()` भेजें।
 uuid को कभी न बदलें: जिस ऐप्लिकेशन ने इसे दिया है, उसे यह वापस चाहिए।
 
-`refund()` की हर नाकामी पर `InvalidRefundException` थ्रो करें। `requireTransactionId()` और `requireReferenceId()` उस
-एक्सेप्शन की क्लास लेते हैं जिसे वे थ्रो करते हैं, जो डिफ़ॉल्ट रूप से `InvalidPaymentException` है। अगर आपका गेटवे किसी पेमेंट की
+`refund()` की हर नाकामी पर `InvalidRefundException` थ्रो करें। `requireReferenceId()` उस
+एक्सेप्शन की क्लास लेता है जिसे वह थ्रो करता है, जो डिफ़ॉल्ट रूप से `InvalidPaymentException` है। अगर आपका गेटवे किसी पेमेंट की
 सिर्फ़ पूरी राशि लौटा सकता है, तो `supportsPartialRefunds()` से `false` लौटाएँ और `refund()` में सबसे पहले
 `$this->requireWholeRefund($amount)` कॉल करें: यह कोई भी रिक्वेस्ट भेजने से पहले किसी दूसरी राशि के लिए `InvalidRefundException` थ्रो
 करता है।

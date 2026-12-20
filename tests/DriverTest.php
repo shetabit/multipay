@@ -241,7 +241,6 @@ class DriverTest extends TestCase
     public static function requiredIds(): array
     {
         return [
-            'transaction id' => ['requireTransactionId', 'The transaction id of the payment is missing.'],
             'reference id' => ['requireReferenceId', 'The reference id of the payment is missing.'],
         ];
     }

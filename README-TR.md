@@ -807,6 +807,7 @@ Bir [isteğe bağlı özelliği](#optional-features) sunmak için sürücünüzd
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
@@ -816,8 +817,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function inquiry(): Inquiry
     {
-        // Throws an InvalidPaymentException when the invoice has no transaction id.
-        $transactionId = $this->requireTransactionId();
+        $transactionId = $this->invoice->getTransactionId();
+
+        if ($transactionId === null || $transactionId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         // Ask the gateway for the state of the payment.
         ...
@@ -852,8 +856,8 @@ lütfen bir issue açın; böylece her sürücü için kullanılabilecek bir öz
 Ödeme geçidiniz sipariş kimliği olarak yalnızca sayı kabul ediyorsa, faturanın uuid'si yerine `$this->numericUuid()`
 gönderin. Faturanın uuid'sini ise asla değiştirmeyin: onu veren uygulama bu değeri geri bekler.
 
-`refund()` içindeki her başarısızlık için bir `InvalidRefundException` fırlatın. `requireTransactionId()` ve
-`requireReferenceId()`, fırlatacakları istisnanın sınıfını alır; varsayılanı `InvalidPaymentException`'dır. Ödeme
+`refund()` içindeki her başarısızlık için bir `InvalidRefundException` fırlatın. `requireReferenceId()`,
+fırlatacağı istisnanın sınıfını alır; varsayılanı `InvalidPaymentException`'dır. Ödeme
 geçidiniz bir ödemenin yalnızca tamamını iade edebiliyorsa, `supportsPartialRefunds()` metodundan `false` döndürün ve
 `refund()` içinde önce `$this->requireWholeRefund($amount)` çağırın: bu metot, hiçbir istek gönderilmeden başka bir tutar için `InvalidRefundException` fırlatır.
 

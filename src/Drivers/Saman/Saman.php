@@ -97,8 +97,14 @@ class Saman extends Driver
      */
     public function verify(): ReceiptInterface
     {
+        $resNum = (string) $this->invoice->getTransactionId();
+
+        if ($resNum === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
         // a callback of another purchase is refused before the gateway is asked
-        if ((string) $this->requireTransactionId() !== (string) Request::input('ResNum')) {
+        if ($resNum !== (string) Request::input('ResNum')) {
             $this->notVerified(-101);
         }
 

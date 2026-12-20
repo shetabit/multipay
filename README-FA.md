@@ -854,6 +854,7 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
@@ -863,8 +864,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function inquiry(): Inquiry
     {
-        // Throws an InvalidPaymentException when the invoice has no transaction id.
-        $transactionId = $this->requireTransactionId();
+        $transactionId = $this->invoice->getTransactionId();
+
+        if ($transactionId === null || $transactionId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         // Ask the gateway for the state of the payment.
         ...
@@ -901,8 +905,8 @@ class MyDriver extends Driver implements Inquirable, Refundable
 اگر درگاه شما فقط یک عدد را به عنوان شناسه سفارش قبول می‌کند، به جای uuid صورتحساب، `$this->numericUuid()` را بفرستید.
 هیچ‌وقت uuid را تغییر ندهید: برنامه‌ای که آن را داده است، باید همان را پس بگیرد.
 
-برای هر خطای `refund()` یک `InvalidRefundException` ایجاد کنید. `requireTransactionId()` و `requireReferenceId()` کلاس استثنایی را
-که ایجاد می‌کنند می‌گیرند که به طور پیش‌فرض `InvalidPaymentException` است. اگر درگاه شما فقط کل مبلغ یک پرداخت را پس می‌دهد، از
+برای هر خطای `refund()` یک `InvalidRefundException` ایجاد کنید. `requireReferenceId()` کلاس استثنایی را
+که ایجاد می‌کند می‌گیرد که به طور پیش‌فرض `InvalidPaymentException` است. اگر درگاه شما فقط کل مبلغ یک پرداخت را پس می‌دهد، از
 `supportsPartialRefunds()` مقدار `false` را برگردانید و در `refund()` اول `$this->requireWholeRefund($amount)` را صدا بزنید: این متد پیش از فرستادن هر درخواستی، برای هر مبلغ دیگری یک
 `InvalidRefundException` ایجاد می‌کند.
 

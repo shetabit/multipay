@@ -520,7 +520,7 @@ class SnappPayTest extends DriverTestCase
         $driver->{$operation}();
     }
 
-    #[DataProvider('operationFailures')]
+    #[DataProvider('operationsNeedingThePaymentToken')]
     public function testAnOperationNeedsThePaymentToken(string $operation, string $exception): void
     {
         $driver = $this->driver();
@@ -570,6 +570,18 @@ class SnappPayTest extends DriverTestCase
             'settle' => ['settle', InvalidPaymentException::class],
             'refund' => ['refund', InvalidRefundException::class],
             'cancel' => ['cancel', InvalidPaymentException::class],
+        ];
+    }
+
+    /**
+     * The operations that send the payment token, with the exception each of them fails with without it.
+     */
+    public static function operationsNeedingThePaymentToken(): array
+    {
+        return [
+            ...self::operationFailures(),
+            'inquiry' => ['inquiry', InvalidPaymentException::class],
+            'update' => ['update', InvalidPaymentException::class],
         ];
     }
 

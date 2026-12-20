@@ -38,8 +38,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   the payment when it was verified, which the features need. `Payment::verify()` keeps the reference id of the
   receipt on the invoice. Another transaction id forgets the reference id, so a feature never acts on the reference id
   of another payment.
-- `Driver::requireTransactionId()`, `Driver::requireReferenceId()` and `Driver::requireWholeRefund()` for the features
-  of custom drivers. The first two take the class of the exception they throw, `InvalidPaymentException` by default.
+- `Driver::requireReferenceId()` and `Driver::requireWholeRefund()` for the features of custom drivers.
+  `requireReferenceId()` takes the class of the exception it throws, `InvalidPaymentException` by default.
 - `InvalidRefundException`, which extends `InvalidPaymentException`: every failure of `refund()` throws it, so a
   failed refund can be caught on its own.
 - `Driver::numericUuid()`: the uuid of the invoice as a number, for the gateways that only take numbers as order ids.
@@ -152,6 +152,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   `getJwtToken()` take the class of that exception.
 
 ### Removed
+- **Breaking:** `Driver::requireTransactionId()` of 3.8.0. Each driver checks the transaction id of the invoice where it
+  uses it, and throws the exception of that operation when the id is missing.
 - **Breaking:** the `Payment::$callbackUrl` property, which nothing ever wrote to. The `callbackUrl()` method keeps the
   url in the settings of the driver, so the "use custom callbackUrl if exists" branch it fed in
   `getFreshDriverInstance()` could never run and went with it.

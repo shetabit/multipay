@@ -786,6 +786,7 @@ To offer an [optional feature](#optional-features), implement its contract in yo
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
@@ -795,8 +796,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function inquiry(): Inquiry
     {
-        // Throws an InvalidPaymentException when the invoice has no transaction id.
-        $transactionId = $this->requireTransactionId();
+        $transactionId = $this->invoice->getTransactionId();
+
+        if ($transactionId === null || $transactionId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         // Ask the gateway for the state of the payment.
         ...
@@ -831,11 +835,10 @@ that a feature can be added for every driver.
 If your gateway only takes a number as the order id, send `$this->numericUuid()` instead of the uuid of the invoice.
 Never change the uuid: the application that gave it needs it back.
 
-Throw an `InvalidRefundException` for every failure of `refund()`. `requireTransactionId()` and `requireReferenceId()`
-take the class of the exception they throw, `InvalidPaymentException` by default. If your gateway can only give the
-whole amount of a payment back, return `false` from `supportsPartialRefunds()` and call
-`$this->requireWholeRefund($amount)` first in `refund()`: it throws an `InvalidRefundException` for any other amount
-before anything is sent.
+Throw an `InvalidRefundException` for every failure of `refund()`. `requireReferenceId()` takes the class of the
+exception it throws, `InvalidPaymentException` by default. If your gateway can only give the whole amount of a payment
+back, return `false` from `supportsPartialRefunds()` and call `$this->requireWholeRefund($amount)` first in
+`refund()`: it throws an `InvalidRefundException` for any other amount before anything is sent.
 
 #### Events:
 

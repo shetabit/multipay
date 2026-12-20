@@ -98,7 +98,12 @@ class Nano extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $orderId = (string) $this->requireTransactionId();
+        $orderId = (string) $this->invoice->getTransactionId();
+
+        if ($orderId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
         $hash = strtoupper(trim((string) (Request::input('hash') ?? $this->invoice->getDetail('nanoBlockHash'))));
 
         if (preg_match('/^[0-9A-F]{64}$/', $hash) !== 1) {

@@ -100,7 +100,12 @@ class Pasargad extends Driver
      */
     public function verify(): ReceiptInterface
     {
-        $invoiceNumber = (string) $this->requireTransactionId();
+        $invoiceNumber = (string) $this->invoice->getTransactionId();
+
+        if ($invoiceNumber === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
         $invoiceId = Request::input('invoiceId');
 
         // the callback has to be about the invoice number of the purchase

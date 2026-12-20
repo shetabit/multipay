@@ -303,8 +303,14 @@ class SnappPay extends Driver implements
      */
     public function settle(): ReceiptInterface
     {
-        return $this->receipt($this->call('POST', self::SETTLE_URL, [
-            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
+        return $this->receipt($paymentToken, $this->call('POST', self::SETTLE_URL, [
+            RequestOptions::JSON => ['paymentToken' => $paymentToken],
         ], 'خطا در Settle تراکنش'));
     }
 
@@ -317,8 +323,14 @@ class SnappPay extends Driver implements
     {
         $this->requireWholeRefund($amount);
 
-        return $this->receipt($this->call('POST', self::REVERT_URL, [
-            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId(InvalidRefundException::class)],
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidRefundException('The transaction id of the payment is missing.');
+        }
+
+        return $this->receipt($paymentToken, $this->call('POST', self::REVERT_URL, [
+            RequestOptions::JSON => ['paymentToken' => $paymentToken],
         ], 'خطا در Revert تراکنش', InvalidRefundException::class));
     }
 
@@ -335,8 +347,14 @@ class SnappPay extends Driver implements
      */
     public function inquiry(): Inquiry
     {
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
         $transaction = $this->call('GET', self::STATUS_URL, [
-            RequestOptions::QUERY => ['paymentToken' => $this->requireTransactionId()],
+            RequestOptions::QUERY => ['paymentToken' => $paymentToken],
         ], 'خطا در status تراکنش');
 
         $status = match ($transaction['status'] ?? null) {
@@ -356,8 +374,14 @@ class SnappPay extends Driver implements
      */
     public function cancel(): ReceiptInterface
     {
-        return $this->receipt($this->call('POST', self::CANCEL_URL, [
-            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
+        return $this->receipt($paymentToken, $this->call('POST', self::CANCEL_URL, [
+            RequestOptions::JSON => ['paymentToken' => $paymentToken],
         ], 'خطا در Cancel تراکنش'));
     }
 
@@ -366,10 +390,16 @@ class SnappPay extends Driver implements
      */
     public function update(): ReceiptInterface
     {
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
         $data = [
             'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'paymentMethodTypeDto' => 'INSTALLMENT',
-            'paymentToken' => $this->requireTransactionId(),
+            'paymentToken' => $paymentToken,
         ];
 
         if (!is_null($discountAmount = $this->invoice->getDetail('discountAmount'))) {
@@ -388,7 +418,7 @@ class SnappPay extends Driver implements
 
         $this->normalizerCartList($data);
 
-        return $this->receipt($this->call('POST', self::UPDATE_URL, [
+        return $this->receipt($paymentToken, $this->call('POST', self::UPDATE_URL, [
             RequestOptions::JSON => $data,
         ], 'خطا در بروزرسانی تراکنش رخ داده است.'));
     }
@@ -431,12 +461,10 @@ class SnappPay extends Driver implements
 
     /**
      * Generate the receipt of an operation on the payment.
-     *
-     * @throws InvalidPaymentException
      */
-    private function receipt(array $answer): Receipt
+    private function receipt(string|int $paymentToken, array $answer): Receipt
     {
-        return new Receipt('snapppay', $answer['transactionId'] ?? $this->requireTransactionId())->detail($answer);
+        return new Receipt('snapppay', $answer['transactionId'] ?? $paymentToken)->detail($answer);
     }
 
     private function setPaymentUrl(string $paymentUrl): void

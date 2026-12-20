@@ -201,7 +201,11 @@ class Xendit extends Driver implements Inquirable
      */
     public function inquiry(): Inquiry
     {
-        $invoiceId = $this->requireTransactionId();
+        $invoiceId = $this->invoice->getTransactionId();
+
+        if ($invoiceId === null || $invoiceId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         try {
             $result = json_decode((string) $this->client->get("v2/invoices/{$invoiceId}")->getBody(), true);

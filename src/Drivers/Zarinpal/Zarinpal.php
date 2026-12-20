@@ -99,7 +99,12 @@ class Zarinpal extends Driver implements Inquirable, Refundable
      */
     public function inquiry(): Inquiry
     {
-        $authority = $this->requireTransactionId();
+        $authority = $this->invoice->getTransactionId();
+
+        if ($authority === null || $authority === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
         $data = $this->call($this->getInquiryUrl(), $authority);
 
         $status = match ($data['status'] ?? null) {
@@ -123,7 +128,12 @@ class Zarinpal extends Driver implements Inquirable, Refundable
     {
         $this->requireWholeRefund($amount);
 
-        $authority = $this->requireTransactionId(InvalidRefundException::class);
+        $authority = $this->invoice->getTransactionId();
+
+        if ($authority === null || $authority === '') {
+            throw new InvalidRefundException('The transaction id of the payment is missing.');
+        }
+
         $answer = $this->call($this->getReverseUrl(), $authority, InvalidRefundException::class);
 
         return new Receipt('zarinpal', $authority)->detail($answer);

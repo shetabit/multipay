@@ -876,6 +876,7 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
@@ -885,8 +886,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function inquiry(): Inquiry
     {
-        // Throws an InvalidPaymentException when the invoice has no transaction id.
-        $transactionId = $this->requireTransactionId();
+        $transactionId = $this->invoice->getTransactionId();
+
+        if ($transactionId === null || $transactionId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         // Ask the gateway for the state of the payment.
         ...
@@ -923,8 +927,8 @@ class MyDriver extends Driver implements Inquirable, Refundable
 إذا كانت بوابتك لا تقبل إلا رقمًا كمُعرّف للطلب، فأرسل `$this->numericUuid()` بدلًا من المُعرّف الفريد للفاتورة (uuid).
 ولا تُغيّر المُعرّف الفريد أبدًا: فالتطبيق الذي عيّنه يحتاج إلى استعادته.
 
-أطلِق الاستثناء `InvalidRefundException` عند كل فشل في `refund()`. وتأخذ `requireTransactionId()` و`requireReferenceId()` صنف
-الاستثناء الذي تُطلقانه، وهو `InvalidPaymentException` افتراضيًا. إذا كانت بوابتك لا تردّ إلا كامل مبلغ الدفعة، فأعِد `false` من
+أطلِق الاستثناء `InvalidRefundException` عند كل فشل في `refund()`. وتأخذ `requireReferenceId()` صنف
+الاستثناء الذي تُطلقه، وهو `InvalidPaymentException` افتراضيًا. إذا كانت بوابتك لا تردّ إلا كامل مبلغ الدفعة، فأعِد `false` من
 `supportsPartialRefunds()` واستدعِ `$this->requireWholeRefund($amount)` أولًا في `refund()`: فهي تُطلق `InvalidRefundException` لأي مبلغ آخر قبل إرسال أي طلب.
 
 <a name="events"></a>
