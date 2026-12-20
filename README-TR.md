@@ -103,6 +103,7 @@ Bu paketi beğendiyseniz [bağış yaparak destek olabilirsiniz](https://yekpay.
 - [toman](https://tomanpay.net/) :heavy_check_mark:
 - [torobpay (Taksitli ödeme)](https://torobpay.com/) :heavy_check_mark:
 - [vandar](https://vandar.io/) :heavy_check_mark:
+- [vibe (credit payment)](src/Drivers/Vibe/README.md) :heavy_check_mark:
 - [xendit](https://xendit.co/) :heavy_check_mark:
 - [yekpay](https://yekpay.com/) :heavy_check_mark:
 - [zarinpal](https://www.zarinpal.com/) :heavy_check_mark:

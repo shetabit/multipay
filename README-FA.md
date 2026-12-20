@@ -102,6 +102,7 @@
 - [تومن](https://tomanpay.net/) :heavy_check_mark:
 - [ترب‌پی (پرداخت اقساطی)](https://torobpay.com/) :heavy_check_mark:
 - [وندار](https://vandar.io/) :heavy_check_mark:
+- [وایب (پرداخت اعتباری)](src/Drivers/Vibe/README.md) :heavy_check_mark:
 - [زندیت](https://xendit.co/) :heavy_check_mark:
 - [یک‌پی](https://yekpay.com/) :heavy_check_mark:
 - [زرین‌پال](https://www.zarinpal.com/) :heavy_check_mark:

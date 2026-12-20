@@ -1,0 +1,351 @@
+<?php
+
+namespace Shetabit\Multipay\Tests\Drivers;
+
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request;
+use Shetabit\Multipay\Drivers\Vibe\Vibe;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\PurchaseFailedException;
+use Shetabit\Multipay\Invoice;
+
+class VibeTest extends DriverTestCase
+{
+    private const ORDER = 'merchant-order-123';
+    private const PAY_KEY = 'secret-vibe-key';
+
+    protected function driverName() : string
+    {
+        return 'vibe';
+    }
+
+    protected function driverClass() : string
+    {
+        return Vibe::class;
+    }
+
+    public function testPurchaseCreatesTheOrderAndKeepsThePaymentUrl(): void
+    {
+        $invoice = new Invoice();
+        $uuid = $invoice->getUuid();
+        $driver = $this->driver([], $invoice);
+        $this->fakeHttp($driver, [$this->jsonResponse(['payment_url' => 'https://pay.vibe.ir/checkout?token=abc'])]);
+
+        $transactionId = $driver->detail(['order_id' => self::ORDER, 'data' => $this->cart()])
+            ->amount(100000)
+            ->purchase();
+
+        $this->assertSame($uuid, $invoice->getUuid());
+        $this->assertSame($uuid, $transactionId);
+        $this->assertSame($transactionId, $invoice->getTransactionId());
+        $this->assertSame('https://pay.vibe.ir/checkout?token=abc', $invoice->getDetail('vibePaymentUrl'));
+        $this->assertRequestedUrl('https://credit.vibe.ir/merchants/api/v1/orders/');
+        $this->assertSame('POST', $this->request()->getMethod());
+        $this->assertSame(self::PAY_KEY, $this->request()->getHeaderLine('X-API-Key'));
+        $this->assertSame('application/json', $this->request()->getHeaderLine('Accept'));
+        $this->assertSame([
+            'order_id' => self::ORDER,
+            'cart_amount' => 101000,
+            'callback_url' => 'https://merchant.example/vibe/callback',
+            'data' => [
+                'goods_amount' => 100000,
+                'tax' => 1000,
+                'items' => [
+                    [
+                        'id' => 'item-1',
+                        'name' => 'Sample item',
+                        'price' => 100000,
+                        'quantity' => 1,
+                        'discount' => 0,
+                        'category' => 12,
+                    ],
+                ],
+            ],
+        ], $this->requestJson());
+    }
+
+    public function testPurchaseSendsTheOptionalDetails(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [$this->jsonResponse(['payment_url' => 'https://pay.vibe.ir/checkout'])]);
+
+        $driver->detail([
+            'order_id' => self::ORDER,
+            'data' => $this->cart(),
+            'cart_amount_installment' => '5000',
+            'installments' => 2,
+            'storeCode' => 'shop-1',
+        ])->purchase();
+
+        $payload = $this->requestJson();
+        $this->assertSame(5000, $payload['cart_amount_installment']);
+        $this->assertSame(2, $payload['installments']);
+        $this->assertSame('shop-1', $payload['store_code']);
+    }
+
+    public function testPurchaseNeedsAnOrderId(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('order_id');
+
+        $driver->detail(['data' => $this->cart()])->purchase();
+    }
+
+    public function testPurchaseNeedsTheCart(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('data');
+
+        $driver->detail(['order_id' => self::ORDER])->purchase();
+    }
+
+    public function testPurchaseRefusesAnEmptyItemList(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        $this->expectException(PurchaseFailedException::class);
+
+        $driver->detail([
+            'order_id' => self::ORDER,
+            'data' => ['goods_amount' => 100, 'tax' => 0, 'items' => []],
+        ])->purchase();
+    }
+
+    public function testPurchaseRefusesAnItemWithZeroQuantity(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        $cart = $this->cart();
+        $cart['items'][0]['quantity'] = 0;
+
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('quantity');
+
+        $driver->detail(['order_id' => self::ORDER, 'data' => $cart])->purchase();
+    }
+
+    public function testPurchaseRefusesANegativePrice(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        $cart = $this->cart();
+        $cart['items'][0]['price'] = -1;
+
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('price');
+
+        $driver->detail(['order_id' => self::ORDER, 'data' => $cart])->purchase();
+    }
+
+    public function testPurchaseUsesTheConfiguredApiKeyHeader(): void
+    {
+        $driver = $this->driver(['apiKeyHeader' => 'Authorization']);
+        $this->fakeHttp($driver, [$this->jsonResponse(['payment_url' => 'https://pay.vibe.ir/checkout'])]);
+
+        $driver->detail(['order_id' => self::ORDER, 'data' => $this->cart()])->purchase();
+
+        $this->assertSame(self::PAY_KEY, $this->request()->getHeaderLine('Authorization'));
+        $this->assertSame('', $this->request()->getHeaderLine('X-API-Key'));
+    }
+
+    public function testPurchaseFailsWithTheGatewayMessageWithoutLeakingTheKey(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [$this->jsonResponse(['detail' => 'Invalid cart'], 400)]);
+
+        try {
+            $driver->detail(['order_id' => self::ORDER, 'data' => $this->cart()])->purchase();
+            $this->fail('A failed order was accepted.');
+        } catch (PurchaseFailedException $exception) {
+            $this->assertStringContainsString('Invalid cart', $exception->getMessage());
+            $this->assertStringNotContainsString(self::PAY_KEY, $exception->getMessage());
+        }
+    }
+
+    public function testPurchaseFailsWhenTheGatewayIsUnreachable(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [new ConnectException('connection refused', new Request('POST', 'orders'))]);
+
+        $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('وایب');
+
+        $driver->detail(['order_id' => self::ORDER, 'data' => $this->cart()])->purchase();
+    }
+
+    public function testPayRedirectsWithTheQueryOfThePaymentUrl(): void
+    {
+        $driver = $this->driver();
+        $url = 'https://pay.vibe.ir/checkout?token=abc&lang=fa';
+        $this->fakeHttp($driver, [$this->jsonResponse(['payment_url' => $url])]);
+        $driver->detail(['order_id' => self::ORDER, 'data' => $this->cart()])->purchase();
+
+        $form = $driver->pay();
+
+        $this->assertSame($url, $form->getAction());
+        $this->assertSame('GET', $form->getMethod());
+        $this->assertSame(['token' => 'abc', 'lang' => 'fa'], $form->getInputs());
+    }
+
+    public function testPayUsesThePaymentUrlStoredOnTheInvoice(): void
+    {
+        $invoice = (new Invoice())->detail('vibePaymentUrl', 'https://pay.vibe.ir/checkout?token=abc');
+        $driver = $this->driver([], $invoice);
+        $this->fakeHttp($driver, []);
+
+        $form = $driver->pay();
+
+        $this->assertSame('https://pay.vibe.ir/checkout?token=abc', $form->getAction());
+        $this->assertSame(['token' => 'abc'], $form->getInputs());
+    }
+
+    public function testPayFailsWithoutAPaymentUrl(): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        $this->expectException(PurchaseFailedException::class);
+
+        $driver->pay();
+    }
+
+    public function testVerifyReturnsAReceiptForThePaidOrder(): void
+    {
+        $invoice = (new Invoice())->amount(100000)->transactionId('invoice-uuid')->detail('order_id', self::ORDER);
+        $driver = $this->driver([], $invoice);
+        $this->fakeHttp($driver, [$this->jsonResponse([
+            'status' => 'OK',
+            'order_id' => self::ORDER,
+            'ref_id' => 'gateway-ref',
+            'amount' => 101000,
+        ])]);
+        $this->fakeRequest(['result' => 'OK', 'ref_id' => 'gateway-ref']);
+
+        $receipt = $driver->verify();
+
+        $this->assertSame('vibe', $receipt->getDriver());
+        $this->assertSame('invoice-uuid', $receipt->getReferenceId());
+        $this->assertSame('gateway-ref', $receipt->getDetail('ref_id'));
+        $this->assertSame(101000, $receipt->getDetail('amount'));
+        $this->assertRequestedUrl('https://credit.vibe.ir/merchants/api/v1/orders/verify');
+        $this->assertSame(['order_id' => self::ORDER, 'ref_id' => 'gateway-ref'], $this->requestJson());
+    }
+
+    public function testVerifyPrefersTheConfiguredReference(): void
+    {
+        $invoice = (new Invoice())->transactionId('invoice-uuid')->detail([
+            'order_id' => self::ORDER,
+            'ref_id' => 'configured-ref',
+        ]);
+        $driver = $this->driver([], $invoice);
+        $this->fakeHttp($driver, [$this->jsonResponse(['status' => 'OK', 'order_id' => self::ORDER])]);
+        $this->fakeRequest(['ref_id' => 'gateway-ref']);
+
+        $receipt = $driver->verify();
+
+        $this->assertSame(['order_id' => self::ORDER, 'ref_id' => 'configured-ref'], $this->requestJson());
+        $this->assertSame('gateway-ref', $receipt->getDetail('ref_id'));
+        $this->assertSame('invoice-uuid', $receipt->getReferenceId());
+    }
+
+    public function testVerifyFallsBackToTheOrderIdAsReference(): void
+    {
+        $invoice = (new Invoice())->detail('order_id', self::ORDER);
+        $driver = $this->driver([], $invoice);
+        $this->fakeHttp($driver, [$this->jsonResponse(['status' => true, 'order_id' => self::ORDER])]);
+        $this->fakeRequest([]);
+
+        $receipt = $driver->verify();
+
+        $this->assertSame(['order_id' => self::ORDER, 'ref_id' => self::ORDER], $this->requestJson());
+        $this->assertSame(self::ORDER, $receipt->getReferenceId());
+    }
+
+    public function testVerifyRefusesAFailedCallbackBeforeCallingTheGateway(): void
+    {
+        $invoice = (new Invoice())->transactionId('invoice-uuid')->detail('order_id', self::ORDER);
+        $driver = $this->driver([], $invoice);
+        $this->fakeHttp($driver, []);
+        $this->fakeRequest(['result' => 'NOK']);
+
+        try {
+            $driver->verify();
+            $this->fail('A failed callback was accepted.');
+        } catch (InvalidPaymentException) {
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
+    public function testVerifyRefusesAFailedGatewayStatus(): void
+    {
+        $invoice = (new Invoice())->transactionId('invoice-uuid')->detail('order_id', self::ORDER);
+        $driver = $this->driver([], $invoice);
+        $this->fakeHttp($driver, [$this->jsonResponse(['status' => false, 'message' => 'Not paid'])]);
+        $this->fakeRequest([]);
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('Not paid');
+
+        $driver->verify();
+    }
+
+    public function testVerifyRefusesAnAnswerForAnotherOrder(): void
+    {
+        $invoice = (new Invoice())->transactionId('invoice-uuid')->detail('order_id', self::ORDER);
+        $driver = $this->driver([], $invoice);
+        $this->fakeHttp($driver, [$this->jsonResponse(['status' => 'OK', 'order_id' => 'another-order'])]);
+        $this->fakeRequest([]);
+
+        $this->expectException(InvalidPaymentException::class);
+
+        $driver->verify();
+    }
+
+    public function testVerifyFailsWhenTheGatewayIsUnreachable(): void
+    {
+        $invoice = (new Invoice())->transactionId('invoice-uuid')->detail('order_id', self::ORDER);
+        $driver = $this->driver([], $invoice);
+        $this->fakeHttp($driver, [new ConnectException('connection refused', new Request('POST', 'verify'))]);
+        $this->fakeRequest([]);
+
+        $this->expectException(InvalidPaymentException::class);
+
+        $driver->verify();
+    }
+
+    private function cart(): array
+    {
+        return [
+            'goods_amount' => 100000,
+            'tax' => 1000,
+            'items' => [
+                [
+                    'id' => 'item-1',
+                    'name' => 'Sample item',
+                    'price' => 100000,
+                    'quantity' => 1,
+                    'discount' => 0,
+                    'category' => 12,
+                ],
+            ],
+        ];
+    }
+
+    protected function driver(array $settings = [], Invoice|null $invoice = null) : Vibe
+    {
+        return parent::driver(array_merge([
+            'apiUrl' => 'https://credit.vibe.ir/merchants',
+            'apiKey' => self::PAY_KEY,
+            'callbackUrl' => 'https://merchant.example/vibe/callback',
+        ], $settings), $invoice);
+    }
+}
