@@ -209,40 +209,31 @@ class DriverTest extends TestCase
         $this->assertInstanceOf(InvalidPaymentException::class, new InvalidRefundException());
     }
 
-    #[DataProvider('requiredIds')]
-    public function testAMissingIdThrowsTheGivenException(string $method, string $message): void
+    public function testAMissingReferenceIdThrowsTheGivenException(): void
     {
         $driver = new BarDriver(new Invoice, []);
 
         try {
-            new ReflectionMethod($driver, $method)->invoke($driver, InvalidRefundException::class);
+            new ReflectionMethod($driver, 'requireReferenceId')->invoke($driver, InvalidRefundException::class);
 
-            $this->fail("$method did not fail.");
+            $this->fail('requireReferenceId() did not fail.');
         } catch (InvalidRefundException $exception) {
-            $this->assertSame($message, $exception->getMessage());
+            $this->assertSame('The reference id of the payment is missing.', $exception->getMessage());
         }
     }
 
-    #[DataProvider('requiredIds')]
-    public function testAMissingIdThrowsAnInvalidPaymentByDefault(string $method, string $message): void
+    public function testAMissingReferenceIdThrowsAnInvalidPaymentByDefault(): void
     {
         $driver = new BarDriver(new Invoice, []);
 
         try {
-            new ReflectionMethod($driver, $method)->invoke($driver);
+            new ReflectionMethod($driver, 'requireReferenceId')->invoke($driver);
 
-            $this->fail("$method did not fail.");
+            $this->fail('requireReferenceId() did not fail.');
         } catch (InvalidPaymentException $exception) {
             $this->assertSame(InvalidPaymentException::class, $exception::class);
-            $this->assertSame($message, $exception->getMessage());
+            $this->assertSame('The reference id of the payment is missing.', $exception->getMessage());
         }
-    }
-
-    public static function requiredIds(): array
-    {
-        return [
-            'reference id' => ['requireReferenceId', 'The reference id of the payment is missing.'],
-        ];
     }
 
     private function requireWholeRefund(int|float|null $amount, Invoice $invoice): void
