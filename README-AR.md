@@ -420,7 +420,7 @@ try {
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | تسأل البوابة، قبل إنشاء طلب الدفع، عمّا إذا كان بالإمكان دفع مبلغ الفاتورة من خلالها. | snapppay، torobpay |
 | `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | تُسوّي دفعةً تم التحقق منها، وذلك في البوابات التي لا تُتمّ الدفع من دون تسوية، مثلًا بعد تسليم بضائعها. | digipay، snapppay، torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | تُلغي الدفعة بالكامل. | asanpardakht، snapppay، torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | تردّ إلى الدافع المبلغ المُحدَّد من دفعة، أو كامل مبلغها إذا لم يُحدَّد أي مبلغ. والبوابة التي لا تردّ إلا كامل المبلغ ترفض أي مبلغ آخر. | asanpardakht، digipay، snapppay، torobpay، zarinpal |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | تردّ إلى الدافع المبلغ المُحدَّد من دفعة، أو كامل مبلغها إذا لم يُحدَّد أي مبلغ. والبوابة التي لا تردّ إلا كامل المبلغ ترفض أي مبلغ آخر: وتُبيّن `supportsPartialRefunds()` ما إذا كان المشغّل يستطيع ردّ جزء منه. | asanpardakht، digipay، snapppay، torobpay، zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | تُرسل إلى البوابة الطلبَ المُعدَّل لدفعة مُسوّاة، مثلًا بعد أن يُعيد الدافع أحد المنتجات. | snapppay، torobpay |
 
 ##### تحقّق من دعم الميزة قبل استخدامها
@@ -445,11 +445,14 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 
 // Or list the features of a driver.
 $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
+
+// And whether it can refund a part of a payment.
+$partialRefunds = $payment->via('digipay')->supportsPartialRefunds(); // true
 ```
 
 <div dir="rtl">
 
-تكتفي `supports()` و`features()` بفحص كلاس المشغّل: فهما لا تُنشئان المشغّل، ولذلك لا ترسلان أي طلب إلى البوابة على الإطلاق.
+تكتفي `supports()` و`features()` و`supportsPartialRefunds()` بفحص كلاس المشغّل: فهي لا تُنشئ المشغّل، ولذلك لا ترسل أي طلب إلى البوابة على الإطلاق.
 
 يؤدي استخدام ميزة لا يدعمها المشغّل إلى إطلاق الاستثناء `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (وهو من نوع `BadMethodCallException`) قبل إرسال أي شيء إلى البوابة. وعندما ترفض البوابة الميزة، تُطلق الدالة استثناء `InvalidPaymentException` يحمل رسالة البوابة. وتُطلق كل حالات فشل `refund()` الاستثناء `InvalidRefundException`، وهو يرث من `InvalidPaymentException`، لذا يمكنك التقاط فشل الاسترداد وحده.
 
@@ -486,7 +489,7 @@ $payment->via($order->driver)
     ->transactionId($order->transactionId)
     ->referenceId($order->referenceId);
 
-if ($payment->supports(Feature::REFUND)) {
+if ($payment->supportsPartialRefunds()) {
     try {
         $receipt = $payment->refund(300);
     } catch (InvalidRefundException $exception) {
@@ -563,6 +566,7 @@ if ($payment->supports(Feature::INQUIRY)) {
 
 - تحقّق عبر `supports()` قبل استخدام أي ميزة، أو التقط الاستثناء `FeatureNotSupportedException`، حتى لا يُعطّل
   مشغّلٌ لا يدعم الميزة سيرَ العمل لديك.
+- تحقّق عبر `supportsPartialRefunds()` قبل ردّ جزء من دفعة: فمعظم البوابات لا تردّ إلا كامل المبلغ.
 - احفظ المشغّل ومُعرّف المعاملة والرقم المرجعي لكل دفعة: فالميزات التي تستدعيها في طلب لاحق تحتاج إليها، أيًّا كان
   المشغّل.
 - اعتمد في قراراتك على `Inquiry::getStatus()` وحالات `PaymentStatus`، لا على التفاصيل: فالتفاصيل تختلف من بوابة
@@ -901,6 +905,12 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
     }
+
+    public static function supportsPartialRefunds(): bool
+    {
+        // The gateway refunds any amount, so refund() takes a part of the payment too.
+        return true;
+    }
 }
 ```
 
@@ -914,8 +924,8 @@ class MyDriver extends Driver implements Inquirable, Refundable
 ولا تُغيّر المُعرّف الفريد أبدًا: فالتطبيق الذي عيّنه يحتاج إلى استعادته.
 
 أطلِق الاستثناء `InvalidRefundException` عند كل فشل في `refund()`. وتأخذ `requireTransactionId()` و`requireReferenceId()` صنف
-الاستثناء الذي تُطلقانه، وهو `InvalidPaymentException` افتراضيًا. إذا كانت بوابتك لا تردّ إلا كامل مبلغ الدفعة، فاستدعِ
-`$this->requireWholeRefund($amount)` أولًا في `refund()`: فهي تُطلق `InvalidRefundException` لأي مبلغ آخر قبل إرسال أي طلب.
+الاستثناء الذي تُطلقانه، وهو `InvalidPaymentException` افتراضيًا. إذا كانت بوابتك لا تردّ إلا كامل مبلغ الدفعة، فأعِد `false` من
+`supportsPartialRefunds()` واستدعِ `$this->requireWholeRefund($amount)` أولًا في `refund()`: فهي تُطلق `InvalidRefundException` لأي مبلغ آخر قبل إرسال أي طلب.
 
 <a name="events"></a>
 #### الأحداث:

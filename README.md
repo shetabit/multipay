@@ -375,7 +375,7 @@ same name.
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | Asks the gateway, before the purchase, whether the amount of the invoice can be paid with it. | snapppay, torobpay |
 | `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | Settles a verified payment, for the gateways that do not finish a payment without it, for example once its goods are delivered. | digipay, snapppay, torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | Cancels the whole payment. | asanpardakht, snapppay, torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | Gives the given amount of a payment back to the payer, or its whole amount when none is given. A gateway that can only give the whole amount back refuses any other amount. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | Gives the given amount of a payment back to the payer, or its whole amount when none is given. A gateway that can only give the whole amount back refuses any other amount: `supportsPartialRefunds()` tells whether the driver can give a part back. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | Sends the changed order of a settled payment to the gateway, for example after the payer returned an item. | snapppay, torobpay |
 
 ##### Check a feature before you use it
@@ -398,10 +398,13 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 
 // Or list the features of a driver.
 $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
+
+// And whether it can refund a part of a payment.
+$partialRefunds = $payment->via('digipay')->supportsPartialRefunds(); // true
 ```
 
-`supports()` and `features()` only look at the class of the driver: they do not create the driver, so they never send
-a request to the gateway.
+`supports()`, `features()` and `supportsPartialRefunds()` only look at the class of the driver: they do not create the
+driver, so they never send a request to the gateway.
 
 Using a feature that the driver does not support throws a `Shetabit\Multipay\Exceptions\FeatureNotSupportedException`
 (a `BadMethodCallException`) before anything is sent to the gateway. When the gateway refuses a feature, the method
@@ -439,7 +442,7 @@ $payment->via($order->driver)
     ->transactionId($order->transactionId)
     ->referenceId($order->referenceId);
 
-if ($payment->supports(Feature::REFUND)) {
+if ($payment->supportsPartialRefunds()) {
     try {
         $receipt = $payment->refund(300);
     } catch (InvalidRefundException $exception) {
@@ -512,6 +515,8 @@ The features are made so that you can switch to another driver later without rew
 
 - Check `supports()` before you use a feature, or catch `FeatureNotSupportedException`, so a driver without the
   feature does not break your flow.
+- Check `supportsPartialRefunds()` before you refund a part of a payment: most gateways only give the whole amount
+  back.
 - Store the driver, the transaction id and the reference id of every payment: the features of a later request need
   them, whichever driver it is.
 - Decide on `Inquiry::getStatus()` and the `PaymentStatus` cases, not on the details: the details are different for
@@ -810,6 +815,12 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
     }
+
+    public static function supportsPartialRefunds(): bool
+    {
+        // The gateway refunds any amount, so refund() takes a part of the payment too.
+        return true;
+    }
 }
 ```
 
@@ -822,8 +833,9 @@ Never change the uuid: the application that gave it needs it back.
 
 Throw an `InvalidRefundException` for every failure of `refund()`. `requireTransactionId()` and `requireReferenceId()`
 take the class of the exception they throw, `InvalidPaymentException` by default. If your gateway can only give the
-whole amount of a payment back, call `$this->requireWholeRefund($amount)` first in `refund()`: it throws an
-`InvalidRefundException` for any other amount before anything is sent.
+whole amount of a payment back, return `false` from `supportsPartialRefunds()` and call
+`$this->requireWholeRefund($amount)` first in `refund()`: it throws an `InvalidRefundException` for any other amount
+before anything is sent.
 
 #### Events:
 

@@ -323,6 +323,14 @@ class SnappPay extends Driver implements
     }
 
     /**
+     * SnappPay only reverts a payment as a whole; update() lowers the amount of a settled one.
+     */
+    public static function supportsPartialRefunds(): bool
+    {
+        return false;
+    }
+
+    /**
      * @throws InvalidPaymentException
      */
     public function inquiry(): Inquiry

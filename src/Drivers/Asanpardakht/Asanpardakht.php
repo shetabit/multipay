@@ -194,6 +194,14 @@ class Asanpardakht extends Driver implements Cancelable, Refundable
     }
 
     /**
+     * Asanpardakht only reverses a payment as a whole.
+     */
+    public static function supportsPartialRefunds(): bool
+    {
+        return false;
+    }
+
+    /**
      * @throws InvalidPaymentException
      */
     public function cancel(): ReceiptInterface

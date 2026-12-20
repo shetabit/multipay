@@ -287,6 +287,25 @@ class Payment
     }
 
     /**
+     * Whether the current driver can refund a part of a payment, and not only its whole amount.
+     *
+     * Like supports(), it only looks at the class of the driver, without creating it.
+     *
+     * @throws DriverNotFoundException
+     */
+    public function supportsPartialRefunds(): bool
+    {
+        if (!$this->supports(Feature::REFUND)) {
+            return false;
+        }
+
+        $driver = $this->config['map'][$this->driver];
+        assert(is_a($driver, Refundable::class, true));
+
+        return $driver::supportsPartialRefunds();
+    }
+
+    /**
      * Ask the gateway for the state of the payment, without changing it.
      *
      * @throws FeatureNotSupportedException

@@ -387,7 +387,7 @@ uyguladığı küçük bir sözleşme (contract) ve `Payment` sınıfında aynı
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | Ödeme talebi oluşturulmadan önce, fatura tutarının bu ödeme geçidiyle ödenip ödenemeyeceğini ödeme geçidine sorar. | snapppay, torobpay |
 | `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | Doğrulanmış bir ödemeyi kesinleştirir (settle); bu adım olmadan ödemeyi tamamlamayan ödeme geçitleri içindir, örneğin ürünler teslim edildikten sonra. | digipay, snapppay, torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | Ödemenin tamamını iptal eder. | asanpardakht, snapppay, torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | Bir ödemenin belirtilen tutarını, tutar belirtilmezse tamamını ödeme yapan kişiye iade eder. Yalnızca tutarın tamamını iade edebilen bir ödeme geçidi başka bir tutarı reddeder. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | Bir ödemenin belirtilen tutarını, tutar belirtilmezse tamamını ödeme yapan kişiye iade eder. Yalnızca tutarın tamamını iade edebilen bir ödeme geçidi başka bir tutarı reddeder: `supportsPartialRefunds()`, sürücünün tutarın bir kısmını iade edip edemeyeceğini söyler. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | Kesinleşmiş bir ödemenin değişen siparişini ödeme geçidine gönderir; örneğin ödeme yapan kişi bir ürünü iade ettikten sonra. | snapppay, torobpay |
 
 ##### Bir özelliği kullanmadan önce kontrol edin
@@ -410,10 +410,13 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 
 // Or list the features of a driver.
 $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
+
+// And whether it can refund a part of a payment.
+$partialRefunds = $payment->via('digipay')->supportsPartialRefunds(); // true
 ```
 
-`supports()` ve `features()` yalnızca sürücünün sınıfına bakar: sürücüyü oluşturmazlar, bu yüzden ödeme geçidine asla
-istek göndermezler.
+`supports()`, `features()` ve `supportsPartialRefunds()` yalnızca sürücünün sınıfına bakar: sürücüyü oluşturmazlar, bu
+yüzden ödeme geçidine asla istek göndermezler.
 
 Sürücünün desteklemediği bir özelliği kullanmaya çalışırsanız, ödeme geçidine hiçbir şey gönderilmeden önce bir
 `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (bir `BadMethodCallException`) fırlatılır. Ödeme geçidi bir
@@ -454,7 +457,7 @@ $payment->via($order->driver)
     ->transactionId($order->transactionId)
     ->referenceId($order->referenceId);
 
-if ($payment->supports(Feature::REFUND)) {
+if ($payment->supportsPartialRefunds()) {
     try {
         $receipt = $payment->refund(300);
     } catch (InvalidRefundException $exception) {
@@ -531,6 +534,8 @@ makbuz (receipt) döndürür.
 
 - Bir özelliği kullanmadan önce `supports()` ile kontrol edin ya da `FeatureNotSupportedException` istisnasını
   yakalayın; böylece o özelliği desteklemeyen bir sürücü akışınızı bozmaz.
+- Bir ödemenin bir kısmını iade etmeden önce `supportsPartialRefunds()` ile kontrol edin: çoğu ödeme geçidi yalnızca
+  tutarın tamamını iade eder.
 - Her ödemenin sürücüsünü, işlem kimliğini ve referans kimliğini saklayın: sürücü hangisi olursa olsun, sonraki bir
   istekte kullanılan özellikler bunlara ihtiyaç duyar.
 - Kararlarınızı ayrıntılara göre değil, `Inquiry::getStatus()` ve `PaymentStatus` değerlerine göre verin: ayrıntılar
@@ -831,6 +836,12 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
     }
+
+    public static function supportsPartialRefunds(): bool
+    {
+        // The gateway refunds any amount, so refund() takes a part of the payment too.
+        return true;
+    }
 }
 ```
 
@@ -843,8 +854,8 @@ gönderin. Faturanın uuid'sini ise asla değiştirmeyin: onu veren uygulama bu 
 
 `refund()` içindeki her başarısızlık için bir `InvalidRefundException` fırlatın. `requireTransactionId()` ve
 `requireReferenceId()`, fırlatacakları istisnanın sınıfını alır; varsayılanı `InvalidPaymentException`'dır. Ödeme
-geçidiniz bir ödemenin yalnızca tamamını iade edebiliyorsa, `refund()` içinde önce `$this->requireWholeRefund($amount)`
-çağırın: bu metot, hiçbir istek gönderilmeden başka bir tutar için `InvalidRefundException` fırlatır.
+geçidiniz bir ödemenin yalnızca tamamını iade edebiliyorsa, `supportsPartialRefunds()` metodundan `false` döndürün ve
+`refund()` içinde önce `$this->requireWholeRefund($amount)` çağırın: bu metot, hiçbir istek gönderilmeden başka bir tutar için `InvalidRefundException` fırlatır.
 
 <a name="events"></a>
 #### Olaylar:

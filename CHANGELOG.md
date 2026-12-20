@@ -29,6 +29,9 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   `Shetabit\Multipay\Constants\Feature` enum.
 - `Payment::supports(Feature $feature)` and `Payment::features()`, which tell the features of the driver without
   creating it, so without sending a request to the gateway.
+- `Refundable::supportsPartialRefunds()` and `Payment::supportsPartialRefunds()`, which tell whether the driver can
+  refund a part of a payment. The method is static, so the payment answers from the class of the driver, without
+  creating it. Only Digipay can; the other drivers only give the whole amount back.
 - The `Inquiry` and `Eligibility` results, and the `PaymentStatus` enum: the state of a payment, the same for every
   driver.
 - `Invoice::referenceId()`, `Invoice::getReferenceId()` and `Payment::referenceId()`: the reference id the gateway gave

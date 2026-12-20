@@ -81,6 +81,11 @@ class FeatureDriver extends Driver implements
         return $this->receipt('refund')->detail('amount', $amount);
     }
 
+    public static function supportsPartialRefunds() : bool
+    {
+        return true;
+    }
+
     public function update() : ReceiptInterface
     {
         return $this->receipt('update');

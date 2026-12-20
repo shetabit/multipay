@@ -117,7 +117,7 @@ abstract class Driver implements DriverInterface
     }
 
     /**
-     * Refuse to refund a part of the payment, for the gateways that can only give its whole amount back.
+     * Refuse to refund a part of the payment, for the drivers that do not support partial refunds.
      *
      * @param int|float|null $amount in the currency of the invoice; the whole amount when null
      *

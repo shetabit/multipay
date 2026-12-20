@@ -411,7 +411,7 @@ try {
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | پیش از ثبت درخواست پرداخت، از درگاه می‌پرسد که آیا مبلغ صورتحساب با آن قابل پرداخت است یا نه. | snapppay, torobpay |
 | `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | یک پرداخت اعتبارسنجی‌شده را تسویه می‌کند؛ برای درگاه‌هایی که بدون تسویه، پرداخت را نهایی نمی‌کنند، مثلاً پس از تحویل کالاهای آن. | digipay, snapppay, torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | کل پرداخت را لغو می‌کند. | asanpardakht, snapppay, torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | مبلغ داده‌شده از یک پرداخت را به پرداخت‌کننده پس می‌دهد؛ اگر مبلغی داده نشود، کل مبلغ آن را. درگاهی که فقط کل مبلغ را پس می‌دهد، هر مبلغ دیگری را رد می‌کند. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | مبلغ داده‌شده از یک پرداخت را به پرداخت‌کننده پس می‌دهد؛ اگر مبلغی داده نشود، کل مبلغ آن را. درگاهی که فقط کل مبلغ را پس می‌دهد، هر مبلغ دیگری را رد می‌کند: `supportsPartialRefunds()` نشان می‌دهد که آیا درایور می‌تواند بخشی از مبلغ را پس بدهد. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | سفارش تغییرکرده‌ی یک پرداخت تسویه‌شده را به درگاه می‌فرستد؛ برای مثال بعد از اینکه پرداخت‌کننده کالایی را مرجوع کرده است. | snapppay, torobpay |
 
 ##### پیش از استفاده از یک قابلیت، پشتیبانی از آن را بررسی کنید
@@ -436,11 +436,14 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 
 // Or list the features of a driver.
 $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
+
+// And whether it can refund a part of a payment.
+$partialRefunds = $payment->via('digipay')->supportsPartialRefunds(); // true
 ```
 
 <div dir="rtl">
 
-`supports()` و `features()` فقط به کلاس درایور نگاه می‌کنند: درایور را نمی‌سازند، پس هیچ‌وقت درخواستی به درگاه نمی‌فرستند.
+`supports()`، `features()` و `supportsPartialRefunds()` فقط به کلاس درایور نگاه می‌کنند: درایور را نمی‌سازند، پس هیچ‌وقت درخواستی به درگاه نمی‌فرستند.
 
 استفاده از قابلیتی که درایور از آن پشتیبانی نمی‌کند، پیش از اینکه چیزی به درگاه فرستاده شود، یک استثنا از نوع `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (که یک `BadMethodCallException` است) ایجاد می‌کند. اگر درگاه درخواست یک قابلیت را رد کند، متد یک استثنا از نوع `InvalidPaymentException` با پیام درگاه ایجاد می‌کند. هر خطای `refund()` یک استثنا از نوع `InvalidRefundException` ایجاد می‌کند که از `InvalidPaymentException` ارث می‌برد، پس می‌توانید استرداد وجهِ ناموفق را جداگانه catch کنید.
 
@@ -477,7 +480,7 @@ $payment->via($order->driver)
     ->transactionId($order->transactionId)
     ->referenceId($order->referenceId);
 
-if ($payment->supports(Feature::REFUND)) {
+if ($payment->supportsPartialRefunds()) {
     try {
         $receipt = $payment->refund(300);
     } catch (InvalidRefundException $exception) {
@@ -544,6 +547,7 @@ if ($payment->supports(Feature::INQUIRY)) {
 
 - پیش از استفاده از یک قابلیت، `supports()` را بررسی کنید یا استثنای `FeatureNotSupportedException` را catch کنید تا درایوری که آن قابلیت را
   ندارد روند برنامه‌ی شما را خراب نکند.
+- پیش از استرداد بخشی از یک پرداخت، `supportsPartialRefunds()` را بررسی کنید: بیشتر درگاه‌ها فقط کل مبلغ را پس می‌دهند.
 - درایور، شناسه تراکنش و شناسه مرجع هر پرداخت را ذخیره کنید: قابلیت‌هایی که در درخواست‌های بعدی استفاده می‌شوند، با هر درایوری که باشد، به آن‌ها نیاز دارند.
 - تصمیم‌های خود را بر اساس `Inquiry::getStatus()` و مقدارهای `PaymentStatus` بگیرید، نه بر اساس جزئیات: جزئیات در هر درگاه متفاوت است.
 - مبالغ را، مانند همه‌جای پکیج، به واحد پول صورتحساب بدهید: درایورها خودشان آن‌ها را برای درگاهشان تبدیل می‌کنند.
@@ -879,6 +883,12 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
     }
+
+    public static function supportsPartialRefunds(): bool
+    {
+        // The gateway refunds any amount, so refund() takes a part of the payment too.
+        return true;
+    }
 }
 ```
 
@@ -892,8 +902,8 @@ class MyDriver extends Driver implements Inquirable, Refundable
 هیچ‌وقت uuid را تغییر ندهید: برنامه‌ای که آن را داده است، باید همان را پس بگیرد.
 
 برای هر خطای `refund()` یک `InvalidRefundException` ایجاد کنید. `requireTransactionId()` و `requireReferenceId()` کلاس استثنایی را
-که ایجاد می‌کنند می‌گیرند که به طور پیش‌فرض `InvalidPaymentException` است. اگر درگاه شما فقط کل مبلغ یک پرداخت را پس می‌دهد، در
-`refund()` اول `$this->requireWholeRefund($amount)` را صدا بزنید: این متد پیش از فرستادن هر درخواستی، برای هر مبلغ دیگری یک
+که ایجاد می‌کنند می‌گیرند که به طور پیش‌فرض `InvalidPaymentException` است. اگر درگاه شما فقط کل مبلغ یک پرداخت را پس می‌دهد، از
+`supportsPartialRefunds()` مقدار `false` را برگردانید و در `refund()` اول `$this->requireWholeRefund($amount)` را صدا بزنید: این متد پیش از فرستادن هر درخواستی، برای هر مبلغ دیگری یک
 `InvalidRefundException` ایجاد می‌کند.
 
 <a name="events"></a>

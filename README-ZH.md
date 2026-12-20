@@ -372,7 +372,7 @@ try {
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | 在下单之前询问网关：账单金额能否通过该网关支付。 | snapppay, torobpay |
 | `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | 结算一笔已验证的支付，适用于必须结算才能完成支付的网关，例如在商品交付之后。 | digipay, snapppay, torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | 取消整笔支付。 | asanpardakht, snapppay, torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | 将支付中的指定金额退还给付款人；未指定金额时退还全部金额。只能退还全部金额的网关会拒绝其他金额。 | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | 将支付中的指定金额退还给付款人；未指定金额时退还全部金额。只能退还全部金额的网关会拒绝其他金额：`supportsPartialRefunds()` 可以告诉你该驱动能否退还部分金额。 | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | 将已结算支付变更后的订单发送给网关，例如付款人退回某件商品之后。 | snapppay, torobpay |
 
 ##### 使用前先检查是否支持该功能
@@ -395,9 +395,12 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 
 // Or list the features of a driver.
 $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
+
+// And whether it can refund a part of a payment.
+$partialRefunds = $payment->via('digipay')->supportsPartialRefunds(); // true
 ```
 
-`supports()` 和 `features()` 只检查驱动的类，不会创建驱动实例，因此永远不会向网关发送请求。
+`supports()`、`features()` 和 `supportsPartialRefunds()` 只检查驱动的类，不会创建驱动实例，因此永远不会向网关发送请求。
 
 如果使用了驱动不支持的功能，会在向网关发送任何内容之前抛出 `Shetabit\Multipay\Exceptions\FeatureNotSupportedException`（它是一个 `BadMethodCallException`）。如果网关拒绝执行该功能，对应的方法会抛出 `InvalidPaymentException`，其中带有网关返回的消息。`refund()` 的所有失败都会抛出 `InvalidRefundException`，它继承自 `InvalidPaymentException`，因此你可以单独捕获退款失败。
 
@@ -429,7 +432,7 @@ $payment->via($order->driver)
     ->transactionId($order->transactionId)
     ->referenceId($order->referenceId);
 
-if ($payment->supports(Feature::REFUND)) {
+if ($payment->supportsPartialRefunds()) {
     try {
         $receipt = $payment->refund(300);
     } catch (InvalidRefundException $exception) {
@@ -471,6 +474,7 @@ if ($payment->supports(Feature::INQUIRY)) {
 可选功能的设计目标，是让你以后切换到其他驱动时不必重写代码：
 
 - 使用功能之前先用 `supports()` 检查，或者捕获 `FeatureNotSupportedException`，这样即使驱动不支持该功能，也不会打断你的业务流程。
+- 退还部分金额之前先用 `supportsPartialRefunds()` 检查：大多数网关只能退还全部金额。
 - 保存每笔支付的驱动、交易 ID 和参考 ID：无论是哪个驱动，之后的请求在使用功能时都需要它们。
 - 根据 `Inquiry::getStatus()` 和 `PaymentStatus` 的成员做判断，而不要依赖详情：每个网关返回的详情都不一样。
 - 和本扩展包的其他地方一样，金额使用账单的币种：驱动会负责为各自的网关进行换算。
@@ -762,6 +766,12 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
     }
+
+    public static function supportsPartialRefunds(): bool
+    {
+        // The gateway refunds any amount, so refund() takes a part of the payment too.
+        return true;
+    }
 }
 ```
 
@@ -769,7 +779,7 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
 如果你的网关只接受数字形式的订单号，请发送 `$this->numericUuid()`，而不是账单的 uuid。永远不要修改 uuid：设置它的应用之后还需要原样取回它。
 
-`refund()` 的每一种失败都请抛出 `InvalidRefundException`。`requireTransactionId()` 和 `requireReferenceId()` 接受它们要抛出的异常类，默认为 `InvalidPaymentException`。如果你的网关只能退还一笔支付的全部金额，请在 `refund()` 中首先调用 `$this->requireWholeRefund($amount)`：它会在发送任何请求之前，对其他金额抛出 `InvalidRefundException`。
+`refund()` 的每一种失败都请抛出 `InvalidRefundException`。`requireTransactionId()` 和 `requireReferenceId()` 接受它们要抛出的异常类，默认为 `InvalidPaymentException`。如果你的网关只能退还一笔支付的全部金额，请让 `supportsPartialRefunds()` 返回 `false`，并在 `refund()` 中首先调用 `$this->requireWholeRefund($amount)`：它会在发送任何请求之前，对其他金额抛出 `InvalidRefundException`。
 
 <a name="events"></a>
 #### 事件：

@@ -130,6 +130,14 @@ class Zarinpal extends Driver implements Inquirable, Refundable
     }
 
     /**
+     * Zarinpal only reverses a payment as a whole.
+     */
+    public static function supportsPartialRefunds(): bool
+    {
+        return false;
+    }
+
+    /**
      * Get zarinpal payment's strategy according to config's mode.
      *
      * @param $settings

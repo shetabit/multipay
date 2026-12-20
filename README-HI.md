@@ -385,7 +385,7 @@ try {
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | पर्चेज़ से पहले गेटवे से पूछता है कि क्या इनवॉइस की राशि का पेमेंट उस गेटवे से हो सकता है। | snapppay, torobpay |
 | `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | वेरिफ़ाई हो चुके पेमेंट को सेटल करता है। यह उन गेटवे के लिए है, जो इसके बिना पेमेंट पूरा नहीं करते, जैसे सामान डिलीवर हो जाने के बाद। | digipay, snapppay, torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | पूरे पेमेंट को कैंसल करता है। | asanpardakht, snapppay, torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | पेमेंट में से दी गई राशि पेमेंट करने वाले को लौटाता है; कोई राशि न दी जाए, तो पूरी राशि लौटाता है। जो गेटवे सिर्फ़ पूरी राशि लौटा सकता है, वह कोई दूसरी राशि स्वीकार नहीं करता। | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | पेमेंट में से दी गई राशि पेमेंट करने वाले को लौटाता है; कोई राशि न दी जाए, तो पूरी राशि लौटाता है। जो गेटवे सिर्फ़ पूरी राशि लौटा सकता है, वह कोई दूसरी राशि स्वीकार नहीं करता: `supportsPartialRefunds()` बताता है कि ड्राइवर राशि का कुछ हिस्सा लौटा सकता है या नहीं। | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | सेटल हो चुके पेमेंट का बदला हुआ ऑर्डर गेटवे को भेजता है, जैसे तब, जब पेमेंट करने वाले ने कोई आइटम लौटा दिया हो। | snapppay, torobpay |
 
 <a name="check-a-feature-before-you-use-it"></a>
@@ -409,10 +409,13 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 
 // Or list the features of a driver.
 $features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
+
+// And whether it can refund a part of a payment.
+$partialRefunds = $payment->via('digipay')->supportsPartialRefunds(); // true
 ```
 
-`supports()` और `features()` सिर्फ़ ड्राइवर की क्लास को देखते हैं: वे ड्राइवर का ऑब्जेक्ट नहीं बनाते, इसलिए गेटवे को कभी कोई रिक्वेस्ट
-नहीं भेजते।
+`supports()`, `features()` और `supportsPartialRefunds()` सिर्फ़ ड्राइवर की क्लास को देखते हैं: वे ड्राइवर का ऑब्जेक्ट नहीं बनाते,
+इसलिए गेटवे को कभी कोई रिक्वेस्ट नहीं भेजते।
 
 जिस फ़ीचर को ड्राइवर सपोर्ट नहीं करता, उसे इस्तेमाल करने पर गेटवे को कुछ भी भेजे जाने से पहले ही
 `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (एक `BadMethodCallException`) थ्रो होता है। जब गेटवे किसी फ़ीचर को
@@ -451,7 +454,7 @@ $payment->via($order->driver)
     ->transactionId($order->transactionId)
     ->referenceId($order->referenceId);
 
-if ($payment->supports(Feature::REFUND)) {
+if ($payment->supportsPartialRefunds()) {
     try {
         $receipt = $payment->refund(300);
     } catch (InvalidRefundException $exception) {
@@ -523,6 +526,7 @@ if ($payment->supports(Feature::INQUIRY)) {
 
 - किसी फ़ीचर को इस्तेमाल करने से पहले `supports()` से जाँच लें, या `FeatureNotSupportedException` को कैच करें, ताकि जिस ड्राइवर में
   वह फ़ीचर नहीं है, वह आपका फ़्लो न तोड़े।
+- किसी पेमेंट का कुछ हिस्सा रिफ़ंड करने से पहले `supportsPartialRefunds()` से जाँच लें: ज़्यादातर गेटवे सिर्फ़ पूरी राशि लौटाते हैं।
 - हर पेमेंट का ड्राइवर, ट्रांज़ैक्शन आईडी और रेफ़रेंस आईडी स्टोर करें: बाद की किसी रिक्वेस्ट में फ़ीचर्स को इनकी ज़रूरत पड़ती है, ड्राइवर
   चाहे कोई भी हो।
 - अपने फ़ैसले `Inquiry::getStatus()` और `PaymentStatus` के केसों के आधार पर लें, डिटेल्स के आधार पर नहीं: हर गेटवे की डिटेल्स अलग
@@ -822,6 +826,12 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
     }
+
+    public static function supportsPartialRefunds(): bool
+    {
+        // The gateway refunds any amount, so refund() takes a part of the payment too.
+        return true;
+    }
 }
 ```
 
@@ -834,8 +844,9 @@ uuid को कभी न बदलें: जिस ऐप्लिकेशन
 
 `refund()` की हर नाकामी पर `InvalidRefundException` थ्रो करें। `requireTransactionId()` और `requireReferenceId()` उस
 एक्सेप्शन की क्लास लेते हैं जिसे वे थ्रो करते हैं, जो डिफ़ॉल्ट रूप से `InvalidPaymentException` है। अगर आपका गेटवे किसी पेमेंट की
-सिर्फ़ पूरी राशि लौटा सकता है, तो `refund()` में सबसे पहले `$this->requireWholeRefund($amount)` कॉल करें: यह कोई भी रिक्वेस्ट भेजने
-से पहले किसी दूसरी राशि के लिए `InvalidRefundException` थ्रो करता है।
+सिर्फ़ पूरी राशि लौटा सकता है, तो `supportsPartialRefunds()` से `false` लौटाएँ और `refund()` में सबसे पहले
+`$this->requireWholeRefund($amount)` कॉल करें: यह कोई भी रिक्वेस्ट भेजने से पहले किसी दूसरी राशि के लिए `InvalidRefundException` थ्रो
+करता है।
 
 <a name="events"></a>
 #### इवेंट्स:

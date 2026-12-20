@@ -722,6 +722,21 @@ class TorobPayTest extends DriverTestCase
         ];
     }
 
+    public function testARefundOfAPartOfThePaymentIsRefusedWithoutAskingTheGateway(): void
+    {
+        $driver = $this->driver([], (new Invoice)->amount(1000)->transactionId('payment-token-1'));
+        $this->fakeHttp($driver, []);
+
+        try {
+            $driver->refund(300);
+
+            $this->fail('A part of the payment was refunded.');
+        } catch (InvalidRefundException $exception) {
+            $this->assertSame('The gateway can only refund the whole amount of the payment.', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
     /**
      * The operations, with the exception each of them fails with.
      */

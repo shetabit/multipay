@@ -12,11 +12,18 @@ interface Refundable
     /**
      * Give the given amount of the payment back to the payer, or its whole amount when none is given.
      *
-     * A gateway that can only give the whole amount back refuses any other amount.
+     * A driver that does not support partial refunds refuses any other amount than the whole one.
      *
      * @param int|float|null $amount in the currency of the invoice; the whole amount when null
      *
      * @throws InvalidRefundException
      */
     public function refund(int|float|null $amount = null): ReceiptInterface;
+
+    /**
+     * Whether refund() can give a part of the payment back, and not only its whole amount.
+     *
+     * Static, so that it can be asked without creating the driver.
+     */
+    public static function supportsPartialRefunds(): bool;
 }

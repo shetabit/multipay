@@ -200,6 +200,14 @@ class TorobPay extends Driver implements
     }
 
     /**
+     * TorobPay only reverts a payment as a whole; update() lowers the amount of a settled one.
+     */
+    public static function supportsPartialRefunds(): bool
+    {
+        return false;
+    }
+
+    /**
      * @throws InvalidPaymentException
      */
     public function inquiry(): Inquiry

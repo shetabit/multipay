@@ -7,6 +7,7 @@ use Shetabit\Multipay\Constants\Feature;
 use Shetabit\Multipay\Exceptions\FeatureNotSupportedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Tests\Drivers\ExplodingDriver;
+use Shetabit\Multipay\Tests\Drivers\ExplodingFeatureDriver;
 use Shetabit\Multipay\Tests\Drivers\FeatureDriver;
 use Shetabit\Multipay\Tests\Mocks\MockPaymentManager;
 
@@ -73,6 +74,17 @@ class PaymentFeaturesTest extends TestCase
         }
 
         return $features;
+    }
+
+    public function testItTellsWhetherTheDriverSupportsPartialRefunds(): void
+    {
+        $this->assertTrue($this->manager()->via('feature')->supportsPartialRefunds());
+        $this->assertFalse($this->manager()->via('bar')->supportsPartialRefunds());
+    }
+
+    public function testItTellsWhetherTheDriverSupportsPartialRefundsWithoutCreatingTheDriver(): void
+    {
+        $this->assertTrue($this->manager()->via('exploding-feature')->supportsPartialRefunds());
     }
 
     public function testItRefundsTheGivenAmount(): void
@@ -158,6 +170,8 @@ class PaymentFeaturesTest extends TestCase
         $config['drivers']['feature'] = ['callbackUrl' => '/callback'];
         $config['map']['exploding'] = ExplodingDriver::class;
         $config['drivers']['exploding'] = ['callbackUrl' => '/callback'];
+        $config['map']['exploding-feature'] = ExplodingFeatureDriver::class;
+        $config['drivers']['exploding-feature'] = ['callbackUrl' => '/callback'];
 
         return new MockPaymentManager($config);
     }

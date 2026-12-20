@@ -341,6 +341,14 @@ class Digipay extends Driver implements Settleable, Refundable
     }
 
     /**
+     * Digipay refunds any amount of a payment with a refund request.
+     */
+    public static function supportsPartialRefunds(): bool
+    {
+        return true;
+    }
+
+    /**
      * Give the whole payment back, with a reverse of the purchase.
      *
      * @see https://docs.mydigipay.com/upg.html#_purchase_reverse

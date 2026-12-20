@@ -27,7 +27,7 @@ class DriverFeaturesTest extends TestCase
 
         foreach (Feature::cases() as $feature) {
             if ($feature->isSupportedBy($driver)) {
-                $allowed[] = $feature->value;
+                $allowed = [...$allowed, ...$this->publicMethodsOf($feature->contract())];
             }
         }
 
@@ -101,6 +101,24 @@ class DriverFeaturesTest extends TestCase
             'xendit' => ['xendit', [Feature::INQUIRY]],
             'zarinpal' => ['zarinpal', [Feature::INQUIRY, Feature::REFUND]],
             'local' => ['local', []],
+        ];
+    }
+
+    #[DataProvider('partialRefundsOfTheDrivers')]
+    public function testThePaymentKnowsWhetherADriverRefundsAPartOfAPayment(string $driver, bool $supported): void
+    {
+        $this->assertSame($supported, new Payment($this->config())->via($driver)->supportsPartialRefunds());
+    }
+
+    public static function partialRefundsOfTheDrivers(): array
+    {
+        return [
+            'asanpardakht' => ['asanpardakht', false],
+            'digipay' => ['digipay', true],
+            'snapppay' => ['snapppay', false],
+            'torobpay' => ['torobpay', false],
+            'zarinpal' => ['zarinpal', false],
+            'a driver without refunds' => ['bajet', false],
         ];
     }
 
