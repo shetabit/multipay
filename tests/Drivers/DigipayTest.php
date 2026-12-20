@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 use Shetabit\Multipay\Drivers\Digipay\Digipay;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Constants\IranCurrency;
@@ -71,7 +72,7 @@ class DigipayTest extends DriverTestCase
         ]);
 
         $driver->verify();
-        $driver->reverse();
+        $driver->refund();
 
         $this->assertSame(3, $this->requestCount());
         $this->assertSame('Bearer oauth-token', $this->request(1)->getHeaderLine('Authorization'));
@@ -79,13 +80,16 @@ class DigipayTest extends DriverTestCase
     }
 
     #[DataProvider('stages')]
-    public function testItFailsWhenTheCredentialsAreWrong(string $stage, string $exception): void
-    {
+    public function testItFailsWhenTheCredentialsAreWrong(
+        string $stage,
+        string $exception,
+        array $arguments = []
+    ): void {
         $driver = $this->driver([], $this->invoiceForAnyStage());
         $this->fakeHttp($driver, [$this->jsonResponse(['error' => 'unauthorized'], 401)]);
 
         try {
-            $driver->{$stage}();
+            $driver->{$stage}(...$arguments);
 
             $this->fail("The $stage did not fail.");
         } catch (PurchaseFailedException|InvalidPaymentException $failure) {
@@ -107,13 +111,16 @@ class DigipayTest extends DriverTestCase
     }
 
     #[DataProvider('stages')]
-    public function testItFailsWhenTheGatewayCannotBeReachedToAuthenticate(string $stage, string $exception): void
-    {
+    public function testItFailsWhenTheGatewayCannotBeReachedToAuthenticate(
+        string $stage,
+        string $exception,
+        array $arguments = []
+    ): void {
         $driver = $this->driver([], $this->invoiceForAnyStage());
         $this->fakeHttp($driver, [new ConnectException('timed out', new Request('POST', 'oauth'))]);
 
         try {
-            $driver->{$stage}();
+            $driver->{$stage}(...$arguments);
 
             $this->fail("The $stage did not fail.");
         } catch (PurchaseFailedException|InvalidPaymentException $failure) {
@@ -125,16 +132,16 @@ class DigipayTest extends DriverTestCase
     }
 
     /**
-     * The stages that talk to the gateway, with the exception each of them fails with.
+     * The stages that talk to the gateway, with the exception each of them fails with and the arguments of the stage.
      */
     public static function stages(): array
     {
         return [
             'purchase' => ['purchase', PurchaseFailedException::class],
             'verify' => ['verify', InvalidPaymentException::class],
-            'reverse' => ['reverse', InvalidPaymentException::class],
-            'refund' => ['refund', InvalidPaymentException::class],
-            'deliver' => ['deliver', InvalidPaymentException::class],
+            'settle' => ['settle', InvalidPaymentException::class],
+            'refund' => ['refund', InvalidRefundException::class],
+            'refund of an amount' => ['refund', InvalidRefundException::class, [500]],
         ];
     }
 
@@ -497,7 +504,7 @@ class DigipayTest extends DriverTestCase
         $driver->verify();
     }
 
-    public function testReverseSendsTheTrackingCodeOfThePayment(): void
+    public function testARefundOfTheWholePaymentReversesThePurchase(): void
     {
         $driver = $this->driver([], $this->paidInvoice());
         $this->fakeHttp($driver, [
@@ -505,7 +512,7 @@ class DigipayTest extends DriverTestCase
             $this->jsonResponse(['result' => ['status' => 0], 'trackingCode' => 'tracking-1']),
         ]);
 
-        $receipt = $driver->reverse();
+        $receipt = $driver->refund();
 
         $this->assertSame('digipay', $receipt->getDriver());
         $this->assertSame('tracking-1', $receipt->getReferenceId());
@@ -517,7 +524,7 @@ class DigipayTest extends DriverTestCase
         $this->assertSame('Bearer oauth-token', $this->request(1)->getHeaderLine('Authorization'));
     }
 
-    public function testReverseSendsTheProviderIdDetailOfTheInvoice(): void
+    public function testTheReverseSendsTheProviderIdDetailOfTheInvoice(): void
     {
         $driver = $this->driver([], $this->paidInvoice()->detail('providerId', 'order-1'));
         $this->fakeHttp($driver, [
@@ -525,26 +532,26 @@ class DigipayTest extends DriverTestCase
             $this->jsonResponse(['result' => ['status' => 0]]),
         ]);
 
-        $driver->reverse();
+        $driver->refund();
 
         $this->assertSame('order-1', $this->requestJson(1)['providerId']);
     }
 
-    public function testReverseNeedsAProviderId(): void
+    public function testTheReverseNeedsAProviderId(): void
     {
         $driver = $this->driver([], (new Invoice)->referenceId('tracking-1')->detail('type', 11));
         $this->fakeHttp($driver, []);
 
         try {
-            $driver->reverse();
+            $driver->refund();
             $this->fail('The payment was reversed without a provider id.');
-        } catch (InvalidPaymentException $exception) {
+        } catch (InvalidRefundException $exception) {
             $this->assertSame('"providerId" is required for this method.', $exception->getMessage());
             $this->assertSame(0, $this->requestCount());
         }
     }
 
-    public function testRefundGivesTheAmountOfTheInvoiceBack(): void
+    public function testARefundOfAnAmountSendsARefundRequest(): void
     {
         $invoice = $this->paidInvoice()->detail('providerId', 'refund-1');
 
@@ -554,7 +561,7 @@ class DigipayTest extends DriverTestCase
             $this->jsonResponse(['result' => ['status' => 0], 'refundTrackingCode' => 'refund-1']),
         ]);
 
-        $receipt = $driver->refund();
+        $receipt = $driver->refund(2000);
 
         $this->assertSame('tracking-1', $receipt->getReferenceId());
         $this->assertSame('refund-1', $receipt->getDetail('refundTrackingCode'));
@@ -587,17 +594,20 @@ class DigipayTest extends DriverTestCase
         $this->fakeHttp($driver, []);
 
         try {
-            $driver->refund();
+            $driver->refund(500);
             $this->fail('The payment was refunded without a provider id.');
-        } catch (InvalidPaymentException $exception) {
+        } catch (InvalidRefundException $exception) {
             $this->assertSame('"providerId" is required for this method.', $exception->getMessage());
             $this->assertSame(0, $this->requestCount());
         }
     }
 
     #[DataProvider('stages')]
-    public function testAStageFailsWhenTheGatewayCannotBeReached(string $stage, string $exception): void
-    {
+    public function testAStageFailsWhenTheGatewayCannotBeReached(
+        string $stage,
+        string $exception,
+        array $arguments = []
+    ): void {
         $driver = $this->driver([], $this->invoiceForAnyStage());
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
@@ -605,7 +615,7 @@ class DigipayTest extends DriverTestCase
         ]);
 
         try {
-            $driver->{$stage}();
+            $driver->{$stage}(...$arguments);
 
             $this->fail("The $stage did not fail.");
         } catch (PurchaseFailedException|InvalidPaymentException $failure) {
@@ -620,13 +630,13 @@ class DigipayTest extends DriverTestCase
         $driver = $this->driver([], $this->paidInvoice());
         $this->fakeHttp($driver, []);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException(InvalidRefundException::class);
         $this->expectExceptionMessage('The amount to refund must be greater than zero.');
 
         $driver->refund(0);
     }
 
-    public function testDeliverSendsTheDeliveryOfTheGoods(): void
+    public function testSettleSendsTheDeliveryOfTheGoods(): void
     {
         $invoice = $this->paidInvoice()->detail([
             'type' => 5,
@@ -641,7 +651,7 @@ class DigipayTest extends DriverTestCase
             $this->jsonResponse(['result' => ['status' => 0]]),
         ]);
 
-        $receipt = $driver->deliver();
+        $receipt = $driver->settle();
 
         $this->assertSame('tracking-1', $receipt->getReferenceId());
 
@@ -657,7 +667,7 @@ class DigipayTest extends DriverTestCase
         );
     }
 
-    public function testDeliverSendsADateWithTheTimeOfTheRequest(): void
+    public function testSettleSendsADateWithTheTimeOfTheRequest(): void
     {
         $driver = $this->driver([], $this->paidInvoice()->detail([
             'type' => 13,
@@ -671,7 +681,7 @@ class DigipayTest extends DriverTestCase
         ]);
 
         $before = DateTime::createFromFormat('Y-m-d', '2026-12-18')->getTimestamp() * 1000;
-        $driver->deliver();
+        $driver->settle();
         $after = DateTime::createFromFormat('Y-m-d', '2026-12-18')->getTimestamp() * 1000;
 
         $deliveryDate = $this->requestJson(1)['deliveryDate'];
@@ -681,7 +691,7 @@ class DigipayTest extends DriverTestCase
         $this->assertLessThanOrEqual($after, $deliveryDate);
     }
 
-    public function testDeliverNeedsADeliveryDateItCanRead(): void
+    public function testSettleNeedsADeliveryDateItCanRead(): void
     {
         $driver = $this->driver([], $this->paidInvoice()->detail([
             'type' => 5,
@@ -692,7 +702,7 @@ class DigipayTest extends DriverTestCase
         $this->fakeHttp($driver, []);
 
         try {
-            $driver->deliver();
+            $driver->settle();
             $this->fail('The delivery was sent with a date the driver can not read.');
         } catch (InvalidPaymentException $exception) {
             $this->assertSame('"deliveryDate" must be a DateTimeInterface or a Y-m-d date.', $exception->getMessage());
@@ -700,7 +710,7 @@ class DigipayTest extends DriverTestCase
         }
     }
 
-    public function testDeliverIsOnlyForTheTicketsThatNeedADelivery(): void
+    public function testSettleIsOnlyForTheTicketsThatNeedADelivery(): void
     {
         $driver = $this->driver([], $this->paidInvoice());
         $this->fakeHttp($driver, []);
@@ -708,26 +718,32 @@ class DigipayTest extends DriverTestCase
         $this->expectException(InvalidPaymentException::class);
         $this->expectExceptionMessage('This method is not supported for this type.');
 
-        $driver->deliver();
+        $driver->settle();
     }
 
     #[DataProvider('operations')]
-    public function testAnOperationNeedsTheTicketType(string $operation): void
-    {
+    public function testAnOperationNeedsTheTicketType(
+        string $operation,
+        string $exception,
+        array $arguments = []
+    ): void {
         $invoice = (new Invoice)->amount(2000)->transactionId('ticket-1')->referenceId('tracking-1');
 
         $driver = $this->driver([], $invoice->detail('providerId', 'refund-1'));
         $this->fakeHttp($driver, []);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException($exception);
         $this->expectExceptionMessage('"type" is required for this method.');
 
-        $driver->{$operation}();
+        $driver->{$operation}(...$arguments);
     }
 
     #[DataProvider('operations')]
-    public function testAnOperationNeedsTheTrackingCodeOfThePayment(string $operation): void
-    {
+    public function testAnOperationNeedsTheTrackingCodeOfThePayment(
+        string $operation,
+        string $exception,
+        array $arguments = []
+    ): void {
         $driver = $this->driver([], (new Invoice)->amount(2000)->transactionId('ticket-1')->detail([
             'type' => 5,
             'invoiceNumber' => 'invoice-1',
@@ -737,18 +753,23 @@ class DigipayTest extends DriverTestCase
         $this->fakeHttp($driver, []);
 
         try {
-            $driver->{$operation}();
+            $driver->{$operation}(...$arguments);
 
             $this->fail('The operation did not need the tracking code.');
-        } catch (InvalidPaymentException $exception) {
-            $this->assertSame('The reference id of the payment is missing.', $exception->getMessage());
+        } catch (InvalidPaymentException $failure) {
+            $this->assertInstanceOf($exception, $failure);
+            $this->assertSame('The reference id of the payment is missing.', $failure->getMessage());
             $this->assertSame(0, $this->requestCount());
         }
     }
 
     #[DataProvider('refusedOperations')]
-    public function testAnOperationFailsWithTheMessageOfTheGateway(string $operation, int $httpStatus): void
-    {
+    public function testAnOperationFailsWithTheMessageOfTheGateway(
+        string $operation,
+        string $exception,
+        int $httpStatus,
+        array $arguments = []
+    ): void {
         $driver = $this->driver([], $this->paidInvoice()->detail([
             'type' => 5,
             'providerId' => 'refund-1',
@@ -764,18 +785,21 @@ class DigipayTest extends DriverTestCase
             ),
         ]);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException($exception);
         $this->expectExceptionMessage('not allowed');
 
-        $driver->{$operation}();
+        $driver->{$operation}(...$arguments);
     }
 
+    /**
+     * The operations on a verified payment, with the exception each of them fails with and its arguments.
+     */
     public static function operations(): array
     {
         return [
-            'reverse' => ['reverse'],
-            'refund' => ['refund'],
-            'deliver' => ['deliver'],
+            'settle' => ['settle', InvalidPaymentException::class],
+            'refund' => ['refund', InvalidRefundException::class],
+            'refund of an amount' => ['refund', InvalidRefundException::class, [500]],
         ];
     }
 
@@ -786,9 +810,9 @@ class DigipayTest extends DriverTestCase
     {
         $refused = [];
 
-        foreach (self::operations() as $name => [$operation]) {
-            $refused["$name, http 200"] = [$operation, 200];
-            $refused["$name, http 422"] = [$operation, 422];
+        foreach (self::operations() as $name => $operation) {
+            $refused["$name, http 200"] = [$operation[0], $operation[1], 200, $operation[2] ?? []];
+            $refused["$name, http 422"] = [$operation[0], $operation[1], 422, $operation[2] ?? []];
         }
 
         return $refused;
@@ -814,7 +838,7 @@ class DigipayTest extends DriverTestCase
             $this->jsonResponse(['result' => ['status' => 1054, 'message' => 'the input is wrong']]),
         ]);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException(InvalidRefundException::class);
         $this->expectExceptionMessage('the input is wrong');
 
         new ReflectionMethod($driver, 'getRefundConfig')->invoke($driver);

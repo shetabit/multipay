@@ -13,6 +13,7 @@ use Shetabit\Multipay\Drivers\Zarinpal\Strategies\Zaringate;
 use Shetabit\Multipay\Drivers\Zarinpal\Zarinpal;
 use Shetabit\Multipay\Exceptions\DriverNotFoundException;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use ReflectionProperty;
@@ -31,7 +32,7 @@ class ZarinpalTest extends DriverTestCase
     }
 
     /**
-     * The strategy purchases and verifies, the driver itself inquires and reverses, so both get the fake client.
+     * The strategy purchases and verifies, the driver itself inquires and refunds, so both get the fake client.
      */
     protected function fakeHttp(Driver $driver, array $responses, array $clientOptions = []) : void
     {
@@ -288,7 +289,7 @@ class ZarinpalTest extends DriverTestCase
             'paid' => ['PAID', PaymentStatus::PAID],
             'in bank' => ['IN_BANK', PaymentStatus::PENDING],
             'failed' => ['FAILED', PaymentStatus::FAILED],
-            'reversed' => ['REVERSED', PaymentStatus::REVERSED],
+            'reversed' => ['REVERSED', PaymentStatus::REFUNDED],
             'unknown' => ['SOMETHING-NEW', PaymentStatus::UNKNOWN],
         ];
     }
@@ -320,9 +321,9 @@ class ZarinpalTest extends DriverTestCase
             'inquiry in normal mode' => ['inquiry', 'normal', $normal.'inquiry.json'],
             'inquiry in sandbox mode' => ['inquiry', 'sandbox', $sandbox.'inquiry.json'],
             'inquiry in zaringate mode' => ['inquiry', 'zaringate', $normal.'inquiry.json'],
-            'reverse in normal mode' => ['reverse', 'normal', $normal.'reverse.json'],
-            'reverse in sandbox mode' => ['reverse', 'sandbox', $sandbox.'reverse.json'],
-            'reverse in zaringate mode' => ['reverse', 'zaringate', $normal.'reverse.json'],
+            'refund in normal mode' => ['refund', 'normal', $normal.'reverse.json'],
+            'refund in sandbox mode' => ['refund', 'sandbox', $sandbox.'reverse.json'],
+            'refund in zaringate mode' => ['refund', 'zaringate', $normal.'reverse.json'],
         ];
     }
 
@@ -339,7 +340,7 @@ class ZarinpalTest extends DriverTestCase
             ]);
 
             $driver->inquiry();
-            $driver->reverse();
+            $driver->refund();
         } finally {
             Zarinpal::$strategies = $strategies;
         }
@@ -365,35 +366,35 @@ class ZarinpalTest extends DriverTestCase
         $driver->inquiry();
     }
 
-    public function testReverseReturnsAReceiptOfTheAuthority(): void
+    public function testRefundReturnsAReceiptOfTheAuthority(): void
     {
         $driver = $this->driver([], new Invoice()->transactionId('authority-1'));
         $this->fakeHttp($driver, [
             $this->jsonResponse(['data' => ['code' => 100, 'message' => 'Reversed'], 'errors' => []]),
         ]);
 
-        $receipt = $driver->reverse();
+        $receipt = $driver->refund();
 
         $this->assertSame('zarinpal', $receipt->getDriver());
         $this->assertSame('authority-1', $receipt->getReferenceId());
         $this->assertSame(['code' => 100, 'message' => 'Reversed'], $receipt->getDetails());
     }
 
-    #[DataProvider('reverseErrors')]
-    public function testReverseFailsWithTheTranslatedErrorOfTheGateway(int $code, string $error, string $message): void
+    #[DataProvider('refundErrors')]
+    public function testRefundFailsWithTheTranslatedErrorOfTheGateway(int $code, string $error, string $message): void
     {
         $errors = ['message' => $error, 'code' => $code, 'validations' => []];
         $driver = $this->driver([], new Invoice()->transactionId('authority-1'));
         $this->fakeHttp($driver, [$this->jsonResponse(['data' => [], 'errors' => $errors])]);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException(InvalidRefundException::class);
         $this->expectExceptionCode($code);
         $this->expectExceptionMessage($message);
 
-        $driver->reverse();
+        $driver->refund();
     }
 
-    public static function reverseErrors(): array
+    public static function refundErrors(): array
     {
         return [
             'not reversible' => [
@@ -419,13 +420,28 @@ class ZarinpalTest extends DriverTestCase
         ];
     }
 
+    public function testARefundOfAPartOfThePaymentIsRefusedWithoutAskingTheGateway(): void
+    {
+        $driver = $this->driver([], new Invoice()->amount(1000)->transactionId('authority-1'));
+        $this->fakeHttp($driver, []);
+
+        try {
+            $driver->refund(300);
+
+            $this->fail('A part of the payment was refunded.');
+        } catch (InvalidRefundException $exception) {
+            $this->assertSame('The gateway can only refund the whole amount of the payment.', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
     #[DataProvider('operations')]
-    public function testAnOperationNeedsTheAuthorityOfThePayment(string $operation): void
+    public function testAnOperationNeedsTheAuthorityOfThePayment(string $operation, string $exception): void
     {
         $driver = $this->driver();
         $this->fakeHttp($driver, []);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException($exception);
         $this->expectExceptionMessage('The transaction id of the payment is missing.');
 
         try {
@@ -436,7 +452,7 @@ class ZarinpalTest extends DriverTestCase
     }
 
     #[DataProvider('operations')]
-    public function testAnOperationFailsWhenTheGatewayIsNotReachable(string $operation): void
+    public function testAnOperationFailsWhenTheGatewayIsNotReachable(string $operation, string $exception): void
     {
         $failure = new ConnectException('connection refused', new Request('POST', 'https://payment.zarinpal.com'));
         $driver = $this->driver([], new Invoice()->transactionId('authority-1'));
@@ -446,27 +462,34 @@ class ZarinpalTest extends DriverTestCase
             $driver->{$operation}();
 
             $this->fail('The operation did not fail.');
-        } catch (InvalidPaymentException $exception) {
-            $this->assertSame('خطا در ارتباط با درگاه زرین پال', $exception->getMessage());
-            $this->assertSame($failure, $exception->getPrevious());
+        } catch (InvalidPaymentException $thrown) {
+            $this->assertInstanceOf($exception, $thrown);
+            $this->assertSame('خطا در ارتباط با درگاه زرین پال', $thrown->getMessage());
+            $this->assertSame($failure, $thrown->getPrevious());
         }
     }
 
     #[DataProvider('operations')]
-    public function testAnOperationFailsOnAnUnknownAnswer(string $operation): void
+    public function testAnOperationFailsOnAnUnknownAnswer(string $operation, string $exception): void
     {
         $driver = $this->driver([], new Invoice()->transactionId('authority-1'));
         $this->fakeHttp($driver, [$this->response('<html>Bad gateway</html>', 502)]);
 
-        $this->expectException(InvalidPaymentException::class);
+        $this->expectException($exception);
         $this->expectExceptionCode(0);
         $this->expectExceptionMessage('خطای ناشناخته رخ داده است');
 
         $driver->{$operation}();
     }
 
+    /**
+     * The operations, with the exception each of them fails with.
+     */
     public static function operations(): array
     {
-        return ['inquiry' => ['inquiry'], 'reverse' => ['reverse']];
+        return [
+            'inquiry' => ['inquiry', InvalidPaymentException::class],
+            'refund' => ['refund', InvalidRefundException::class],
+        ];
     }
 }

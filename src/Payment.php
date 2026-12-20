@@ -4,18 +4,17 @@ namespace Shetabit\Multipay;
 
 use Shetabit\Multipay\Constants\Feature;
 use Shetabit\Multipay\Contracts\Cancelable;
-use Shetabit\Multipay\Contracts\Deliverable;
 use Shetabit\Multipay\Contracts\DriverInterface;
 use Shetabit\Multipay\Contracts\EligibilityCheckable;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Contracts\Refundable;
-use Shetabit\Multipay\Contracts\Reversible;
 use Shetabit\Multipay\Contracts\Settleable;
 use Shetabit\Multipay\Contracts\Updatable;
 use Shetabit\Multipay\Exceptions\DriverNotFoundException;
 use Shetabit\Multipay\Exceptions\FeatureNotSupportedException;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -288,6 +287,25 @@ class Payment
     }
 
     /**
+     * Whether the current driver can refund a part of a payment, and not only its whole amount.
+     *
+     * Like supports(), it only looks at the class of the driver, without creating it.
+     *
+     * @throws DriverNotFoundException
+     */
+    public function supportsPartialRefunds(): bool
+    {
+        if (!$this->supports(Feature::REFUND)) {
+            return false;
+        }
+
+        $driver = $this->config['map'][$this->driver];
+        assert(is_a($driver, Refundable::class, true));
+
+        return $driver::supportsPartialRefunds();
+    }
+
+    /**
      * Ask the gateway for the state of the payment, without changing it.
      *
      * @throws FeatureNotSupportedException
@@ -316,7 +334,7 @@ class Payment
     }
 
     /**
-     * Settle the verified payment.
+     * Settle the verified payment: tell the gateway that it is final, for example because its goods were delivered.
      *
      * @throws FeatureNotSupportedException
      * @throws InvalidPaymentException
@@ -327,20 +345,6 @@ class Payment
         assert($driver instanceof Settleable);
 
         return $driver->settle();
-    }
-
-    /**
-     * Reverse the verified payment, which gives its whole amount back to the payer.
-     *
-     * @throws FeatureNotSupportedException
-     * @throws InvalidPaymentException
-     */
-    public function reverse(): ReceiptInterface
-    {
-        $driver = $this->driverSupporting(Feature::REVERSE);
-        assert($driver instanceof Reversible);
-
-        return $driver->reverse();
     }
 
     /**
@@ -358,12 +362,12 @@ class Payment
     }
 
     /**
-     * Give the given amount of the settled payment back to the payer.
+     * Give the given amount of the payment back to the payer, or its whole amount when none is given.
      *
-     * @param int|float|null $amount in the currency of the invoice; the amount of the invoice when null
+     * @param int|float|null $amount in the currency of the invoice; the whole amount when null
      *
      * @throws FeatureNotSupportedException
-     * @throws InvalidPaymentException
+     * @throws InvalidRefundException
      */
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
@@ -371,20 +375,6 @@ class Payment
         assert($driver instanceof Refundable);
 
         return $driver->refund($amount);
-    }
-
-    /**
-     * Tell the gateway that the goods of the payment were delivered.
-     *
-     * @throws FeatureNotSupportedException
-     * @throws InvalidPaymentException
-     */
-    public function deliver(): ReceiptInterface
-    {
-        $driver = $this->driverSupporting(Feature::DELIVER);
-        assert($driver instanceof Deliverable);
-
-        return $driver->deliver();
     }
 
     /**

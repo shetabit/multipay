@@ -376,7 +376,7 @@ vardır; bunları ayırt edebilmek için önce bu ikisini yakalayın:
 #### İsteğe bağlı özellikler
 
 Bazı ödeme geçitleri purchase, pay ve verify adımlarının ötesinde daha fazlasını da yapabilir: bir ödemeyi sorgulamak,
-geri almak, iade etmek gibi.
+kesinleştirmek, iade etmek gibi.
 Bunlar sürücülerin isteğe bağlı özellikleridir (optional features). Her özelliğin üç karşılığı vardır:
 `Shetabit\Multipay\Constants\Feature` enum'unda bir değer (case), `Shetabit\Multipay\Contracts` altında bir sürücünün
 uyguladığı küçük bir sözleşme (contract) ve `Payment` sınıfında aynı adı taşıyan bir metot.
@@ -385,11 +385,9 @@ uyguladığı küçük bir sözleşme (contract) ve `Payment` sınıfında aynı
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | Ödemenin durumunu, üzerinde hiçbir değişiklik yapmadan ödeme geçidine sorar. | bajet, snapppay, torobpay, xendit, zarinpal |
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | Ödeme talebi oluşturulmadan önce, fatura tutarının bu ödeme geçidiyle ödenip ödenemeyeceğini ödeme geçidine sorar. | snapppay, torobpay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | Doğrulanmış bir ödemeyi kesinleştirir (settle); bu adım olmadan ödemeyi tamamlamayan ödeme geçitleri içindir. | snapppay, torobpay |
-| `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | Doğrulanmış bir ödemeyi geri alır (reverse): tutarın tamamı ödeme yapan kişiye geri döner. Çoğu ödeme geçidi buna yalnızca ödemeyi kesinleştirene kadar izin verir. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | Doğrulanmış bir ödemeyi kesinleştirir (settle); bu adım olmadan ödemeyi tamamlamayan ödeme geçitleri içindir, örneğin ürünler teslim edildikten sonra. | digipay, snapppay, torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | Ödemenin tamamını iptal eder. | asanpardakht, snapppay, torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | Kesinleşmiş bir ödemenin belirtilen tutarını, tutar belirtilmezse tamamını ödeme yapan kişiye iade eder. | digipay |
-| `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | Ödemeye konu ürünlerin teslim edildiğini ödeme geçidine bildirir. | digipay |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | Bir ödemenin belirtilen tutarını, tutar belirtilmezse tamamını ödeme yapan kişiye iade eder. Yalnızca tutarın tamamını iade edebilen bir ödeme geçidi başka bir tutarı reddeder: `supportsPartialRefunds()`, sürücünün tutarın bir kısmını iade edip edemeyeceğini söyler. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | Kesinleşmiş bir ödemenin değişen siparişini ödeme geçidine gönderir; örneğin ödeme yapan kişi bir ürünü iade ettikten sonra. | snapppay, torobpay |
 
 ##### Bir özelliği kullanmadan önce kontrol edin
@@ -411,15 +409,20 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 }
 
 // Or list the features of a driver.
-$features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature::REFUND, Feature::DELIVER]
+$features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
+
+// And whether it can refund a part of a payment.
+$partialRefunds = $payment->via('digipay')->supportsPartialRefunds(); // true
 ```
 
-`supports()` ve `features()` yalnızca sürücünün sınıfına bakar: sürücüyü oluşturmazlar, bu yüzden ödeme geçidine asla
-istek göndermezler.
+`supports()`, `features()` ve `supportsPartialRefunds()` yalnızca sürücünün sınıfına bakar: sürücüyü oluşturmazlar, bu
+yüzden ödeme geçidine asla istek göndermezler.
 
 Sürücünün desteklemediği bir özelliği kullanmaya çalışırsanız, ödeme geçidine hiçbir şey gönderilmeden önce bir
 `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (bir `BadMethodCallException`) fırlatılır. Ödeme geçidi bir
-özelliği reddettiğinde ise metot, ödeme geçidinin mesajını içeren bir `InvalidPaymentException` fırlatır.
+özelliği reddettiğinde ise metot, ödeme geçidinin mesajını içeren bir `InvalidPaymentException` fırlatır. `refund()` her
+başarısızlıkta, `InvalidPaymentException` sınıfını genişleten bir `InvalidRefundException` fırlatır; böylece başarısız bir
+iadeyi ayrıca yakalayabilirsiniz.
 
 ##### Bir özelliği kullanma
 
@@ -436,15 +439,15 @@ Bir özellik, ödemeyi faturadaki kimlikler üzerinden bulur:
 
 ```php
 use Shetabit\Multipay\Constants\Feature;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 // In the callback, right after the verification.
 $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
 
 // Store $receipt->getReferenceId() with the transaction id of the order.
 
-if ($orderCanNotBeShipped && $payment->supports(Feature::REVERSE)) {
-    $payment->reverse();
+if ($orderCanNotBeShipped && $payment->supports(Feature::REFUND)) {
+    $payment->refund();
 }
 
 // Later, in another request: give 300 of the 1000 back.
@@ -454,20 +457,22 @@ $payment->via($order->driver)
     ->transactionId($order->transactionId)
     ->referenceId($order->referenceId);
 
-if ($payment->supports(Feature::REFUND)) {
+if ($payment->supportsPartialRefunds()) {
     try {
         $receipt = $payment->refund(300);
-    } catch (InvalidPaymentException $exception) {
+    } catch (InvalidRefundException $exception) {
         echo $exception->getMessage();
     }
 }
 ```
 
 `inquiry()` bir `Inquiry` döndürür. Bu nesnenin `getStatus()` metodu, `Shetabit\Multipay\Constants\PaymentStatus` enum'unun
-her sürücü için aynı olan değerlerinden birini verir: `PENDING`, `PAID`, `VERIFIED`, `SETTLED`, `REVERSED`, `CANCELED`,
+her sürücü için aynı olan değerlerinden birini verir: `PENDING`, `PAID`, `VERIFIED`, `SETTLED`, `CANCELED`,
 `REFUNDED`, `FAILED` veya `UNKNOWN`. Ayrıntıları ise ödeme geçidinin yanıtını olduğu gibi içerir.
 `VERIFIED` durumundaki bir ödeme hâlâ `settle()` bekler. `SETTLED` durumundaki bir ödeme tamamlanmıştır: kesinleştirme
 adımı olmayan bir ödeme geçidi, doğrulanmış bir ödemeyi `SETTLED` olarak bildirir.
+`REFUNDED` durumundaki bir ödemenin tutarının tamamı ya da bir kısmı, kesinleştirmeden önce ya da sonra ödeme
+yapan kişiye iade edilmiştir.
 
 ```php
 use Shetabit\Multipay\Constants\PaymentStatus;
@@ -489,8 +494,9 @@ makbuz (receipt) döndürür.
 
 ##### Sürücülere ilişkin notlar
 
-- **asanpardakht**: `verify()` ödemeyi zaten kesinleştirir. `reverse()` ve `cancel()`, referans kimliğini, yani ödeme
-  geçidinin `payGateTranID` değerini kullanır.
+- **asanpardakht**: `verify()` ödemeyi zaten kesinleştirir. `refund()` ve `cancel()`, referans kimliğini, yani ödeme
+  geçidinin `payGateTranID` değerini kullanır. `refund()` ödemenin tamamını geri alır, bu yüzden başka bir tutar kabul
+  etmez.
 - **bajet**: `inquiry()` işlem kimliğini kullanır ve ödemeyi kesinleştirmez.
 - **digipay**: ödeme talebi oluşturmak için ödeme yapan kişinin cep telefonu numarası `phone`, `cellphone` veya
   `mobile` ayrıntısında verilmelidir. `providerId` ayrıntısı satın alımın providerId değerini belirler; bu ayrıntı
@@ -499,16 +505,19 @@ makbuz (receipt) döndürür.
   başka tutarda bir callback doğrulanmaz, bu yüzden Digipay o ödemeyi 3 dakika sonra geri alır; başka tutarda bir
   yanıt da istisna fırlatır, ancak Digipay o ödemeyi doğrulamıştır ve tutarının iade edilmesi gerekir. Özellikler
   referans kimliğini (takip kodu) kullanır ve `type` ayrıntısına, yani ödeme geçidinin callback'inize gönderdiği
-  ticket türüne ihtiyaç duyar: `$payment->detail('type', $type)`. `reverse()`, `providerId` ayrıntısını gönderir;
-  bu ayrıntı yoksa işlem kimliğini gönderir. `refund()` için `providerId` ayrıntısı gereklidir: satın alımın
-  providerId'si değil, iadeye ait ayrı bir kimlik. `deliver()` ayrıca `invoiceNumber`, `deliveryDate` ve `products`
-  ayrıntılarına ihtiyaç duyar ve yalnızca 5 ve 13 numaralı ticket türlerinde çalışır. `deliveryDate` bir
+  ticket türüne ihtiyaç duyar: `$payment->detail('type', $type)`. Tutar verilmeden çağrılan `refund()`, satın alımı
+  geri alarak tutarın tamamını iade eder ve `providerId` ayrıntısını gönderir; bu ayrıntı yoksa işlem kimliğini
+  gönderir. Tutarla çağrılan `refund()` o tutar için bir iade talebi gönderir ve `providerId` ayrıntısı gerektirir:
+  satın alımın providerId'si değil, iadeye ait ayrı bir kimlik. `settle()`, ürünlerin teslim edildiğini Digipay'e
+  bildirir: ayrıca `invoiceNumber`, `deliveryDate` ve `products` ayrıntılarına ihtiyaç duyar ve yalnızca 5 ve 13
+  numaralı ticket türlerinde çalışır. `deliveryDate` bir
   `DateTimeInterface` ya da isteğin saatini alan `Y-m-d` biçiminde bir tarihtir; Digipay bunu epoch milisaniyesi
   olarak alır.
-- **snapppay**: ödemeyi doğrulamanın ardından kesinleştirin; kesinleştirmeden önce ödeme geri alınabilir.
+- **snapppay**: ödemeyi doğrulamanın ardından kesinleştirin; kesinleştirmeden önce `refund()` tutarın tamamını iade eder.
   `update()`, ödeme talebi oluşturulurken olduğu gibi fatura tutarını ve `cartList` ayrıntısını, ayrıca isteğe bağlı
   `discountAmount` ve `externalSourceAmount` ayrıntılarını gönderir.
-- **torobpay**: özellikler işlem kimliğini kullanır. `reverse()` yalnızca doğrulamadan önce çalışır; sonrasında
+- **torobpay**: özellikler işlem kimliğini kullanır. `refund()` tutarın tamamını iade eder ve yalnızca doğrulamadan
+  önce çalışır; sonrasında
   ödemeyi `cancel()` ile iptal edin. `update()` yalnızca tutarı düşürebilir ve indirimli bir siparişi kabul etmez:
   ödeme talebi oluşturulurken olduğu gibi fatura tutarını ve `cartItems` ayrıntısını gönderir. Ödeme talebi,
   `optionalField` ayrıntısında `address`, `postalCode`, `customer_full_name`, `city`, `province` ve
@@ -516,9 +525,9 @@ makbuz (receipt) döndürür.
   `externalSourceAmount` anahtarlarını da alır. `inquiry()`, TorobPay'in `REVERT` durumunu `PaymentStatus::FAILED`
   olarak bildirir, çünkü TorobPay başarısız, geri alınmış ve iptal edilmiş bir siparişi aynı şekilde bildirir.
 - **xendit**: özellikler işlem kimliğini kullanır.
-- **zarinpal**: `inquiry()` ve `reverse()`, her modda işlem kimliğini (ödemenin authority değeri) kullanır.
-  Zarinpal bir ödemeyi yalnızca ödemeden sonraki 30 dakika içinde ve yalnızca sunucunuzun IP adresi Zarinpal
-  panelindeki terminalde tanımlıysa geri alır. `inquiry()` yalnızca bir ödemenin durumunu bildirir: onu asla
+- **zarinpal**: `inquiry()` ve `refund()`, her modda işlem kimliğini (ödemenin authority değeri) kullanır.
+  `refund()` tutarın tamamını iade eder; Zarinpal buna yalnızca ödemeden sonraki 30 dakika içinde ve yalnızca
+  sunucunuzun IP adresi Zarinpal panelindeki terminalde tanımlıysa izin verir. `inquiry()` yalnızca bir ödemenin durumunu bildirir: onu asla
   `verify()` yerine kullanmayın.
 
 ##### Kodunuzu başka bir sürücüye hazır tutun
@@ -527,6 +536,8 @@ makbuz (receipt) döndürür.
 
 - Bir özelliği kullanmadan önce `supports()` ile kontrol edin ya da `FeatureNotSupportedException` istisnasını
   yakalayın; böylece o özelliği desteklemeyen bir sürücü akışınızı bozmaz.
+- Bir ödemenin bir kısmını iade etmeden önce `supportsPartialRefunds()` ile kontrol edin: çoğu ödeme geçidi yalnızca
+  tutarın tamamını iade eder.
 - Her ödemenin sürücüsünü, işlem kimliğini ve referans kimliğini saklayın: sürücü hangisi olursa olsun, sonraki bir
   istekte kullanılan özellikler bunlara ihtiyaç duyar.
 - Kararlarınızı ayrıntılara göre değil, `Inquiry::getStatus()` ve `PaymentStatus` değerlerine göre verin: ayrıntılar
@@ -798,6 +809,8 @@ Bir [isteğe bağlı özelliği](#optional-features) sunmak için sürücünüzd
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
 class MyDriver extends Driver implements Inquirable, Refundable
@@ -806,8 +819,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function inquiry(): Inquiry
     {
-        // Throws an InvalidPaymentException when the invoice has no transaction id.
-        $transactionId = $this->requireTransactionId();
+        $transactionId = $this->invoice->getTransactionId();
+
+        if ($transactionId === null || $transactionId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         // Ask the gateway for the state of the payment.
         ...
@@ -817,14 +833,20 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        // Throws an InvalidPaymentException when the invoice has no reference id.
-        $referenceId = $this->requireReferenceId();
+        // Throws an InvalidRefundException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId(InvalidRefundException::class);
         $amount ??= $this->invoice->getAmount();
 
-        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        // Ask the gateway to refund the amount, and throw an InvalidRefundException when it refuses.
         ...
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
+    }
+
+    public static function supportsPartialRefunds(): bool
+    {
+        // The gateway refunds any amount, so refund() takes a part of the payment too.
+        return true;
     }
 }
 ```
@@ -835,6 +857,11 @@ lütfen bir issue açın; böylece her sürücü için kullanılabilecek bir öz
 
 Ödeme geçidiniz sipariş kimliği olarak yalnızca sayı kabul ediyorsa, faturanın uuid'si yerine `$this->numericUuid()`
 gönderin. Faturanın uuid'sini ise asla değiştirmeyin: onu veren uygulama bu değeri geri bekler.
+
+`refund()` içindeki her başarısızlık için bir `InvalidRefundException` fırlatın. `requireReferenceId()`,
+fırlatacağı istisnanın sınıfını alır; varsayılanı `InvalidPaymentException`'dır. Ödeme
+geçidiniz bir ödemenin yalnızca tamamını iade edebiliyorsa, `supportsPartialRefunds()` metodundan `false` döndürün ve
+`refund()` içinde önce `$this->requireWholeRefund($amount)` çağırın: bu metot, hiçbir istek gönderilmeden başka bir tutar için `InvalidRefundException` fırlatır.
 
 <a name="events"></a>
 #### Olaylar:

@@ -15,6 +15,11 @@ use Shetabit\Multipay\Tests\Drivers\FeatureDriver;
 
 class FeatureTest extends TestCase
 {
+    /**
+     * The methods a contract has beside the one that runs its feature.
+     */
+    private const array OTHER_METHODS = ['refund' => ['supportsPartialRefunds']];
+
     #[DataProvider('features')]
     public function testEachFeatureHasASmallContract(Feature $feature): void
     {
@@ -23,7 +28,7 @@ class FeatureTest extends TestCase
         $this->assertTrue($contract->isInterface());
         $this->assertSame([], $contract->getInterfaceNames());
         $this->assertSame(
-            [$feature->value],
+            [$feature->value, ...(self::OTHER_METHODS[$feature->value] ?? [])],
             array_map(fn (ReflectionMethod $method) => $method->getName(), $contract->getMethods())
         );
     }

@@ -22,26 +22,32 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - The Daracard and the Digify driver are registered in the driver map of `config/payment.php`, and Digify received the
   configuration section it never had. Both were unreachable before.
 - Optional driver features. A driver offers what its gateway can do beyond purchase, pay and verify by implementing
-  small contracts: `Inquirable`, `EligibilityCheckable`, `Settleable`, `Reversible`, `Cancelable`, `Refundable`,
-  `Deliverable` and `Updatable`. `Payment` runs each feature with a method of the same name (`inquiry()`,
-  `checkEligibility()`, `settle()`, `reverse()`, `cancel()`, `refund()`, `deliver()` and `update()`), and throws
+  small contracts: `Inquirable`, `EligibilityCheckable`, `Settleable`, `Cancelable`, `Refundable` and `Updatable`.
+  `Payment` runs each feature with a method of the same name (`inquiry()`, `checkEligibility()`, `settle()`,
+  `cancel()`, `refund()` and `update()`), and throws
   `FeatureNotSupportedException` for the features the driver does not support. Each feature is a case of the new
   `Shetabit\Multipay\Constants\Feature` enum.
 - `Payment::supports(Feature $feature)` and `Payment::features()`, which tell the features of the driver without
   creating it, so without sending a request to the gateway.
+- `Refundable::supportsPartialRefunds()` and `Payment::supportsPartialRefunds()`, which tell whether the driver can
+  refund a part of a payment. The method is static, so the payment answers from the class of the driver, without
+  creating it. Only Digipay can; the other drivers only give the whole amount back.
 - The `Inquiry` and `Eligibility` results, and the `PaymentStatus` enum: the state of a payment, the same for every
   driver.
 - `Invoice::referenceId()`, `Invoice::getReferenceId()` and `Payment::referenceId()`: the reference id the gateway gave
   the payment when it was verified, which the features need. `Payment::verify()` keeps the reference id of the
   receipt on the invoice. Another transaction id forgets the reference id, so a feature never acts on the reference id
   of another payment.
-- `Driver::requireTransactionId()` and `Driver::requireReferenceId()` for the features of custom drivers.
+- `Driver::requireReferenceId()` and `Driver::requireWholeRefund()` for the features of custom drivers.
+  `requireReferenceId()` takes the class of the exception it throws, `InvalidPaymentException` by default.
+- `InvalidRefundException`, which extends `InvalidPaymentException`: every failure of `refund()` throws it, so a
+  failed refund can be caught on its own.
 - `Driver::numericUuid()`: the uuid of the invoice as a number, for the gateways that only take numbers as order ids.
 - **Nano:** a driver for payments in XNO, the currency of the Nano network. The payer sends the exact amount straight
   to your account, and `verify()` reads the send block from a Nano node you choose, with no API key, private key or
   seed. A read of the node gives up after `timeout` seconds (10 by default), and its connection after
   `connectTimeout` seconds (3). See `src/Drivers/Nano/README.md`.
-- **Zarinpal:** `inquiry()` asks the gateway for the state of a payment, and `reverse()` reverses a successful one, in
+- **Zarinpal:** `inquiry()` asks the gateway for the state of a payment, and `refund()` reverses a successful one, in
   every mode. New settings: `apiInquiryUrl`, `apiReverseUrl`, `sandboxApiInquiryUrl` and
   `sandboxApiReverseUrl`.
 - **TorobPay:** `checkEligibility()`, `settle()` and `update()`, as v1.3.31 of the gateway's documentation describes
@@ -54,12 +60,24 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Changed
 - **Breaking:** PHP 8.4 is now the minimum required version (was PHP 8.0).
+- **Breaking:** two pairs of features of 3.8.0 did the same thing under two names, so each pair became one feature.
+  `Feature::DELIVER` (`Deliverable`, `deliver()`) is now `Feature::SETTLE` (`Settleable`, `settle()`): Digipay's
+  delivery settles its payment the way SnappPay and TorobPay settle theirs. `Feature::REVERSE` (`Reversible`,
+  `reverse()`) is now `Feature::REFUND` (`Refundable`, `refund()`): `refund()` without an amount gives the whole
+  payment back. Asanpardakht, SnappPay, TorobPay and Zarinpal can only give the whole amount back, so their `refund()`
+  throws an `InvalidRefundException` for any other amount before it sends a request. Digipay's `refund()` reverses the
+  purchase when no amount is given, and sends a refund request otherwise: a refund request of the whole payment needs
+  its amount now.
 - The package was modernized for PHP 8.4. Every parameter, return value and property of `src/` declares a type now
   (365 parameters, 466 return values and 103 properties, none left untyped), promoted constructor properties and
   `readonly` are used where a value never changes, methods that only ever throw are typed `never`,
   `new Foo()->bar()` replaces `(new Foo())->bar()` and `array_find()` replaces a hand written search loop.
   Nullable types are spelled `T|null` instead of `?T`, so that they read like every other union in the package, and
   class names are imported with `use` instead of being written out in full inside the code.
+- **Breaking:** `PaymentStatus::REVERSED` of 3.8.0 is merged into `PaymentStatus::REFUNDED`, as `Feature::REVERSE` is
+  into `Feature::REFUND`: an inquiry reports `REFUNDED` whenever the money of the payment, or a part of it, went back
+  to the payer, before its settlement or after it. Bajet, SnappPay and Zarinpal report their reversed payments as
+  `REFUNDED` now.
 - **Breaking:** `DriverInterface::purchase()` and `Driver::purchase()` declare `string|int|null`, and
   `DriverInterface::amount()` / `detail()` declare `static`. A custom driver has to declare compatible types, and the
   driver example of the readme files shows them.
@@ -86,24 +104,24 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   deprecations.
 - **Breaking:** the gateway specific public methods of the drivers became optional features, so that an application
   can switch to another driver:
-  - SnappPay: `eligible()` is `checkEligibility()`, `status()` is `inquiry()` and `revert()` is `reverse()`.
-    `settle()`, `reverse()`, `cancel()` and `update()` return a receipt.
-  - TorobPay: `revert(string $paymentToken)` is `reverse()`, `status(string $paymentToken)` is `inquiry()` and
+  - SnappPay: `eligible()` is `checkEligibility()`, `status()` is `inquiry()` and `revert()` is `refund()`.
+    `settle()`, `refund()`, `cancel()` and `update()` return a receipt.
+  - TorobPay: `revert(string $paymentToken)` is `refund()`, `status(string $paymentToken)` is `inquiry()` and
     `cancel(string $paymentToken)` is `cancel()`. They read the payment token from the transaction id of the invoice,
     return a receipt or an `Inquiry`, and throw `InvalidPaymentException` instead of returning `false` or `'UNKNOWN'`.
     The `Inquiry` maps the statuses of the documentation: `PENDING` to `PaymentStatus::PENDING`, `VERIFY` to
     `VERIFIED`, `SETTLE` to `SETTLED` and `REVERT` to `FAILED`, because TorobPay reports a failed, a reverted and a
     canceled order alike. Any other status is `UNKNOWN`.
-  - Digipay: `refundTransaction()` is `refund(int|float|null $amount = null)`. `reverse()`, `refund()` and `deliver()`
+  - Digipay: `refundTransaction()` is `refund(int|float|null $amount = null)`. `refund()` and `settle()`
     read the tracking code from the reference id of the invoice instead of the `trackingCode` and `saleTrackingCode`
     details, and return a receipt.
-  - Asanpardakht: `reverse()` and `cancel()` read the `payGateTranID` from the reference id of the invoice, and
+  - Asanpardakht: `refund()` and `cancel()` read the `payGateTranID` from the reference id of the invoice, and
     return a receipt.
   - Bajet: `inquiry()` returns an `Inquiry`, with the answer of the gateway in its details.
   - Xendit: `fetchInvoice()` is `inquiry()`.
 
   The features throw `InvalidPaymentException` when the gateway refuses them or can not be reached, also where they
-  threw `PurchaseFailedException` before.
+  threw `PurchaseFailedException` before. `refund()` throws `InvalidRefundException`, which extends it.
 - **Bajet:** the mobile number is optional when an order is created.
 - **Bajet:** every operation authenticates on its own and keeps no token in the driver, so a driver shared by an event
   loop holds no state between requests. A `401` gets a new token and the request is sent once more; a `403` is not
@@ -138,6 +156,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   `getJwtToken()` take the class of that exception.
 
 ### Removed
+- **Breaking:** `Driver::requireTransactionId()` of 3.8.0. Each driver checks the transaction id of the invoice where it
+  uses it, and throws the exception of that operation when the id is missing.
 - **Breaking:** the `Payment::$callbackUrl` property, which nothing ever wrote to. The `callbackUrl()` method keeps the
   url in the settings of the driver, so the "use custom callbackUrl if exists" branch it fed in
   `getFreshDriverInstance()` could never run and went with it.
@@ -177,6 +197,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   no longer sends the `transactionId` of the callback as the payment token when the invoice has no transaction id:
   that is the id the shop gave the purchase (the uuid of the invoice), which the gateway does not take.
 - **Xendit:** a failed request for the invoice throws `InvalidPaymentException`; the exception of Guzzle escaped before.
+- **Xendit:** `verify()` refused an invoice that Xendit had settled already, with "Invoice not paid. Status: SETTLED".
+  An invoice is `PAID` until its money reaches the balance of the merchant and `SETTLED` after: both verify now.
 - **Digipay:** `getRefundConfig()` read the HTTP response as an array, and always failed.
 - **Digipay:** `reverse()`, `refund()`, `deliver()` and `getRefundConfig()` fail when the `result.status` of the
   answer is not 0, which is how Digipay refuses a request. They read a `result.code` that Digipay does not send, so a

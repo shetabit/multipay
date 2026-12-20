@@ -27,7 +27,7 @@ class DriverFeaturesTest extends TestCase
 
         foreach (Feature::cases() as $feature) {
             if ($feature->isSupportedBy($driver)) {
-                $allowed[] = $feature->value;
+                $allowed = [...$allowed, ...$this->publicMethodsOf($feature->contract())];
             }
         }
 
@@ -79,28 +79,46 @@ class DriverFeaturesTest extends TestCase
     public static function featuresOfTheDrivers(): array
     {
         return [
-            'asanpardakht' => ['asanpardakht', [Feature::REVERSE, Feature::CANCEL]],
+            'asanpardakht' => ['asanpardakht', [Feature::CANCEL, Feature::REFUND]],
             'bajet' => ['bajet', [Feature::INQUIRY]],
-            'digipay' => ['digipay', [Feature::REVERSE, Feature::REFUND, Feature::DELIVER]],
+            'digipay' => ['digipay', [Feature::SETTLE, Feature::REFUND]],
             'snapppay' => ['snapppay', [
                 Feature::INQUIRY,
                 Feature::CHECK_ELIGIBILITY,
                 Feature::SETTLE,
-                Feature::REVERSE,
                 Feature::CANCEL,
+                Feature::REFUND,
                 Feature::UPDATE,
             ]],
             'torobpay' => ['torobpay', [
                 Feature::INQUIRY,
                 Feature::CHECK_ELIGIBILITY,
                 Feature::SETTLE,
-                Feature::REVERSE,
                 Feature::CANCEL,
+                Feature::REFUND,
                 Feature::UPDATE,
             ]],
             'xendit' => ['xendit', [Feature::INQUIRY]],
-            'zarinpal' => ['zarinpal', [Feature::INQUIRY, Feature::REVERSE]],
+            'zarinpal' => ['zarinpal', [Feature::INQUIRY, Feature::REFUND]],
             'local' => ['local', []],
+        ];
+    }
+
+    #[DataProvider('partialRefundsOfTheDrivers')]
+    public function testThePaymentKnowsWhetherADriverRefundsAPartOfAPayment(string $driver, bool $supported): void
+    {
+        $this->assertSame($supported, new Payment($this->config())->via($driver)->supportsPartialRefunds());
+    }
+
+    public static function partialRefundsOfTheDrivers(): array
+    {
+        return [
+            'asanpardakht' => ['asanpardakht', false],
+            'digipay' => ['digipay', true],
+            'snapppay' => ['snapppay', false],
+            'torobpay' => ['torobpay', false],
+            'zarinpal' => ['zarinpal', false],
+            'a driver without refunds' => ['bajet', false],
         ];
     }
 

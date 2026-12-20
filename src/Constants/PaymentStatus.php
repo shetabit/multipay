@@ -28,17 +28,12 @@ enum PaymentStatus: string
     case SETTLED = 'settled';
 
     /**
-     * The payment was reversed, and its money went back to the payer.
-     */
-    case REVERSED = 'reversed';
-
-    /**
      * The payment was canceled as a whole.
      */
     case CANCELED = 'canceled';
 
     /**
-     * The money, or a part of it, went back to the payer after the payment was settled.
+     * The money of the payment, or a part of it, went back to the payer, before its settlement or after it.
      */
     case REFUNDED = 'refunded';
 

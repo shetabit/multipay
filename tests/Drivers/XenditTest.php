@@ -283,6 +283,16 @@ class XenditTest extends DriverTestCase
         $driver->amount(100000)->verify();
     }
 
+    public function testVerifyAcceptsAnInvoiceThatIsSettledAlready(): void
+    {
+        $driver = $this->driver([], (new Invoice)->transactionId('invoice-1'));
+        $this->fakeHttp($driver, [
+            $this->jsonResponse(['id' => 'invoice-1', 'status' => 'SETTLED', 'amount' => 100000]),
+        ]);
+
+        $this->assertSame('invoice-1', $driver->amount(100000)->verify()->getReferenceId());
+    }
+
     public function testVerifyFailsWhenTheAmountDoesNotMatchTheInvoice(): void
     {
         $driver = $this->driver([], (new Invoice)->transactionId('invoice-1'));

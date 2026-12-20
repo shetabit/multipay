@@ -354,7 +354,7 @@ class BajetTest extends DriverTestCase
             'pending' => ['PEND', PaymentStatus::PENDING],
             'paid' => ['SUCCESS', PaymentStatus::PAID],
             'verified' => ['VERIFIED', PaymentStatus::SETTLED],
-            'reversed' => ['REVERSE', PaymentStatus::REVERSED],
+            'reversed' => ['REVERSE', PaymentStatus::REFUNDED],
             'refunded' => ['REFUND', PaymentStatus::REFUNDED],
             'failed' => ['FAILED', PaymentStatus::FAILED],
             'unknown' => ['SOMETHING-NEW', PaymentStatus::UNKNOWN],

@@ -7,6 +7,7 @@ use Shetabit\Multipay\Constants\Feature;
 use Shetabit\Multipay\Exceptions\FeatureNotSupportedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Tests\Drivers\ExplodingDriver;
+use Shetabit\Multipay\Tests\Drivers\ExplodingFeatureDriver;
 use Shetabit\Multipay\Tests\Drivers\FeatureDriver;
 use Shetabit\Multipay\Tests\Mocks\MockPaymentManager;
 
@@ -75,6 +76,17 @@ class PaymentFeaturesTest extends TestCase
         return $features;
     }
 
+    public function testItTellsWhetherTheDriverSupportsPartialRefunds(): void
+    {
+        $this->assertTrue($this->manager()->via('feature')->supportsPartialRefunds());
+        $this->assertFalse($this->manager()->via('bar')->supportsPartialRefunds());
+    }
+
+    public function testItTellsWhetherTheDriverSupportsPartialRefundsWithoutCreatingTheDriver(): void
+    {
+        $this->assertTrue($this->manager()->via('exploding-feature')->supportsPartialRefunds());
+    }
+
     public function testItRefundsTheGivenAmount(): void
     {
         $payment = $this->manager()->via('feature');
@@ -106,7 +118,7 @@ class PaymentFeaturesTest extends TestCase
         $payment->verify();
 
         $this->assertSame(FeatureDriver::REFERENCE_ID, $payment->getInvoice()->getReferenceId());
-        $this->assertSame(FeatureDriver::REFERENCE_ID, $payment->reverse()->getDetail('referenceId'));
+        $this->assertSame(FeatureDriver::REFERENCE_ID, $payment->refund()->getDetail('referenceId'));
     }
 
     public function testTheReferenceIdCanBeSetThroughThePayment(): void
@@ -122,7 +134,7 @@ class PaymentFeaturesTest extends TestCase
         $payment = $this->manager()->via('bar');
         $payment->purchase((new Invoice)->amount(1000));
 
-        $receipt = $payment->via('feature')->reverse();
+        $receipt = $payment->via('feature')->refund();
 
         $this->assertSame(FeatureDriver::DRIVER_NAME, $receipt->getDriver());
     }
@@ -144,7 +156,7 @@ class PaymentFeaturesTest extends TestCase
         $payment = $this->manager()->via('feature')->transactionId('transaction-1');
         $payment->verify();
 
-        $receipt = $payment->transactionId('transaction-2')->reverse();
+        $receipt = $payment->transactionId('transaction-2')->refund();
 
         $this->assertSame('transaction-2', $receipt->getDetail('transactionId'));
         $this->assertNull($receipt->getDetail('referenceId'));
@@ -158,6 +170,8 @@ class PaymentFeaturesTest extends TestCase
         $config['drivers']['feature'] = ['callbackUrl' => '/callback'];
         $config['map']['exploding'] = ExplodingDriver::class;
         $config['drivers']['exploding'] = ['callbackUrl' => '/callback'];
+        $config['map']['exploding-feature'] = ExplodingFeatureDriver::class;
+        $config['drivers']['exploding-feature'] = ['callbackUrl' => '/callback'];
 
         return new MockPaymentManager($config);
     }

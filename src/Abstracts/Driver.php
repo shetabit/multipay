@@ -6,6 +6,7 @@ use Shetabit\Multipay\Constants\IranCurrency;
 use Shetabit\Multipay\Contracts\DriverInterface;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
 
@@ -80,35 +81,35 @@ abstract class Driver implements DriverInterface
     }
 
     /**
-     * Retrieve the transaction id the gateway gave the purchase of the invoice.
+     * Retrieve the reference id the gateway gave the payment when it was verified.
+     *
+     * @param class-string<InvalidPaymentException> $exception thrown when the invoice has no reference id
      *
      * @throws InvalidPaymentException
      */
-    protected function requireTransactionId() : string|int
+    protected function requireReferenceId(string $exception = InvalidPaymentException::class) : string|int
     {
-        $id = $this->invoice->getTransactionId();
+        $id = $this->invoice->getReferenceId();
 
         if ($id === null || $id === '') {
-            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+            throw new $exception('The reference id of the payment is missing.');
         }
 
         return $id;
     }
 
     /**
-     * Retrieve the reference id the gateway gave the payment when it was verified.
+     * Refuse to refund a part of the payment, for the drivers that do not support partial refunds.
      *
-     * @throws InvalidPaymentException
+     * @param int|float|null $amount in the currency of the invoice; the whole amount when null
+     *
+     * @throws InvalidRefundException
      */
-    protected function requireReferenceId() : string|int
+    protected function requireWholeRefund(int|float|null $amount) : void
     {
-        $id = $this->invoice->getReferenceId();
-
-        if ($id === null || $id === '') {
-            throw new InvalidPaymentException('The reference id of the payment is missing.');
+        if ($amount !== null && (float) $amount !== (float) $this->invoice->getAmount()) {
+            throw new InvalidRefundException('The gateway can only refund the whole amount of the payment.');
         }
-
-        return $id;
     }
 
     /**

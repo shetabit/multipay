@@ -5,12 +5,10 @@ namespace Shetabit\Multipay\Tests\Drivers;
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Cancelable;
-use Shetabit\Multipay\Contracts\Deliverable;
 use Shetabit\Multipay\Contracts\EligibilityCheckable;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Contracts\Refundable;
-use Shetabit\Multipay\Contracts\Reversible;
 use Shetabit\Multipay\Contracts\Settleable;
 use Shetabit\Multipay\Contracts\Updatable;
 use Shetabit\Multipay\Eligibility;
@@ -27,10 +25,8 @@ class FeatureDriver extends Driver implements
     Inquirable,
     EligibilityCheckable,
     Settleable,
-    Reversible,
     Cancelable,
     Refundable,
-    Deliverable,
     Updatable
 {
     public const DRIVER_NAME = 'feature';
@@ -75,11 +71,6 @@ class FeatureDriver extends Driver implements
         return $this->receipt('settle');
     }
 
-    public function reverse() : ReceiptInterface
-    {
-        return $this->receipt('reverse');
-    }
-
     public function cancel() : ReceiptInterface
     {
         return $this->receipt('cancel');
@@ -90,9 +81,9 @@ class FeatureDriver extends Driver implements
         return $this->receipt('refund')->detail('amount', $amount);
     }
 
-    public function deliver() : ReceiptInterface
+    public static function supportsPartialRefunds() : bool
     {
-        return $this->receipt('deliver');
+        return true;
     }
 
     public function update() : ReceiptInterface

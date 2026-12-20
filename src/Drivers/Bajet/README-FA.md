@@ -210,7 +210,7 @@ $finalStatus = $inquiry->getDetail('finalStatus'); // پاسخ باجت، بدو
 
 </div>
 
-وضعیت استعلام از `finalStatus` باجت گرفته می‌شود: `INIT` و `PEND` به `PENDING`، `SUCCESS` به `PAID`، `VERIFIED` به `SETTLED`، `REVERSE` به `REVERSED`، `REFUND` به `REFUNDED`، `FAILED` به `FAILED` و هر مقدار دیگر به `UNKNOWN`.
+وضعیت استعلام از `finalStatus` باجت گرفته می‌شود: `INIT` و `PEND` به `PENDING`، `SUCCESS` به `PAID`، `VERIFIED` به `SETTLED`، `REVERSE` و `REFUND` به `REFUNDED`، `FAILED` به `FAILED` و هر مقدار دیگر به `UNKNOWN`.
 
 `inquiry()` وضعیت را می‌خواند و جایگزین تأیید نهایی نیست. بعد از timeout ممکن است درخواست در سمت درگاه اجرا شده باشد؛ پیش از تکرار عملیات، وضعیت را بررسی کنید. اگر هنگام ایجاد سفارش هنوز `referenceId` دریافت نشده، پیگیری را با شناسه سفارش محلی و پشتیبانی باجت انجام دهید.
 

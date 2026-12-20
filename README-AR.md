@@ -411,18 +411,16 @@ try {
 <a name="optional-features"></a>
 #### الميزات الاختيارية
 
-إلى جانب إنشاء طلب الدفع والدفع والتحقق منه، تستطيع بعض البوابات القيام بالمزيد: الاستعلام عن الدفعة، أو عكسها، أو استرداد مبلغها، وغير ذلك.
+إلى جانب إنشاء طلب الدفع والدفع والتحقق منه، تستطيع بعض البوابات القيام بالمزيد: الاستعلام عن الدفعة، أو تسويتها، أو استرداد مبلغها، وغير ذلك.
 هذه هي الميزات الاختيارية (optional features) للمشغّلات. كل ميزة عبارة عن حالة (case) في التعداد (enum) `Shetabit\Multipay\Constants\Feature`، وعقد (contract) صغير في `Shetabit\Multipay\Contracts` يُطبّقه المشغّل، ودالة في `Payment` تحمل الاسم نفسه.
 
 | الميزة | دالة `Payment` | العقد | ما تفعله | المشغّلات |
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | تسأل البوابة عن حالة الدفعة دون أن تُغيّرها. | bajet، snapppay، torobpay، xendit، zarinpal |
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | تسأل البوابة، قبل إنشاء طلب الدفع، عمّا إذا كان بالإمكان دفع مبلغ الفاتورة من خلالها. | snapppay، torobpay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | تُسوّي دفعةً تم التحقق منها، وذلك في البوابات التي لا تُتمّ الدفع من دون تسوية. | snapppay، torobpay |
-| `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | تعكس دفعةً تم التحقق منها: يُعاد كامل مبلغها إلى الدافع. تسمح معظم البوابات بذلك فقط إلى أن تُسوّي الدفعة. | asanpardakht، digipay، snapppay، torobpay، zarinpal |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | تُسوّي دفعةً تم التحقق منها، وذلك في البوابات التي لا تُتمّ الدفع من دون تسوية، مثلًا بعد تسليم بضائعها. | digipay، snapppay، torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | تُلغي الدفعة بالكامل. | asanpardakht، snapppay، torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | تردّ إلى الدافع المبلغ المُحدَّد من دفعة مُسوّاة، أو كامل مبلغها إذا لم يُحدَّد أي مبلغ. | digipay |
-| `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | تُبلغ البوابة بأن البضائع الخاصة بالدفعة قد سُلِّمت. | digipay |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | تردّ إلى الدافع المبلغ المُحدَّد من دفعة، أو كامل مبلغها إذا لم يُحدَّد أي مبلغ. والبوابة التي لا تردّ إلا كامل المبلغ ترفض أي مبلغ آخر: وتُبيّن `supportsPartialRefunds()` ما إذا كان المشغّل يستطيع ردّ جزء منه. | asanpardakht، digipay، snapppay، torobpay، zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | تُرسل إلى البوابة الطلبَ المُعدَّل لدفعة مُسوّاة، مثلًا بعد أن يُعيد الدافع أحد المنتجات. | snapppay، torobpay |
 
 ##### تحقّق من دعم الميزة قبل استخدامها
@@ -446,14 +444,17 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 }
 
 // Or list the features of a driver.
-$features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature::REFUND, Feature::DELIVER]
+$features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
+
+// And whether it can refund a part of a payment.
+$partialRefunds = $payment->via('digipay')->supportsPartialRefunds(); // true
 ```
 
 <div dir="rtl">
 
-تكتفي `supports()` و`features()` بفحص كلاس المشغّل: فهما لا تُنشئان المشغّل، ولذلك لا ترسلان أي طلب إلى البوابة على الإطلاق.
+تكتفي `supports()` و`features()` و`supportsPartialRefunds()` بفحص كلاس المشغّل: فهي لا تُنشئ المشغّل، ولذلك لا ترسل أي طلب إلى البوابة على الإطلاق.
 
-يؤدي استخدام ميزة لا يدعمها المشغّل إلى إطلاق الاستثناء `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (وهو من نوع `BadMethodCallException`) قبل إرسال أي شيء إلى البوابة. وعندما ترفض البوابة الميزة، تُطلق الدالة استثناء `InvalidPaymentException` يحمل رسالة البوابة.
+يؤدي استخدام ميزة لا يدعمها المشغّل إلى إطلاق الاستثناء `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (وهو من نوع `BadMethodCallException`) قبل إرسال أي شيء إلى البوابة. وعندما ترفض البوابة الميزة، تُطلق الدالة استثناء `InvalidPaymentException` يحمل رسالة البوابة. وتُطلق كل حالات فشل `refund()` الاستثناء `InvalidRefundException`، وهو يرث من `InvalidPaymentException`، لذا يمكنك التقاط فشل الاسترداد وحده.
 
 ##### استخدام ميزة
 
@@ -470,15 +471,15 @@ $features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature:
 
 ```php
 use Shetabit\Multipay\Constants\Feature;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 // In the callback, right after the verification.
 $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
 
 // Store $receipt->getReferenceId() with the transaction id of the order.
 
-if ($orderCanNotBeShipped && $payment->supports(Feature::REVERSE)) {
-    $payment->reverse();
+if ($orderCanNotBeShipped && $payment->supports(Feature::REFUND)) {
+    $payment->refund();
 }
 
 // Later, in another request: give 300 of the 1000 back.
@@ -488,10 +489,10 @@ $payment->via($order->driver)
     ->transactionId($order->transactionId)
     ->referenceId($order->referenceId);
 
-if ($payment->supports(Feature::REFUND)) {
+if ($payment->supportsPartialRefunds()) {
     try {
         $receipt = $payment->refund(300);
-    } catch (InvalidPaymentException $exception) {
+    } catch (InvalidRefundException $exception) {
         echo $exception->getMessage();
     }
 }
@@ -500,10 +501,11 @@ if ($payment->supports(Feature::REFUND)) {
 <div dir="rtl">
 
 تُعيد `inquiry()` كائنًا من نوع `Inquiry`. وتُعطي دالته `getStatus()` حالةً من التعداد `Shetabit\Multipay\Constants\PaymentStatus`،
-وهي موحّدة لجميع المشغّلات: `PENDING`، `PAID`، `VERIFIED`، `SETTLED`، `REVERSED`، `CANCELED`، `REFUNDED`،
+وهي موحّدة لجميع المشغّلات: `PENDING`، `PAID`، `VERIFIED`، `SETTLED`، `CANCELED`، `REFUNDED`،
 `FAILED` أو `UNKNOWN`. أما تفاصيله فتحتوي على ردّ البوابة كما هو.
 الدفعة ذات الحالة `VERIFIED` ما زالت تنتظر `settle()`. أما الدفعة ذات الحالة `SETTLED` فقد اكتملت: البوابة التي لا
 تسوية فيها تُبلغ عن الدفعة التي تم التحقق منها بالحالة `SETTLED`.
+والدفعة ذات الحالة `REFUNDED` رُدّ مبلغها أو جزء منه إلى الدافع، قبل تسويتها أو بعدها.
 
 </div>
 
@@ -528,8 +530,8 @@ if ($payment->supports(Feature::INQUIRY)) {
 
 ##### ملاحظات حول المشغّلات
 
-- **asanpardakht**: تُسوّي `verify()` الدفعة بنفسها. وتستخدم `reverse()` و`cancel()` الرقم المرجعي، وهو قيمة
-  `payGateTranID` لدى البوابة.
+- **asanpardakht**: تُسوّي `verify()` الدفعة بنفسها. وتستخدم `refund()` و`cancel()` الرقم المرجعي، وهو قيمة
+  `payGateTranID` لدى البوابة. وتعكس `refund()` الدفعة كاملةً، لذا لا تقبل أي مبلغ آخر.
 - **bajet**: تستخدم `inquiry()` مُعرّف المعاملة، ولا تُسوّي الدفعة.
 - **digipay**: يحتاج إنشاء طلب الدفع إلى رقم الهاتف المحمول للدافع ضمن التفاصيل `phone` أو `cellphone` أو `mobile`.
   وتُحدِّد القيمة `providerId` ضمن التفاصيل قيمة providerId لعملية الشراء، وبدونها يُستخدم المُعرّف الفريد للفاتورة (uuid).
@@ -538,23 +540,24 @@ if ($payment->supports(Feature::INQUIRY)) {
   لذا تعكس Digipay دفعته بعد 3 دقائق، كما يُطلق الرد بمبلغ آخر استثناءً أيضًا، مع أن Digipay قد تحققت من تلك الدفعة
   ويجب عندئذٍ استرداد مبلغها. تستخدم الميزات الرقم المرجعي (رمز التتبّع)، وتحتاج إلى القيمة `type` ضمن
   التفاصيل، وهي نوع التذكرة (ticket) الذي ترسله البوابة إلى رابط callback الخاص بك: `$payment->detail('type', $type)`.
-  ترسل `reverse()` القيمة `providerId` من التفاصيل، أو مُعرّف المعاملة إذا لم تكن هذه القيمة ضمن التفاصيل. وتحتاج
-  `refund()` إلى القيمة `providerId` ضمن التفاصيل، وهي مُعرّف خاص بعملية الاسترداد نفسها، لا قيمة providerId لعملية الشراء.
-  وتحتاج `deliver()` أيضًا إلى القيم `invoiceNumber` و`deliveryDate` و`products` ضمن التفاصيل، ولا تعمل إلا مع التذاكر
-  من النوعين 5 و13. وتكون `deliveryDate` كائنًا من نوع `DateTimeInterface`، أو تاريخًا بالصيغة `Y-m-d` يأخذ وقت الطلب؛
+  تعكس `refund()` من دون مبلغ عملية الشراء، فتردّ كامل مبلغها، وترسل القيمة `providerId` من التفاصيل، أو مُعرّف المعاملة
+  إذا لم تكن هذه القيمة ضمن التفاصيل. وترسل `refund()` مع مبلغ طلب استرداد لذلك المبلغ، وتحتاج إلى القيمة `providerId` ضمن
+  التفاصيل، وهي مُعرّف خاص بعملية الاسترداد نفسها، لا قيمة providerId لعملية الشراء. وتُبلغ `settle()` شركة Digipay بأن
+  البضائع قد سُلِّمت: وتحتاج أيضًا إلى القيم `invoiceNumber` و`deliveryDate` و`products` ضمن التفاصيل، ولا تعمل إلا مع
+  التذاكر من النوعين 5 و13. وتكون `deliveryDate` كائنًا من نوع `DateTimeInterface`، أو تاريخًا بالصيغة `Y-m-d` يأخذ وقت الطلب؛
   وتتلقاها Digipay بالميلي ثانية منذ Epoch.
-- **snapppay**: قم بتسوية الدفعة بعد التحقق منها؛ وقبل التسوية يمكن عكسها. ترسل `update()` مبلغ الفاتورة وقيمة
+- **snapppay**: قم بتسوية الدفعة بعد التحقق منها؛ وقبل التسوية تردّ `refund()` كامل مبلغها. ترسل `update()` مبلغ الفاتورة وقيمة
   `cartList` من تفاصيلها، كما يحدث عند إنشاء طلب الدفع، بالإضافة إلى القيمتين الاختياريتين `discountAmount`
   و`externalSourceAmount` من التفاصيل.
-- **torobpay**: تستخدم الميزات مُعرّف المعاملة. لا تعمل `reverse()` إلا قبل التحقق؛ وبعد ذلك ألغِ الدفعة باستخدام
+- **torobpay**: تستخدم الميزات مُعرّف المعاملة. تردّ `refund()` كامل المبلغ، ولا تعمل إلا قبل التحقق؛ وبعد ذلك ألغِ الدفعة باستخدام
   `cancel()`. لا تستطيع `update()` إلا تخفيض المبلغ، ولا تقبل طلبًا عليه خصم: ترسل مبلغ الفاتورة وقيمة `cartItems` من
   تفاصيلها، كما يحدث عند إنشاء طلب الدفع. يحتاج إنشاء طلب الدفع إلى المفاتيح `address`، `postalCode`،
   `customer_full_name`، `city`، `province` و`registration_phone_number` في قيمة `optionalField` من التفاصيل، والتي
   تقبل أيضًا المفتاحين الاختياريين `discountAmount` و`externalSourceAmount`. وتُبلغ `inquiry()` عن الحالة `REVERT` في
   TorobPay بوصفها `PaymentStatus::FAILED`، لأن TorobPay تُبلغ عن الطلب الفاشل والمعكوس والملغى بالحالة نفسها.
 - **xendit**: تستخدم الميزات مُعرّف المعاملة.
-- **zarinpal**: تستخدم `inquiry()` و`reverse()` مُعرّف المعاملة (قيمة authority الخاصة بالدفعة)، في جميع الأوضاع.
-  ولا تعكس Zarinpal الدفعة إلا خلال 30 دقيقة من إجرائها، وبشرط أن يكون عنوان IP الخاص بخادمك مُعيَّنًا على الطرفية
+- **zarinpal**: تستخدم `inquiry()` و`refund()` مُعرّف المعاملة (قيمة authority الخاصة بالدفعة)، في جميع الأوضاع.
+  وتردّ `refund()` كامل المبلغ، ولا تسمح Zarinpal بذلك إلا خلال 30 دقيقة من إجراء الدفعة، وبشرط أن يكون عنوان IP الخاص بخادمك مُعيَّنًا على الطرفية
   (terminal) في لوحة تحكم Zarinpal. تكتفي `inquiry()` بالإبلاغ عن حالة الدفعة: لا تستخدمها أبدًا بدلًا
   من `verify()`.
 
@@ -564,6 +567,7 @@ if ($payment->supports(Feature::INQUIRY)) {
 
 - تحقّق عبر `supports()` قبل استخدام أي ميزة، أو التقط الاستثناء `FeatureNotSupportedException`، حتى لا يُعطّل
   مشغّلٌ لا يدعم الميزة سيرَ العمل لديك.
+- تحقّق عبر `supportsPartialRefunds()` قبل ردّ جزء من دفعة: فمعظم البوابات لا تردّ إلا كامل المبلغ.
 - احفظ المشغّل ومُعرّف المعاملة والرقم المرجعي لكل دفعة: فالميزات التي تستدعيها في طلب لاحق تحتاج إليها، أيًّا كان
   المشغّل.
 - اعتمد في قراراتك على `Inquiry::getStatus()` وحالات `PaymentStatus`، لا على التفاصيل: فالتفاصيل تختلف من بوابة
@@ -873,6 +877,8 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
 class MyDriver extends Driver implements Inquirable, Refundable
@@ -881,8 +887,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function inquiry(): Inquiry
     {
-        // Throws an InvalidPaymentException when the invoice has no transaction id.
-        $transactionId = $this->requireTransactionId();
+        $transactionId = $this->invoice->getTransactionId();
+
+        if ($transactionId === null || $transactionId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         // Ask the gateway for the state of the payment.
         ...
@@ -892,14 +901,20 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        // Throws an InvalidPaymentException when the invoice has no reference id.
-        $referenceId = $this->requireReferenceId();
+        // Throws an InvalidRefundException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId(InvalidRefundException::class);
         $amount ??= $this->invoice->getAmount();
 
-        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        // Ask the gateway to refund the amount, and throw an InvalidRefundException when it refuses.
         ...
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
+    }
+
+    public static function supportsPartialRefunds(): bool
+    {
+        // The gateway refunds any amount, so refund() takes a part of the payment too.
+        return true;
     }
 }
 ```
@@ -912,6 +927,10 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
 إذا كانت بوابتك لا تقبل إلا رقمًا كمُعرّف للطلب، فأرسل `$this->numericUuid()` بدلًا من المُعرّف الفريد للفاتورة (uuid).
 ولا تُغيّر المُعرّف الفريد أبدًا: فالتطبيق الذي عيّنه يحتاج إلى استعادته.
+
+أطلِق الاستثناء `InvalidRefundException` عند كل فشل في `refund()`. وتأخذ `requireReferenceId()` صنف
+الاستثناء الذي تُطلقه، وهو `InvalidPaymentException` افتراضيًا. إذا كانت بوابتك لا تردّ إلا كامل مبلغ الدفعة، فأعِد `false` من
+`supportsPartialRefunds()` واستدعِ `$this->requireWholeRefund($amount)` أولًا في `refund()`: فهي تُطلق `InvalidRefundException` لأي مبلغ آخر قبل إرسال أي طلب.
 
 <a name="events"></a>
 #### الأحداث:

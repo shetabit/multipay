@@ -119,9 +119,8 @@ $finalStatus = $inquiry->getDetail('finalStatus'); // The answer of Bajet, as it
 ```
 
 The status of the inquiry maps the `finalStatus` of Bajet: `INIT` and `PEND` to
-`PENDING`, `SUCCESS` to `PAID`, `VERIFIED` to `SETTLED`, `REVERSE` to
-`REVERSED`, `REFUND` to `REFUNDED`, `FAILED` to `FAILED`, and anything else to
-`UNKNOWN`.
+`PENDING`, `SUCCESS` to `PAID`, `VERIFIED` to `SETTLED`, `REVERSE` and
+`REFUND` to `REFUNDED`, `FAILED` to `FAILED`, and anything else to `UNKNOWN`.
 
 Inquiry reads status and does not settle a payment. After an ambiguous timeout,
 reconcile using the stored reference before retrying. The driver does not

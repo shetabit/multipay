@@ -8,6 +8,8 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use ReflectionMethod;
 use Shetabit\Multipay\Constants\IranCurrency;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\RedirectionForm;
 use Shetabit\Multipay\Tests\Drivers\BarDriver;
@@ -175,6 +177,70 @@ class DriverTest extends TestCase
                 $source->getFilename() . ' must keep the uuid of the invoice; numericUuid() gives it as a number.'
             );
         }
+    }
+
+    #[DataProvider('wholeRefunds')]
+    public function testARefundOfTheWholePaymentIsAccepted(int|float|null $amount): void
+    {
+        $this->requireWholeRefund($amount, (new Invoice)->amount(1000));
+
+        $this->addToAssertionCount(1);
+    }
+
+    public static function wholeRefunds(): array
+    {
+        return [
+            'no amount' => [null],
+            'the amount of the invoice' => [1000],
+            'the amount of the invoice as a float' => [1000.0],
+        ];
+    }
+
+    public function testARefundOfAPartOfThePaymentIsRefused(): void
+    {
+        $this->expectException(InvalidRefundException::class);
+        $this->expectExceptionMessage('The gateway can only refund the whole amount of the payment.');
+
+        $this->requireWholeRefund(300, (new Invoice)->amount(1000));
+    }
+
+    public function testAFailedRefundIsAnInvalidPaymentToo(): void
+    {
+        $this->assertInstanceOf(InvalidPaymentException::class, new InvalidRefundException());
+    }
+
+    public function testAMissingReferenceIdThrowsTheGivenException(): void
+    {
+        $driver = new BarDriver(new Invoice, []);
+
+        try {
+            new ReflectionMethod($driver, 'requireReferenceId')->invoke($driver, InvalidRefundException::class);
+
+            $this->fail('requireReferenceId() did not fail.');
+        } catch (InvalidRefundException $exception) {
+            $this->assertSame('The reference id of the payment is missing.', $exception->getMessage());
+        }
+    }
+
+    public function testAMissingReferenceIdThrowsAnInvalidPaymentByDefault(): void
+    {
+        $driver = new BarDriver(new Invoice, []);
+
+        try {
+            new ReflectionMethod($driver, 'requireReferenceId')->invoke($driver);
+
+            $this->fail('requireReferenceId() did not fail.');
+        } catch (InvalidPaymentException $exception) {
+            $this->assertSame(InvalidPaymentException::class, $exception::class);
+            $this->assertSame('The reference id of the payment is missing.', $exception->getMessage());
+        }
+    }
+
+    private function requireWholeRefund(int|float|null $amount, Invoice $invoice): void
+    {
+        $driver = new BarDriver($invoice, []);
+
+        new ReflectionMethod($driver, 'requireWholeRefund')->invoke($driver, $amount);
     }
 
     private function numericUuid(string|int|null $uuid, Invoice $invoice = new Invoice()): int

@@ -11,9 +11,10 @@ use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\DriverInterface;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
-use Shetabit\Multipay\Contracts\Reversible;
+use Shetabit\Multipay\Contracts\Refundable;
 use Shetabit\Multipay\Drivers\Zarinpal\Strategies\Normal;
 use Shetabit\Multipay\Drivers\Zarinpal\Strategies\Sandbox;
 use Shetabit\Multipay\Drivers\Zarinpal\Strategies\Zaringate;
@@ -23,7 +24,7 @@ use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
 
-class Zarinpal extends Driver implements Inquirable, Reversible
+class Zarinpal extends Driver implements Inquirable, Refundable
 {
     /**
      * Strategies map.
@@ -98,7 +99,12 @@ class Zarinpal extends Driver implements Inquirable, Reversible
      */
     public function inquiry(): Inquiry
     {
-        $authority = $this->requireTransactionId();
+        $authority = $this->invoice->getTransactionId();
+
+        if ($authority === null || $authority === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
         $data = $this->call($this->getInquiryUrl(), $authority);
 
         $status = match ($data['status'] ?? null) {
@@ -106,7 +112,7 @@ class Zarinpal extends Driver implements Inquirable, Reversible
             'PAID' => PaymentStatus::PAID,
             'IN_BANK' => PaymentStatus::PENDING,
             'FAILED' => PaymentStatus::FAILED,
-            'REVERSED' => PaymentStatus::REVERSED,
+            'REVERSED' => PaymentStatus::REFUNDED,
             default => PaymentStatus::UNKNOWN,
         };
 
@@ -114,15 +120,31 @@ class Zarinpal extends Driver implements Inquirable, Reversible
     }
 
     /**
-     * Reverse the payment, which the gateway allows within 30 minutes of the payment.
+     * Give the whole payment back, with a reverse that the gateway allows within 30 minutes of the payment.
      *
-     * @throws InvalidPaymentException
+     * @throws InvalidRefundException
      */
-    public function reverse(): ReceiptInterface
+    public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        $authority = $this->requireTransactionId();
+        $this->requireWholeRefund($amount);
 
-        return new Receipt('zarinpal', $authority)->detail($this->call($this->getReverseUrl(), $authority));
+        $authority = $this->invoice->getTransactionId();
+
+        if ($authority === null || $authority === '') {
+            throw new InvalidRefundException('The transaction id of the payment is missing.');
+        }
+
+        $answer = $this->call($this->getReverseUrl(), $authority, InvalidRefundException::class);
+
+        return new Receipt('zarinpal', $authority)->detail($answer);
+    }
+
+    /**
+     * Zarinpal only reverses a payment as a whole.
+     */
+    public static function supportsPartialRefunds(): bool
+    {
+        return false;
     }
 
     /**
@@ -182,9 +204,11 @@ class Zarinpal extends Driver implements Inquirable, Reversible
     /**
      * Send the authority of the payment to the given url, and retrieve the data of the answer.
      *
+     * @param class-string<InvalidPaymentException> $exception thrown when the request fails
+     *
      * @throws InvalidPaymentException
      */
-    private function call(string $url, string|int $authority): array
+    private function call(string $url, string|int $authority, string $exception = InvalidPaymentException::class): array
     {
         try {
             $response = $this->client->request('POST', $url, [
@@ -198,8 +222,8 @@ class Zarinpal extends Driver implements Inquirable, Reversible
                 ],
                 'http_errors' => false,
             ]);
-        } catch (GuzzleException $exception) {
-            throw new InvalidPaymentException('خطا در ارتباط با درگاه زرین پال', 0, $exception);
+        } catch (GuzzleException $guzzleException) {
+            throw new $exception('خطا در ارتباط با درگاه زرین پال', 0, $guzzleException);
         }
 
         $answer = json_decode($response->getBody()->getContents(), true);
@@ -207,7 +231,7 @@ class Zarinpal extends Driver implements Inquirable, Reversible
         if (!empty($answer['errors']) || ($answer['data']['code'] ?? null) !== 100) {
             $code = $this->errorCode($answer);
 
-            throw new InvalidPaymentException($this->translateStatus($code), $code);
+            throw new $exception($this->translateStatus($code), $code);
         }
 
         return $answer['data'];

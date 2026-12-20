@@ -13,12 +13,13 @@ use Shetabit\Multipay\Contracts\Cancelable;
 use Shetabit\Multipay\Contracts\EligibilityCheckable;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
-use Shetabit\Multipay\Contracts\Reversible;
+use Shetabit\Multipay\Contracts\Refundable;
 use Shetabit\Multipay\Contracts\Settleable;
 use Shetabit\Multipay\Contracts\Updatable;
 use Shetabit\Multipay\Eligibility;
 use Shetabit\Multipay\Exceptions\TimeoutException;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Inquiry;
 use Shetabit\Multipay\Invoice;
@@ -30,8 +31,8 @@ class SnappPay extends Driver implements
     Inquirable,
     EligibilityCheckable,
     Settleable,
-    Reversible,
     Cancelable,
+    Refundable,
     Updatable
 {
     use HasIranCurrency;
@@ -302,19 +303,43 @@ class SnappPay extends Driver implements
      */
     public function settle(): ReceiptInterface
     {
-        return $this->receipt($this->call('POST', self::SETTLE_URL, [
-            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
+        return $this->receipt($paymentToken, $this->call('POST', self::SETTLE_URL, [
+            RequestOptions::JSON => ['paymentToken' => $paymentToken],
         ], 'خطا در Settle تراکنش'));
     }
 
     /**
-     * @throws InvalidPaymentException
+     * Give the whole payment back, with a revert of SnappPay.
+     *
+     * @throws InvalidRefundException
      */
-    public function reverse(): ReceiptInterface
+    public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        return $this->receipt($this->call('POST', self::REVERT_URL, [
-            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
-        ], 'خطا در Revert تراکنش'));
+        $this->requireWholeRefund($amount);
+
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidRefundException('The transaction id of the payment is missing.');
+        }
+
+        return $this->receipt($paymentToken, $this->call('POST', self::REVERT_URL, [
+            RequestOptions::JSON => ['paymentToken' => $paymentToken],
+        ], 'خطا در Revert تراکنش', InvalidRefundException::class));
+    }
+
+    /**
+     * SnappPay only reverts a payment as a whole; update() lowers the amount of a settled one.
+     */
+    public static function supportsPartialRefunds(): bool
+    {
+        return false;
     }
 
     /**
@@ -322,15 +347,21 @@ class SnappPay extends Driver implements
      */
     public function inquiry(): Inquiry
     {
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
         $transaction = $this->call('GET', self::STATUS_URL, [
-            RequestOptions::QUERY => ['paymentToken' => $this->requireTransactionId()],
+            RequestOptions::QUERY => ['paymentToken' => $paymentToken],
         ], 'خطا در status تراکنش');
 
         $status = match ($transaction['status'] ?? null) {
             'PENDING' => PaymentStatus::PENDING,
             'VERIFY' => PaymentStatus::VERIFIED,
             'SETTLE' => PaymentStatus::SETTLED,
-            'REVERT' => PaymentStatus::REVERSED,
+            'REVERT' => PaymentStatus::REFUNDED,
             'CANCEL' => PaymentStatus::CANCELED,
             default => PaymentStatus::UNKNOWN,
         };
@@ -343,8 +374,14 @@ class SnappPay extends Driver implements
      */
     public function cancel(): ReceiptInterface
     {
-        return $this->receipt($this->call('POST', self::CANCEL_URL, [
-            RequestOptions::JSON => ['paymentToken' => $this->requireTransactionId()],
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
+        return $this->receipt($paymentToken, $this->call('POST', self::CANCEL_URL, [
+            RequestOptions::JSON => ['paymentToken' => $paymentToken],
         ], 'خطا در Cancel تراکنش'));
     }
 
@@ -353,10 +390,16 @@ class SnappPay extends Driver implements
      */
     public function update(): ReceiptInterface
     {
+        $paymentToken = $this->invoice->getTransactionId();
+
+        if ($paymentToken === null || $paymentToken === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
         $data = [
             'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'paymentMethodTypeDto' => 'INSTALLMENT',
-            'paymentToken' => $this->requireTransactionId(),
+            'paymentToken' => $paymentToken,
         ];
 
         if (!is_null($discountAmount = $this->invoice->getDetail('discountAmount'))) {
@@ -375,7 +418,7 @@ class SnappPay extends Driver implements
 
         $this->normalizerCartList($data);
 
-        return $this->receipt($this->call('POST', self::UPDATE_URL, [
+        return $this->receipt($paymentToken, $this->call('POST', self::UPDATE_URL, [
             RequestOptions::JSON => $data,
         ], 'خطا در بروزرسانی تراکنش رخ داده است.'));
     }
@@ -383,27 +426,34 @@ class SnappPay extends Driver implements
     /**
      * Send a request about the payment to the gateway, and retrieve its answer.
      *
+     * @param class-string<InvalidPaymentException> $exception thrown when the request fails
+     *
      * @throws InvalidPaymentException
      */
-    private function call(string $method, string $path, array $options, string $failureMessage): array
-    {
+    private function call(
+        string $method,
+        string $path,
+        array $options,
+        string $failureMessage,
+        string $exception = InvalidPaymentException::class
+    ): array {
         try {
             $response = $this->client->request($method, $this->settings->apiPaymentUrl.$path, $options + [
                 RequestOptions::HEADERS => [
                     'Accept' => 'application/json',
-                    'Authorization' => 'Bearer '.$this->oauthToken(InvalidPaymentException::class),
+                    'Authorization' => 'Bearer '.$this->oauthToken($exception),
                 ],
                 RequestOptions::HTTP_ERRORS => false,
             ]);
-        } catch (GuzzleException $exception) {
-            throw new InvalidPaymentException($failureMessage, 0, $exception);
+        } catch (GuzzleException $guzzleException) {
+            throw new $exception($failureMessage, 0, $guzzleException);
         }
 
         $body = json_decode($response->getBody()->getContents(), true);
 
         if ($response->getStatusCode() !== 200 || ($body['successful'] ?? false) !== true) {
             $message = $body['errorData']['message'] ?? $failureMessage;
-            throw new InvalidPaymentException($message, $response->getStatusCode());
+            throw new $exception($message, $response->getStatusCode());
         }
 
         return is_array($body['response'] ?? null) ? $body['response'] : [];
@@ -411,12 +461,10 @@ class SnappPay extends Driver implements
 
     /**
      * Generate the receipt of an operation on the payment.
-     *
-     * @throws InvalidPaymentException
      */
-    private function receipt(array $answer): Receipt
+    private function receipt(string|int $paymentToken, array $answer): Receipt
     {
-        return new Receipt('snapppay', $answer['transactionId'] ?? $this->requireTransactionId())->detail($answer);
+        return new Receipt('snapppay', $answer['transactionId'] ?? $paymentToken)->detail($answer);
     }
 
     private function setPaymentUrl(string $paymentUrl): void

@@ -154,9 +154,15 @@ class Payping extends Driver
             $this->notVerified('پارامترهای بازگشتی از درگاه معتبر نیست', 400);
         }
 
+        $paymentCode = $this->invoice->getTransactionId();
+
+        if ($paymentCode === null || $paymentCode === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
+
         $data = [
             'paymentRefId' => $refId,
-            'paymentCode' => $this->requireTransactionId(),
+            'paymentCode' => $paymentCode,
             'amount' => $this->convertAmountToToman($this->invoice->getAmount()),
         ];
 

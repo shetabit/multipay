@@ -364,17 +364,15 @@ try {
 <a name="optional-features"></a>
 #### 可选功能
 
-除了下单、支付和验证之外，有些网关还能做更多事情：查询支付、冲正（reverse）、退款（refund）等。这些就是驱动的可选功能（optional features）。每个功能都对应 `Shetabit\Multipay\Constants\Feature` 枚举中的一个成员（case）、`Shetabit\Multipay\Contracts` 中一个由驱动实现的小型契约（contract），以及 `Payment` 上的一个同名方法。
+除了下单、支付和验证之外，有些网关还能做更多事情：查询支付、结算（settle）、退款（refund）等。这些就是驱动的可选功能（optional features）。每个功能都对应 `Shetabit\Multipay\Constants\Feature` 枚举中的一个成员（case）、`Shetabit\Multipay\Contracts` 中一个由驱动实现的小型契约（contract），以及 `Payment` 上的一个同名方法。
 
 | 功能 | `Payment` 方法 | 契约 | 作用 | 支持的驱动 |
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | 向网关查询支付状态，不会对支付做任何改动。 | bajet, snapppay, torobpay, xendit, zarinpal |
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | 在下单之前询问网关：账单金额能否通过该网关支付。 | snapppay, torobpay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | 结算一笔已验证的支付，适用于必须结算才能完成支付的网关。 | snapppay, torobpay |
-| `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | 冲正一笔已验证的支付：全部金额退回给付款人。大多数网关只允许在结算之前冲正。 | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | 结算一笔已验证的支付，适用于必须结算才能完成支付的网关，例如在商品交付之后。 | digipay, snapppay, torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | 取消整笔支付。 | asanpardakht, snapppay, torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | 将已结算支付中的指定金额退还给付款人；未指定金额时退还全部金额。 | digipay |
-| `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | 通知网关该笔支付对应的商品已交付。 | digipay |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | 将支付中的指定金额退还给付款人；未指定金额时退还全部金额。只能退还全部金额的网关会拒绝其他金额：`supportsPartialRefunds()` 可以告诉你该驱动能否退还部分金额。 | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | 将已结算支付变更后的订单发送给网关，例如付款人退回某件商品之后。 | snapppay, torobpay |
 
 ##### 使用前先检查是否支持该功能
@@ -396,12 +394,15 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 }
 
 // Or list the features of a driver.
-$features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature::REFUND, Feature::DELIVER]
+$features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
+
+// And whether it can refund a part of a payment.
+$partialRefunds = $payment->via('digipay')->supportsPartialRefunds(); // true
 ```
 
-`supports()` 和 `features()` 只检查驱动的类，不会创建驱动实例，因此永远不会向网关发送请求。
+`supports()`、`features()` 和 `supportsPartialRefunds()` 只检查驱动的类，不会创建驱动实例，因此永远不会向网关发送请求。
 
-如果使用了驱动不支持的功能，会在向网关发送任何内容之前抛出 `Shetabit\Multipay\Exceptions\FeatureNotSupportedException`（它是一个 `BadMethodCallException`）。如果网关拒绝执行该功能，对应的方法会抛出 `InvalidPaymentException`，其中带有网关返回的消息。
+如果使用了驱动不支持的功能，会在向网关发送任何内容之前抛出 `Shetabit\Multipay\Exceptions\FeatureNotSupportedException`（它是一个 `BadMethodCallException`）。如果网关拒绝执行该功能，对应的方法会抛出 `InvalidPaymentException`，其中带有网关返回的消息。`refund()` 的所有失败都会抛出 `InvalidRefundException`，它继承自 `InvalidPaymentException`，因此你可以单独捕获退款失败。
 
 ##### 使用功能
 
@@ -413,15 +414,15 @@ $features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature:
 
 ```php
 use Shetabit\Multipay\Constants\Feature;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 // In the callback, right after the verification.
 $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
 
 // Store $receipt->getReferenceId() with the transaction id of the order.
 
-if ($orderCanNotBeShipped && $payment->supports(Feature::REVERSE)) {
-    $payment->reverse();
+if ($orderCanNotBeShipped && $payment->supports(Feature::REFUND)) {
+    $payment->refund();
 }
 
 // Later, in another request: give 300 of the 1000 back.
@@ -431,16 +432,16 @@ $payment->via($order->driver)
     ->transactionId($order->transactionId)
     ->referenceId($order->referenceId);
 
-if ($payment->supports(Feature::REFUND)) {
+if ($payment->supportsPartialRefunds()) {
     try {
         $receipt = $payment->refund(300);
-    } catch (InvalidPaymentException $exception) {
+    } catch (InvalidRefundException $exception) {
         echo $exception->getMessage();
     }
 }
 ```
 
-`inquiry()` 返回一个 `Inquiry`。它的 `getStatus()` 返回 `Shetabit\Multipay\Constants\PaymentStatus` 枚举的一个成员，所有驱动都一样：`PENDING`、`PAID`、`VERIFIED`、`SETTLED`、`REVERSED`、`CANCELED`、`REFUNDED`、`FAILED` 或 `UNKNOWN`。它的详情中原样保存着网关的响应。`VERIFIED` 的支付仍在等待 `settle()`。`SETTLED` 的支付已经完成：没有结算步骤的网关会把已验证的支付报告为 `SETTLED`。
+`inquiry()` 返回一个 `Inquiry`。它的 `getStatus()` 返回 `Shetabit\Multipay\Constants\PaymentStatus` 枚举的一个成员，所有驱动都一样：`PENDING`、`PAID`、`VERIFIED`、`SETTLED`、`CANCELED`、`REFUNDED`、`FAILED` 或 `UNKNOWN`。它的详情中原样保存着网关的响应。`VERIFIED` 的支付仍在等待 `settle()`。`SETTLED` 的支付已经完成：没有结算步骤的网关会把已验证的支付报告为 `SETTLED`。`REFUNDED` 的支付已在结算之前或之后，将全部或部分金额退还给付款人。
 
 ```php
 use Shetabit\Multipay\Constants\PaymentStatus;
@@ -460,19 +461,20 @@ if ($payment->supports(Feature::INQUIRY)) {
 
 ##### 各驱动说明
 
-- **asanpardakht**：`verify()` 本身就会完成结算。`reverse()` 和 `cancel()` 使用参考 ID，也就是网关的 `payGateTranID`。
+- **asanpardakht**：`verify()` 本身就会完成结算。`refund()` 和 `cancel()` 使用参考 ID，也就是网关的 `payGateTranID`。`refund()` 会冲正整笔支付，因此不接受其他金额。
 - **bajet**：`inquiry()` 使用交易 ID，并且不会结算支付。
-- **digipay**：下单需要付款人的手机号码，放在 `phone`、`cellphone` 或 `mobile` 详情中。`providerId` 详情用于设置这笔购买的 providerId；没有该详情时，使用账单的 uuid。`verify()` 会把 `providerId` 详情和回调中的追踪码一起发送；没有该详情时，则发送回调中的 providerId。`verify()` 需要账单金额：金额不同的回调不会被验证，因此 Digipay 会在 3 分钟后冲正这笔支付；金额不同的应答同样会抛出异常，但此时 Digipay 已经验证了这笔支付，需要为它退款。这些功能使用参考 ID（即追踪码，tracking code），并且需要 `type` 详情，也就是网关发送到你的回调中的 ticket 类型：`$payment->detail('type', $type)`。`reverse()` 会发送 `providerId` 详情；没有该详情时，则把交易 ID 作为 `providerId` 发送。`refund()` 需要 `providerId` 详情：这是退款自己的 ID，而不是这笔购买的 providerId。`deliver()` 还需要 `invoiceNumber`、`deliveryDate` 和 `products` 详情，并且只适用于类型为 5 和 13 的 ticket。`deliveryDate` 可以是一个 `DateTimeInterface`，也可以是一个 `Y-m-d` 格式的日期（时间取请求时的时间）；Digipay 收到的是以毫秒计的 epoch 时间。
-- **snapppay**：支付验证之后需要进行结算；结算之前可以冲正。`update()` 会像下单时一样发送账单金额及其 `cartList` 详情，另外还会发送可选的 `discountAmount` 和 `externalSourceAmount` 详情。
-- **torobpay**：这些功能使用交易 ID。`reverse()` 只能在验证之前使用；之后请用 `cancel()` 取消支付。`update()` 只能降低金额，并且不接受带有折扣的订单：它会像下单时一样发送账单金额及其 `cartItems` 详情。下单需要 `optionalField` 详情中的 `address`、`postalCode`、`customer_full_name`、`city`、`province` 和 `registration_phone_number` 键；该详情还接受可选的 `discountAmount` 和 `externalSourceAmount`。`inquiry()` 会把 TorobPay 的 `REVERT` 状态报告为 `PaymentStatus::FAILED`，因为 TorobPay 对失败、已冲正和已取消的订单报告的是同一个状态。
+- **digipay**：下单需要付款人的手机号码，放在 `phone`、`cellphone` 或 `mobile` 详情中。`providerId` 详情用于设置这笔购买的 providerId；没有该详情时，使用账单的 uuid。`verify()` 会把 `providerId` 详情和回调中的追踪码一起发送；没有该详情时，则发送回调中的 providerId。`verify()` 需要账单金额：金额不同的回调不会被验证，因此 Digipay 会在 3 分钟后冲正这笔支付；金额不同的应答同样会抛出异常，但此时 Digipay 已经验证了这笔支付，需要为它退款。这些功能使用参考 ID（即追踪码，tracking code），并且需要 `type` 详情，也就是网关发送到你的回调中的 ticket 类型：`$payment->detail('type', $type)`。不带金额的 `refund()` 会冲正这笔购买，从而退还全部金额，并发送 `providerId` 详情；没有该详情时，则把交易 ID 作为 `providerId` 发送。带金额的 `refund()` 会为该金额发送退款请求，并且需要 `providerId` 详情：这是退款自己的 ID，而不是这笔购买的 providerId。`settle()` 会通知 Digipay 商品已交付：它还需要 `invoiceNumber`、`deliveryDate` 和 `products` 详情，并且只适用于类型为 5 和 13 的 ticket。`deliveryDate` 可以是一个 `DateTimeInterface`，也可以是一个 `Y-m-d` 格式的日期（时间取请求时的时间）；Digipay 收到的是以毫秒计的 epoch 时间。
+- **snapppay**：支付验证之后需要进行结算；结算之前，`refund()` 会退还全部金额。`update()` 会像下单时一样发送账单金额及其 `cartList` 详情，另外还会发送可选的 `discountAmount` 和 `externalSourceAmount` 详情。
+- **torobpay**：这些功能使用交易 ID。`refund()` 会退还全部金额，并且只能在验证之前使用；之后请用 `cancel()` 取消支付。`update()` 只能降低金额，并且不接受带有折扣的订单：它会像下单时一样发送账单金额及其 `cartItems` 详情。下单需要 `optionalField` 详情中的 `address`、`postalCode`、`customer_full_name`、`city`、`province` 和 `registration_phone_number` 键；该详情还接受可选的 `discountAmount` 和 `externalSourceAmount`。`inquiry()` 会把 TorobPay 的 `REVERT` 状态报告为 `PaymentStatus::FAILED`，因为 TorobPay 对失败、已冲正和已取消的订单报告的是同一个状态。
 - **xendit**：这些功能使用交易 ID。
-- **zarinpal**：在所有模式下，`inquiry()` 和 `reverse()` 都使用交易 ID（即支付的 authority）。Zarinpal 只允许在支付完成后 30 分钟内冲正，并且要求你的服务器 IP 地址已在 Zarinpal 后台的终端（terminal）上设置好。`inquiry()` 只报告支付的状态：切勿用它代替 `verify()`。
+- **zarinpal**：在所有模式下，`inquiry()` 和 `refund()` 都使用交易 ID（即支付的 authority）。`refund()` 会退还全部金额，Zarinpal 只允许在支付完成后 30 分钟内这样做，并且要求你的服务器 IP 地址已在 Zarinpal 后台的终端（terminal）上设置好。`inquiry()` 只报告支付的状态：切勿用它代替 `verify()`。
 
 ##### 让代码随时可以切换到其他驱动
 
 可选功能的设计目标，是让你以后切换到其他驱动时不必重写代码：
 
 - 使用功能之前先用 `supports()` 检查，或者捕获 `FeatureNotSupportedException`，这样即使驱动不支持该功能，也不会打断你的业务流程。
+- 退还部分金额之前先用 `supportsPartialRefunds()` 检查：大多数网关只能退还全部金额。
 - 保存每笔支付的驱动、交易 ID 和参考 ID：无论是哪个驱动，之后的请求在使用功能时都需要它们。
 - 根据 `Inquiry::getStatus()` 和 `PaymentStatus` 的成员做判断，而不要依赖详情：每个网关返回的详情都不一样。
 - 和本扩展包的其他地方一样，金额使用账单的币种：驱动会负责为各自的网关进行换算。
@@ -735,6 +737,8 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
 class MyDriver extends Driver implements Inquirable, Refundable
@@ -743,8 +747,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function inquiry(): Inquiry
     {
-        // Throws an InvalidPaymentException when the invoice has no transaction id.
-        $transactionId = $this->requireTransactionId();
+        $transactionId = $this->invoice->getTransactionId();
+
+        if ($transactionId === null || $transactionId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         // Ask the gateway for the state of the payment.
         ...
@@ -754,14 +761,20 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        // Throws an InvalidPaymentException when the invoice has no reference id.
-        $referenceId = $this->requireReferenceId();
+        // Throws an InvalidRefundException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId(InvalidRefundException::class);
         $amount ??= $this->invoice->getAmount();
 
-        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        // Ask the gateway to refund the amount, and throw an InvalidRefundException when it refuses.
         ...
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
+    }
+
+    public static function supportsPartialRefunds(): bool
+    {
+        // The gateway refunds any amount, so refund() takes a part of the payment too.
+        return true;
     }
 }
 ```
@@ -769,6 +782,8 @@ class MyDriver extends Driver implements Inquirable, Refundable
 驱动的其他方法请声明为 `protected` 或 `private`。只有某一个驱动才有的公共方法，会让使用者的代码与该驱动耦合在一起。如果你的网关支持的某项操作目前还没有对应的功能，请提交一个 issue，以便为所有驱动添加这项功能。
 
 如果你的网关只接受数字形式的订单号，请发送 `$this->numericUuid()`，而不是账单的 uuid。永远不要修改 uuid：设置它的应用之后还需要原样取回它。
+
+`refund()` 的每一种失败都请抛出 `InvalidRefundException`。`requireReferenceId()` 接受它要抛出的异常类，默认为 `InvalidPaymentException`。如果你的网关只能退还一笔支付的全部金额，请让 `supportsPartialRefunds()` 返回 `false`，并在 `refund()` 中首先调用 `$this->requireWholeRefund($amount)`：它会在发送任何请求之前，对其他金额抛出 `InvalidRefundException`。
 
 <a name="events"></a>
 #### 事件：

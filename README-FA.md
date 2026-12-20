@@ -402,18 +402,16 @@ try {
 <a name="optional-features"></a>
 #### قابلیت‌های اختیاری
 
-علاوه بر ثبت درخواست پرداخت (purchase)، پرداخت (pay) و اعتبارسنجی (verify)، بعضی از درگاه‌ها کارهای بیشتری هم انجام می‌دهند: استعلام وضعیت یک پرداخت، برگشت آن، استرداد وجه آن و غیره.
+علاوه بر ثبت درخواست پرداخت (purchase)، پرداخت (pay) و اعتبارسنجی (verify)، بعضی از درگاه‌ها کارهای بیشتری هم انجام می‌دهند: استعلام وضعیت یک پرداخت، تسویه‌ی آن، استرداد وجه آن و غیره.
 این‌ها قابلیت‌های اختیاری (optional features) درایورها هستند. هر قابلیت یکی از مقدارهای (case) enum `Shetabit\Multipay\Constants\Feature`، یک قرارداد (contract) کوچک در `Shetabit\Multipay\Contracts` که درایور آن را پیاده‌سازی می‌کند و یک متد هم‌نام در کلاس `Payment` است.
 
 | قابلیت | متد `Payment` | قرارداد | کاربرد | درایورها |
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | وضعیت پرداخت را از درگاه استعلام می‌کند، بدون اینکه آن را تغییر دهد. | bajet, snapppay, torobpay, xendit, zarinpal |
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | پیش از ثبت درخواست پرداخت، از درگاه می‌پرسد که آیا مبلغ صورتحساب با آن قابل پرداخت است یا نه. | snapppay, torobpay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | یک پرداخت اعتبارسنجی‌شده را تسویه می‌کند؛ برای درگاه‌هایی که بدون تسویه، پرداخت را نهایی نمی‌کنند. | snapppay, torobpay |
-| `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | یک پرداخت اعتبارسنجی‌شده را برگشت می‌دهد: کل مبلغ آن به پرداخت‌کننده برمی‌گردد. بیشتر درگاه‌ها این کار را فقط تا پیش از تسویه‌ی پرداخت امکان‌پذیر می‌کنند. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | یک پرداخت اعتبارسنجی‌شده را تسویه می‌کند؛ برای درگاه‌هایی که بدون تسویه، پرداخت را نهایی نمی‌کنند، مثلاً پس از تحویل کالاهای آن. | digipay, snapppay, torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | کل پرداخت را لغو می‌کند. | asanpardakht, snapppay, torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | مبلغ داده‌شده از یک پرداخت تسویه‌شده را به پرداخت‌کننده پس می‌دهد؛ اگر مبلغی داده نشود، کل مبلغ آن را. | digipay |
-| `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | به درگاه اعلام می‌کند که کالاهای این پرداخت تحویل داده شده‌اند. | digipay |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | مبلغ داده‌شده از یک پرداخت را به پرداخت‌کننده پس می‌دهد؛ اگر مبلغی داده نشود، کل مبلغ آن را. درگاهی که فقط کل مبلغ را پس می‌دهد، هر مبلغ دیگری را رد می‌کند: `supportsPartialRefunds()` نشان می‌دهد که آیا درایور می‌تواند بخشی از مبلغ را پس بدهد. | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | سفارش تغییرکرده‌ی یک پرداخت تسویه‌شده را به درگاه می‌فرستد؛ برای مثال بعد از اینکه پرداخت‌کننده کالایی را مرجوع کرده است. | snapppay, torobpay |
 
 ##### پیش از استفاده از یک قابلیت، پشتیبانی از آن را بررسی کنید
@@ -437,14 +435,17 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 }
 
 // Or list the features of a driver.
-$features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature::REFUND, Feature::DELIVER]
+$features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
+
+// And whether it can refund a part of a payment.
+$partialRefunds = $payment->via('digipay')->supportsPartialRefunds(); // true
 ```
 
 <div dir="rtl">
 
-`supports()` و `features()` فقط به کلاس درایور نگاه می‌کنند: درایور را نمی‌سازند، پس هیچ‌وقت درخواستی به درگاه نمی‌فرستند.
+`supports()`، `features()` و `supportsPartialRefunds()` فقط به کلاس درایور نگاه می‌کنند: درایور را نمی‌سازند، پس هیچ‌وقت درخواستی به درگاه نمی‌فرستند.
 
-استفاده از قابلیتی که درایور از آن پشتیبانی نمی‌کند، پیش از اینکه چیزی به درگاه فرستاده شود، یک استثنا از نوع `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (که یک `BadMethodCallException` است) ایجاد می‌کند. اگر درگاه درخواست یک قابلیت را رد کند، متد یک استثنا از نوع `InvalidPaymentException` با پیام درگاه ایجاد می‌کند.
+استفاده از قابلیتی که درایور از آن پشتیبانی نمی‌کند، پیش از اینکه چیزی به درگاه فرستاده شود، یک استثنا از نوع `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (که یک `BadMethodCallException` است) ایجاد می‌کند. اگر درگاه درخواست یک قابلیت را رد کند، متد یک استثنا از نوع `InvalidPaymentException` با پیام درگاه ایجاد می‌کند. هر خطای `refund()` یک استثنا از نوع `InvalidRefundException` ایجاد می‌کند که از `InvalidPaymentException` ارث می‌برد، پس می‌توانید استرداد وجهِ ناموفق را جداگانه catch کنید.
 
 ##### استفاده از یک قابلیت
 
@@ -461,15 +462,15 @@ $features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature:
 
 ```php
 use Shetabit\Multipay\Constants\Feature;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 // In the callback, right after the verification.
 $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
 
 // Store $receipt->getReferenceId() with the transaction id of the order.
 
-if ($orderCanNotBeShipped && $payment->supports(Feature::REVERSE)) {
-    $payment->reverse();
+if ($orderCanNotBeShipped && $payment->supports(Feature::REFUND)) {
+    $payment->refund();
 }
 
 // Later, in another request: give 300 of the 1000 back.
@@ -479,10 +480,10 @@ $payment->via($order->driver)
     ->transactionId($order->transactionId)
     ->referenceId($order->referenceId);
 
-if ($payment->supports(Feature::REFUND)) {
+if ($payment->supportsPartialRefunds()) {
     try {
         $receipt = $payment->refund(300);
-    } catch (InvalidPaymentException $exception) {
+    } catch (InvalidRefundException $exception) {
         echo $exception->getMessage();
     }
 }
@@ -490,7 +491,7 @@ if ($payment->supports(Feature::REFUND)) {
 
 <div dir="rtl">
 
-`inquiry()` یک `Inquiry` برمی‌گرداند. متد `getStatus()` آن یکی از مقدارهای enum `Shetabit\Multipay\Constants\PaymentStatus` را برمی‌گرداند که برای همه‌ی درایورها یکسان است: `PENDING`، `PAID`، `VERIFIED`، `SETTLED`، `REVERSED`، `CANCELED`، `REFUNDED`، `FAILED` یا `UNKNOWN`. جزئیات (details) آن هم پاسخ درگاه را بدون تغییر در خود دارد. یک پرداخت `VERIFIED` هنوز منتظر `settle()` است. پرداخت `SETTLED` نهایی شده است: درگاهی که تسویه ندارد، پرداخت اعتبارسنجی‌شده را `SETTLED` گزارش می‌کند.
+`inquiry()` یک `Inquiry` برمی‌گرداند. متد `getStatus()` آن یکی از مقدارهای enum `Shetabit\Multipay\Constants\PaymentStatus` را برمی‌گرداند که برای همه‌ی درایورها یکسان است: `PENDING`، `PAID`، `VERIFIED`، `SETTLED`، `CANCELED`، `REFUNDED`، `FAILED` یا `UNKNOWN`. جزئیات (details) آن هم پاسخ درگاه را بدون تغییر در خود دارد. یک پرداخت `VERIFIED` هنوز منتظر `settle()` است. پرداخت `SETTLED` نهایی شده است: درگاهی که تسویه ندارد، پرداخت اعتبارسنجی‌شده را `SETTLED` گزارش می‌کند. پرداخت `REFUNDED` تمام یا بخشی از مبلغش را، پیش یا پس از تسویه، به پرداخت‌کننده پس داده است.
 
 </div>
 
@@ -514,29 +515,30 @@ if ($payment->supports(Feature::INQUIRY)) {
 
 ##### نکات مربوط به درایورها
 
-- **asanpardakht**: `verify()` خودش پرداخت را تسویه می‌کند. `reverse()` و `cancel()` از شناسه مرجع استفاده می‌کنند که همان `payGateTranID` درگاه است.
+- **asanpardakht**: `verify()` خودش پرداخت را تسویه می‌کند. `refund()` و `cancel()` از شناسه مرجع استفاده می‌کنند که همان `payGateTranID` درگاه است. `refund()` کل پرداخت را برگشت می‌دهد، پس مبلغ دیگری نمی‌پذیرد.
 - **bajet**: `inquiry()` از شناسه تراکنش استفاده می‌کند و پرداخت را تسویه نمی‌کند.
 - **digipay**: ثبت درخواست پرداخت به شماره موبایل پرداخت‌کننده در جزئیات `phone`، `cellphone` یا `mobile` نیاز دارد. جزئیات `providerId`
   مقدار providerId خرید را تعیین می‌کند و بدون آن، uuid صورتحساب فرستاده می‌شود. `verify()` جزئیات `providerId` را همراه با کد رهگیری
   callback می‌فرستد، یا اگر چنین جزئیاتی وجود نداشته باشد، providerId خود callback را. `verify()` به مبلغ صورتحساب نیاز دارد:
   callback با مبلغی دیگر اعتبارسنجی نمی‌شود، پس Digipay پرداخت آن را پس از ۳ دقیقه برگشت می‌دهد، و پاسخی با مبلغی دیگر هم استثنا
   ایجاد می‌کند، هرچند Digipay آن پرداخت را اعتبارسنجی کرده است و مبلغ آن باید مسترد شود. قابلیت‌ها از شناسه مرجع (کد رهگیری) استفاده
-  می‌کنند و به جزئیات `type` نیاز دارند، یعنی نوع تیکتی که درگاه به callback شما می‌فرستد: `$payment->detail('type', $type)`. `reverse()`
-  جزئیات `providerId` را می‌فرستد، یا اگر چنین جزئیاتی وجود نداشته باشد، شناسه تراکنش را. `refund()` به جزئیات `providerId` نیاز دارد:
-  شناسه‌ای جداگانه برای همان استرداد وجه، نه providerId خرید. `deliver()` علاوه بر این‌ها به جزئیات `invoiceNumber`، `deliveryDate`
-  و `products` نیاز دارد و فقط برای تیکت‌های نوع ۵ و ۱۳ کار می‌کند. `deliveryDate` یک `DateTimeInterface` است، یا تاریخی با قالب
+  می‌کنند و به جزئیات `type` نیاز دارند، یعنی نوع تیکتی که درگاه به callback شما می‌فرستد: `$payment->detail('type', $type)`. `refund()`
+  بدون مبلغ، خرید را برگشت می‌دهد که کل مبلغ آن را پس می‌دهد، و جزئیات `providerId` را می‌فرستد، یا اگر چنین جزئیاتی وجود نداشته باشد،
+  شناسه تراکنش را. `refund()` با مبلغ، درخواست استرداد همان مبلغ را می‌فرستد و به جزئیات `providerId` نیاز دارد: شناسه‌ای جداگانه برای
+  همان استرداد وجه، نه providerId خرید. `settle()` به Digipay اعلام می‌کند که کالاها تحویل داده شده‌اند: علاوه بر این‌ها به جزئیات
+  `invoiceNumber`، `deliveryDate` و `products` نیاز دارد و فقط برای تیکت‌های نوع ۵ و ۱۳ کار می‌کند. `deliveryDate` یک `DateTimeInterface` است، یا تاریخی با قالب
   `Y-m-d` که ساعتِ زمان درخواست را می‌گیرد؛ Digipay آن را به میلی‌ثانیه از Epoch دریافت می‌کند.
-- **snapppay**: پرداخت را بعد از اعتبارسنجی آن تسویه کنید؛ پیش از تسویه، می‌توان آن را برگشت داد. `update()` مانند ثبت درخواست پرداخت، مبلغ
+- **snapppay**: پرداخت را بعد از اعتبارسنجی آن تسویه کنید؛ پیش از تسویه، `refund()` کل مبلغ آن را پس می‌دهد. `update()` مانند ثبت درخواست پرداخت، مبلغ
   صورتحساب و جزئیات `cartList` آن را می‌فرستد، به همراه جزئیات اختیاری `discountAmount` و `externalSourceAmount`.
-- **torobpay**: قابلیت‌ها از شناسه تراکنش استفاده می‌کنند. `reverse()` فقط پیش از اعتبارسنجی کار می‌کند؛ بعد از آن، پرداخت
+- **torobpay**: قابلیت‌ها از شناسه تراکنش استفاده می‌کنند. `refund()` کل مبلغ را پس می‌دهد و فقط پیش از اعتبارسنجی کار می‌کند؛ بعد از آن، پرداخت
   را با `cancel()` لغو کنید. `update()` فقط می‌تواند مبلغ را کم کند و سفارشی را که تخفیف دارد نمی‌پذیرد: مانند ثبت درخواست
   پرداخت، مبلغ صورتحساب و جزئیات `cartItems` آن را می‌فرستد. ثبت درخواست پرداخت به کلیدهای `address`، `postalCode`،
   `customer_full_name`، `city`، `province` و `registration_phone_number` در جزئیات `optionalField` نیاز دارد؛ این
   جزئیات، کلیدهای اختیاری `discountAmount` و `externalSourceAmount` را هم می‌پذیرد. `inquiry()` وضعیت `REVERT` ترب‌پی را
   `PaymentStatus::FAILED` گزارش می‌کند، چون ترب‌پی سفارش ناموفق، برگشت‌خورده و لغوشده را یکسان گزارش می‌کند.
 - **xendit**: قابلیت‌ها از شناسه تراکنش استفاده می‌کنند.
-- **zarinpal**: `inquiry()` و `reverse()` در همه‌ی حالت‌ها (mode) از شناسه تراکنش (همان authority پرداخت) استفاده می‌کنند.
-  Zarinpal یک پرداخت را فقط تا ۳۰ دقیقه بعد از پرداخت برگشت می‌دهد، آن هم فقط وقتی که آدرس IP سرور شما روی ترمینال در پنل Zarinpal
+- **zarinpal**: `inquiry()` و `refund()` در همه‌ی حالت‌ها (mode) از شناسه تراکنش (همان authority پرداخت) استفاده می‌کنند.
+  `refund()` کل مبلغ را پس می‌دهد و Zarinpal این کار را فقط تا ۳۰ دقیقه بعد از پرداخت انجام می‌دهد، آن هم فقط وقتی که آدرس IP سرور شما روی ترمینال در پنل Zarinpal
   تنظیم شده باشد. `inquiry()` فقط وضعیت یک پرداخت را گزارش می‌کند: هیچ‌وقت از آن به جای `verify()` استفاده نکنید.
 
 ##### کد خود را برای درایورهای دیگر آماده نگه دارید
@@ -545,6 +547,7 @@ if ($payment->supports(Feature::INQUIRY)) {
 
 - پیش از استفاده از یک قابلیت، `supports()` را بررسی کنید یا استثنای `FeatureNotSupportedException` را catch کنید تا درایوری که آن قابلیت را
   ندارد روند برنامه‌ی شما را خراب نکند.
+- پیش از استرداد بخشی از یک پرداخت، `supportsPartialRefunds()` را بررسی کنید: بیشتر درگاه‌ها فقط کل مبلغ را پس می‌دهند.
 - درایور، شناسه تراکنش و شناسه مرجع هر پرداخت را ذخیره کنید: قابلیت‌هایی که در درخواست‌های بعدی استفاده می‌شوند، با هر درایوری که باشد، به آن‌ها نیاز دارند.
 - تصمیم‌های خود را بر اساس `Inquiry::getStatus()` و مقدارهای `PaymentStatus` بگیرید، نه بر اساس جزئیات: جزئیات در هر درگاه متفاوت است.
 - مبالغ را، مانند همه‌جای پکیج، به واحد پول صورتحساب بدهید: درایورها خودشان آن‌ها را برای درگاهشان تبدیل می‌کنند.
@@ -851,6 +854,8 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
 class MyDriver extends Driver implements Inquirable, Refundable
@@ -859,8 +864,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function inquiry(): Inquiry
     {
-        // Throws an InvalidPaymentException when the invoice has no transaction id.
-        $transactionId = $this->requireTransactionId();
+        $transactionId = $this->invoice->getTransactionId();
+
+        if ($transactionId === null || $transactionId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         // Ask the gateway for the state of the payment.
         ...
@@ -870,14 +878,20 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        // Throws an InvalidPaymentException when the invoice has no reference id.
-        $referenceId = $this->requireReferenceId();
+        // Throws an InvalidRefundException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId(InvalidRefundException::class);
         $amount ??= $this->invoice->getAmount();
 
-        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        // Ask the gateway to refund the amount, and throw an InvalidRefundException when it refuses.
         ...
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
+    }
+
+    public static function supportsPartialRefunds(): bool
+    {
+        // The gateway refunds any amount, so refund() takes a part of the payment too.
+        return true;
     }
 }
 ```
@@ -890,6 +904,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
 اگر درگاه شما فقط یک عدد را به عنوان شناسه سفارش قبول می‌کند، به جای uuid صورتحساب، `$this->numericUuid()` را بفرستید.
 هیچ‌وقت uuid را تغییر ندهید: برنامه‌ای که آن را داده است، باید همان را پس بگیرد.
+
+برای هر خطای `refund()` یک `InvalidRefundException` ایجاد کنید. `requireReferenceId()` کلاس استثنایی را
+که ایجاد می‌کند می‌گیرد که به طور پیش‌فرض `InvalidPaymentException` است. اگر درگاه شما فقط کل مبلغ یک پرداخت را پس می‌دهد، از
+`supportsPartialRefunds()` مقدار `false` را برگردانید و در `refund()` اول `$this->requireWholeRefund($amount)` را صدا بزنید: این متد پیش از فرستادن هر درخواستی، برای هر مبلغ دیگری یک
+`InvalidRefundException` ایجاد می‌کند.
 
 <a name="events"></a>
 #### رویدادها:

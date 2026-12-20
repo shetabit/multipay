@@ -375,7 +375,7 @@ try {
 <a name="optional-features"></a>
 #### वैकल्पिक फ़ीचर्स
 
-पर्चेज़, पेमेंट और वेरिफ़िकेशन के अलावा कुछ गेटवे और भी काम कर सकते हैं: किसी पेमेंट की स्थिति पता करना, उसे रिवर्स करना, उसका रिफ़ंड करना, वगैरह।
+पर्चेज़, पेमेंट और वेरिफ़िकेशन के अलावा कुछ गेटवे और भी काम कर सकते हैं: किसी पेमेंट की स्थिति पता करना, उसे सेटल करना, उसका रिफ़ंड करना, वगैरह।
 ये ड्राइवरों के वैकल्पिक फ़ीचर्स (optional features) हैं। हर फ़ीचर `Shetabit\Multipay\Constants\Feature` enum का एक केस है,
 साथ ही `Shetabit\Multipay\Contracts` में एक छोटा कॉन्ट्रैक्ट, जिसे ड्राइवर इम्प्लीमेंट करता है, और `Payment` का उसी नाम वाला एक मेथड भी।
 
@@ -383,11 +383,9 @@ try {
 |---|---|---|---|---|
 | `Feature::INQUIRY` | `inquiry(): Inquiry` | `Inquirable` | गेटवे से पेमेंट की स्थिति पूछता है, उसमें कोई बदलाव किए बिना। | bajet, snapppay, torobpay, xendit, zarinpal |
 | `Feature::CHECK_ELIGIBILITY` | `checkEligibility(): Eligibility` | `EligibilityCheckable` | पर्चेज़ से पहले गेटवे से पूछता है कि क्या इनवॉइस की राशि का पेमेंट उस गेटवे से हो सकता है। | snapppay, torobpay |
-| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | वेरिफ़ाई हो चुके पेमेंट को सेटल करता है। यह उन गेटवे के लिए है, जो इसके बिना पेमेंट पूरा नहीं करते। | snapppay, torobpay |
-| `Feature::REVERSE` | `reverse(): ReceiptInterface` | `Reversible` | वेरिफ़ाई हो चुके पेमेंट को रिवर्स करता है: उसकी पूरी राशि पेमेंट करने वाले को वापस चली जाती है। ज़्यादातर गेटवे ऐसा सिर्फ़ तब तक करने देते हैं, जब तक वे पेमेंट को सेटल नहीं कर देते। | asanpardakht, digipay, snapppay, torobpay, zarinpal |
+| `Feature::SETTLE` | `settle(): ReceiptInterface` | `Settleable` | वेरिफ़ाई हो चुके पेमेंट को सेटल करता है। यह उन गेटवे के लिए है, जो इसके बिना पेमेंट पूरा नहीं करते, जैसे सामान डिलीवर हो जाने के बाद। | digipay, snapppay, torobpay |
 | `Feature::CANCEL` | `cancel(): ReceiptInterface` | `Cancelable` | पूरे पेमेंट को कैंसल करता है। | asanpardakht, snapppay, torobpay |
-| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | सेटल हो चुके पेमेंट में से दी गई राशि पेमेंट करने वाले को लौटाता है; कोई राशि न दी जाए, तो पूरी राशि लौटाता है। | digipay |
-| `Feature::DELIVER` | `deliver(): ReceiptInterface` | `Deliverable` | गेटवे को बताता है कि पेमेंट से खरीदा गया सामान डिलीवर हो चुका है। | digipay |
+| `Feature::REFUND` | `refund(int\|float\|null $amount = null): ReceiptInterface` | `Refundable` | पेमेंट में से दी गई राशि पेमेंट करने वाले को लौटाता है; कोई राशि न दी जाए, तो पूरी राशि लौटाता है। जो गेटवे सिर्फ़ पूरी राशि लौटा सकता है, वह कोई दूसरी राशि स्वीकार नहीं करता: `supportsPartialRefunds()` बताता है कि ड्राइवर राशि का कुछ हिस्सा लौटा सकता है या नहीं। | asanpardakht, digipay, snapppay, torobpay, zarinpal |
 | `Feature::UPDATE` | `update(): ReceiptInterface` | `Updatable` | सेटल हो चुके पेमेंट का बदला हुआ ऑर्डर गेटवे को भेजता है, जैसे तब, जब पेमेंट करने वाले ने कोई आइटम लौटा दिया हो। | snapppay, torobpay |
 
 <a name="check-a-feature-before-you-use-it"></a>
@@ -410,15 +408,19 @@ if ($payment->via('snapppay')->supports(Feature::CHECK_ELIGIBILITY)) {
 }
 
 // Or list the features of a driver.
-$features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature::REFUND, Feature::DELIVER]
+$features = $payment->via('digipay')->features(); // [Feature::SETTLE, Feature::REFUND]
+
+// And whether it can refund a part of a payment.
+$partialRefunds = $payment->via('digipay')->supportsPartialRefunds(); // true
 ```
 
-`supports()` और `features()` सिर्फ़ ड्राइवर की क्लास को देखते हैं: वे ड्राइवर का ऑब्जेक्ट नहीं बनाते, इसलिए गेटवे को कभी कोई रिक्वेस्ट
-नहीं भेजते।
+`supports()`, `features()` और `supportsPartialRefunds()` सिर्फ़ ड्राइवर की क्लास को देखते हैं: वे ड्राइवर का ऑब्जेक्ट नहीं बनाते,
+इसलिए गेटवे को कभी कोई रिक्वेस्ट नहीं भेजते।
 
 जिस फ़ीचर को ड्राइवर सपोर्ट नहीं करता, उसे इस्तेमाल करने पर गेटवे को कुछ भी भेजे जाने से पहले ही
 `Shetabit\Multipay\Exceptions\FeatureNotSupportedException` (एक `BadMethodCallException`) थ्रो होता है। जब गेटवे किसी फ़ीचर को
-मना कर देता है, तो मेथड गेटवे के मैसेज के साथ `InvalidPaymentException` थ्रो करता है।
+मना कर देता है, तो मेथड गेटवे के मैसेज के साथ `InvalidPaymentException` थ्रो करता है। `refund()` हर नाकामी पर
+`InvalidRefundException` थ्रो करता है, जो `InvalidPaymentException` को एक्सटेंड करता है, ताकि आप नाकाम रिफ़ंड को अलग से कैच कर सकें।
 
 <a name="use-a-feature"></a>
 ##### फ़ीचर का इस्तेमाल
@@ -434,15 +436,15 @@ $features = $payment->via('digipay')->features(); // [Feature::REVERSE, Feature:
 
 ```php
 use Shetabit\Multipay\Constants\Feature;
-use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 
 // In the callback, right after the verification.
 $receipt = $payment->amount(1000)->transactionId($transactionId)->verify();
 
 // Store $receipt->getReferenceId() with the transaction id of the order.
 
-if ($orderCanNotBeShipped && $payment->supports(Feature::REVERSE)) {
-    $payment->reverse();
+if ($orderCanNotBeShipped && $payment->supports(Feature::REFUND)) {
+    $payment->refund();
 }
 
 // Later, in another request: give 300 of the 1000 back.
@@ -452,20 +454,21 @@ $payment->via($order->driver)
     ->transactionId($order->transactionId)
     ->referenceId($order->referenceId);
 
-if ($payment->supports(Feature::REFUND)) {
+if ($payment->supportsPartialRefunds()) {
     try {
         $receipt = $payment->refund(300);
-    } catch (InvalidPaymentException $exception) {
+    } catch (InvalidRefundException $exception) {
         echo $exception->getMessage();
     }
 }
 ```
 
 `inquiry()` एक `Inquiry` रिटर्न करता है। इसका `getStatus()` मेथड `Shetabit\Multipay\Constants\PaymentStatus` enum का एक केस देता है,
-जो हर ड्राइवर के लिए एक जैसा है: `PENDING`, `PAID`, `VERIFIED`, `SETTLED`, `REVERSED`, `CANCELED`, `REFUNDED`,
+जो हर ड्राइवर के लिए एक जैसा है: `PENDING`, `PAID`, `VERIFIED`, `SETTLED`, `CANCELED`, `REFUNDED`,
 `FAILED` या `UNKNOWN`। इसकी डिटेल्स में गेटवे का जवाब ज्यों का त्यों रहता है।
 `VERIFIED` पेमेंट को अब भी `settle()` का इंतज़ार रहता है। `SETTLED` पेमेंट पूरा हो चुका है: जिस गेटवे में सेटलमेंट
 नहीं होता, वह वेरिफ़ाई हो चुके पेमेंट को `SETTLED` बताता है।
+`REFUNDED` पेमेंट की पूरी राशि या उसका कुछ हिस्सा, सेटलमेंट से पहले या बाद में, पेमेंट करने वाले को लौटा दिया गया है।
 
 ```php
 use Shetabit\Multipay\Constants\PaymentStatus;
@@ -487,8 +490,8 @@ if ($payment->supports(Feature::INQUIRY)) {
 <a name="notes-on-the-drivers"></a>
 ##### ड्राइवरों से जुड़े नोट्स
 
-- **asanpardakht**: `verify()` खुद ही पेमेंट को सेटल कर देता है। `reverse()` और `cancel()` रेफ़रेंस आईडी इस्तेमाल करते हैं, जो
-  गेटवे का `payGateTranID` है।
+- **asanpardakht**: `verify()` खुद ही पेमेंट को सेटल कर देता है। `refund()` और `cancel()` रेफ़रेंस आईडी इस्तेमाल करते हैं, जो
+  गेटवे का `payGateTranID` है। `refund()` पूरे पेमेंट को रिवर्स करता है, इसलिए कोई दूसरी राशि स्वीकार नहीं करता।
 - **bajet**: `inquiry()` ट्रांज़ैक्शन आईडी इस्तेमाल करता है, और पेमेंट को सेटल नहीं करता।
 - **digipay**: पर्चेज़ के लिए पेमेंट करने वाले का मोबाइल नंबर `phone`, `cellphone` या `mobile` डिटेल में चाहिए। `providerId` डिटेल
   से पर्चेज़ का providerId तय होता है; यह डिटेल न हो, तो इनवॉइस का uuid भेजा जाता है। `verify()` कॉलबैक के ट्रैकिंग कोड के साथ
@@ -496,22 +499,25 @@ if ($payment->supports(Feature::INQUIRY)) {
   दूसरी राशि वाला कॉलबैक वेरिफ़ाई नहीं होता, इसलिए Digipay 3 मिनट बाद उसका पेमेंट रिवर्स कर देता है; दूसरी राशि वाला जवाब भी
   एक्सेप्शन थ्रो करता है, हालाँकि Digipay उस पेमेंट को वेरिफ़ाई कर चुका होता है और उसकी राशि रिफ़ंड करनी पड़ती है। फ़ीचर्स
   रेफ़रेंस आईडी (ट्रैकिंग कोड) इस्तेमाल करते हैं और उन्हें `type` डिटेल चाहिए, यानी उस टिकट का टाइप, जो गेटवे आपके कॉलबैक को
-  भेजता है: `$payment->detail('type', $type)`। `reverse()` `providerId` डिटेल भेजता है, और यह डिटेल न हो, तो ट्रांज़ैक्शन आईडी
-  भेजता है। `refund()` को `providerId` डिटेल चाहिए: रिफ़ंड की अपनी अलग आईडी, पर्चेज़ का providerId नहीं। `deliver()` को
-  `invoiceNumber`, `deliveryDate` और `products` डिटेल्स भी चाहिए, और यह सिर्फ़ टाइप 5 और 13 वाले टिकटों के लिए काम करता है।
+  भेजता है: `$payment->detail('type', $type)`। बिना राशि के `refund()` पर्चेज़ को रिवर्स करता है, जिससे पूरी राशि लौट जाती है,
+  और `providerId` डिटेल भेजता है, और यह डिटेल न हो, तो ट्रांज़ैक्शन आईडी भेजता है। राशि के साथ `refund()` उस राशि के लिए रिफ़ंड
+  रिक्वेस्ट भेजता है, और उसे `providerId` डिटेल चाहिए: रिफ़ंड की अपनी अलग आईडी, पर्चेज़ का providerId नहीं। `settle()` Digipay
+  को बताता है कि सामान डिलीवर हो चुका है: उसे `invoiceNumber`, `deliveryDate` और `products` डिटेल्स भी चाहिए, और यह सिर्फ़
+  टाइप 5 और 13 वाले टिकटों के लिए काम करता है।
   `deliveryDate` एक `DateTimeInterface` है, या `Y-m-d` फ़ॉर्मैट की तारीख, जो रिक्वेस्ट के समय का वक़्त लेती है; Digipay को यह
   epoch मिलीसेकंड में मिलती है।
-- **snapppay**: पेमेंट को उसके वेरिफ़िकेशन के बाद सेटल करें; उससे पहले उसे रिवर्स किया जा सकता है। `update()` पर्चेज़ की तरह ही
+- **snapppay**: पेमेंट को उसके वेरिफ़िकेशन के बाद सेटल करें; उससे पहले `refund()` उसकी पूरी राशि लौटाता है। `update()` पर्चेज़ की तरह ही
   इनवॉइस की राशि और उसकी `cartList` डिटेल भेजता है, साथ ही वैकल्पिक `discountAmount` और `externalSourceAmount` डिटेल्स भी।
-- **torobpay**: फ़ीचर्स ट्रांज़ैक्शन आईडी इस्तेमाल करते हैं। `reverse()` सिर्फ़ वेरिफ़िकेशन से पहले काम करता है; उसके बाद पेमेंट
+- **torobpay**: फ़ीचर्स ट्रांज़ैक्शन आईडी इस्तेमाल करते हैं। `refund()` पूरी राशि लौटाता है और सिर्फ़ वेरिफ़िकेशन से पहले काम करता
+  है; उसके बाद पेमेंट
   को `cancel()` से कैंसल करें। `update()` सिर्फ़ राशि घटा सकता है और डिस्काउंट वाले ऑर्डर को स्वीकार नहीं करता: वह पर्चेज़
   की तरह ही इनवॉइस की राशि और उसकी `cartItems` डिटेल भेजता है। पर्चेज़ के लिए `optionalField` डिटेल में `address`,
   `postalCode`, `customer_full_name`, `city`, `province` और `registration_phone_number` keys ज़रूरी हैं; यह डिटेल
   वैकल्पिक `discountAmount` और `externalSourceAmount` भी लेती है। `inquiry()` TorobPay के `REVERT` स्टेटस को
   `PaymentStatus::FAILED` बताता है, क्योंकि TorobPay फ़ेल, रिवर्स और कैंसल हुए ऑर्डर को एक जैसा बताता है।
 - **xendit**: फ़ीचर्स ट्रांज़ैक्शन आईडी इस्तेमाल करते हैं।
-- **zarinpal**: `inquiry()` और `reverse()` हर मोड में ट्रांज़ैक्शन आईडी (पेमेंट की authority) इस्तेमाल करते हैं। Zarinpal किसी
-  पेमेंट को, पेमेंट होने के 30 मिनट के अंदर ही रिवर्स करता है, और वह भी तभी, जब आपके सर्वर का IP एड्रेस Zarinpal पैनल में
+- **zarinpal**: `inquiry()` और `refund()` हर मोड में ट्रांज़ैक्शन आईडी (पेमेंट की authority) इस्तेमाल करते हैं। `refund()` पूरी
+  राशि लौटाता है, और Zarinpal ऐसा पेमेंट होने के 30 मिनट के अंदर ही करने देता है, और वह भी तभी, जब आपके सर्वर का IP एड्रेस Zarinpal पैनल में
   टर्मिनल पर सेट हो। `inquiry()` सिर्फ़ पेमेंट की स्थिति बताता है: इसे `verify()` की जगह कभी इस्तेमाल न करें।
 
 <a name="keep-your-code-ready-for-another-driver"></a>
@@ -521,6 +527,7 @@ if ($payment->supports(Feature::INQUIRY)) {
 
 - किसी फ़ीचर को इस्तेमाल करने से पहले `supports()` से जाँच लें, या `FeatureNotSupportedException` को कैच करें, ताकि जिस ड्राइवर में
   वह फ़ीचर नहीं है, वह आपका फ़्लो न तोड़े।
+- किसी पेमेंट का कुछ हिस्सा रिफ़ंड करने से पहले `supportsPartialRefunds()` से जाँच लें: ज़्यादातर गेटवे सिर्फ़ पूरी राशि लौटाते हैं।
 - हर पेमेंट का ड्राइवर, ट्रांज़ैक्शन आईडी और रेफ़रेंस आईडी स्टोर करें: बाद की किसी रिक्वेस्ट में फ़ीचर्स को इनकी ज़रूरत पड़ती है, ड्राइवर
   चाहे कोई भी हो।
 - अपने फ़ैसले `Inquiry::getStatus()` और `PaymentStatus` के केसों के आधार पर लें, डिटेल्स के आधार पर नहीं: हर गेटवे की डिटेल्स अलग
@@ -791,6 +798,8 @@ class MyDriver extends Driver
 use Shetabit\Multipay\Constants\PaymentStatus;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
+use Shetabit\Multipay\Exceptions\InvalidPaymentException;
+use Shetabit\Multipay\Exceptions\InvalidRefundException;
 use Shetabit\Multipay\Inquiry;
 
 class MyDriver extends Driver implements Inquirable, Refundable
@@ -799,8 +808,11 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function inquiry(): Inquiry
     {
-        // Throws an InvalidPaymentException when the invoice has no transaction id.
-        $transactionId = $this->requireTransactionId();
+        $transactionId = $this->invoice->getTransactionId();
+
+        if ($transactionId === null || $transactionId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         // Ask the gateway for the state of the payment.
         ...
@@ -810,14 +822,20 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
     public function refund(int|float|null $amount = null): ReceiptInterface
     {
-        // Throws an InvalidPaymentException when the invoice has no reference id.
-        $referenceId = $this->requireReferenceId();
+        // Throws an InvalidRefundException when the invoice has no reference id.
+        $referenceId = $this->requireReferenceId(InvalidRefundException::class);
         $amount ??= $this->invoice->getAmount();
 
-        // Ask the gateway to refund the amount, and throw an InvalidPaymentException when it refuses.
+        // Ask the gateway to refund the amount, and throw an InvalidRefundException when it refuses.
         ...
 
         return new Receipt('my_driver', $referenceId)->detail($answer);
+    }
+
+    public static function supportsPartialRefunds(): bool
+    {
+        // The gateway refunds any amount, so refund() takes a part of the payment too.
+        return true;
     }
 }
 ```
@@ -828,6 +846,12 @@ class MyDriver extends Driver implements Inquirable, Refundable
 
 अगर आपका गेटवे ऑर्डर आईडी के रूप में सिर्फ़ नंबर लेता है, तो इनवॉइस के uuid की जगह `$this->numericUuid()` भेजें।
 uuid को कभी न बदलें: जिस ऐप्लिकेशन ने इसे दिया है, उसे यह वापस चाहिए।
+
+`refund()` की हर नाकामी पर `InvalidRefundException` थ्रो करें। `requireReferenceId()` उस
+एक्सेप्शन की क्लास लेता है जिसे वह थ्रो करता है, जो डिफ़ॉल्ट रूप से `InvalidPaymentException` है। अगर आपका गेटवे किसी पेमेंट की
+सिर्फ़ पूरी राशि लौटा सकता है, तो `supportsPartialRefunds()` से `false` लौटाएँ और `refund()` में सबसे पहले
+`$this->requireWholeRefund($amount)` कॉल करें: यह कोई भी रिक्वेस्ट भेजने से पहले किसी दूसरी राशि के लिए `InvalidRefundException` थ्रो
+करता है।
 
 <a name="events"></a>
 #### इवेंट्स:

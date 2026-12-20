@@ -3,12 +3,10 @@
 namespace Shetabit\Multipay\Constants;
 
 use Shetabit\Multipay\Contracts\Cancelable;
-use Shetabit\Multipay\Contracts\Deliverable;
 use Shetabit\Multipay\Contracts\DriverInterface;
 use Shetabit\Multipay\Contracts\EligibilityCheckable;
 use Shetabit\Multipay\Contracts\Inquirable;
 use Shetabit\Multipay\Contracts\Refundable;
-use Shetabit\Multipay\Contracts\Reversible;
 use Shetabit\Multipay\Contracts\Settleable;
 use Shetabit\Multipay\Contracts\Updatable;
 
@@ -23,10 +21,8 @@ enum Feature: string
     case INQUIRY = 'inquiry';
     case CHECK_ELIGIBILITY = 'checkEligibility';
     case SETTLE = 'settle';
-    case REVERSE = 'reverse';
     case CANCEL = 'cancel';
     case REFUND = 'refund';
-    case DELIVER = 'deliver';
     case UPDATE = 'update';
 
     /**
@@ -40,10 +36,8 @@ enum Feature: string
             self::INQUIRY => Inquirable::class,
             self::CHECK_ELIGIBILITY => EligibilityCheckable::class,
             self::SETTLE => Settleable::class,
-            self::REVERSE => Reversible::class,
             self::CANCEL => Cancelable::class,
             self::REFUND => Refundable::class,
-            self::DELIVER => Deliverable::class,
             self::UPDATE => Updatable::class,
         };
     }

@@ -143,8 +143,8 @@ class Xendit extends Driver implements Inquirable
                 throw new InvalidPaymentException('Invalid invoice response.');
             }
 
-            // Check invoice status
-            if (strtolower($result['status']) !== 'paid') {
+            // a paid invoice becomes settled once its money reaches the balance of the merchant
+            if (!in_array(strtoupper((string) ($result['status'] ?? '')), ['PAID', 'SETTLED'], true)) {
                 throw new InvalidPaymentException(
                     'Invoice not paid. Status: ' . ($result['status'] ?? 'Unknown')
                 );
@@ -201,7 +201,11 @@ class Xendit extends Driver implements Inquirable
      */
     public function inquiry(): Inquiry
     {
-        $invoiceId = $this->requireTransactionId();
+        $invoiceId = $this->invoice->getTransactionId();
+
+        if ($invoiceId === null || $invoiceId === '') {
+            throw new InvalidPaymentException('The transaction id of the payment is missing.');
+        }
 
         try {
             $result = json_decode((string) $this->client->get("v2/invoices/{$invoiceId}")->getBody(), true);
