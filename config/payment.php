@@ -531,9 +531,7 @@ return [
             'description' => 'Payment via Xendit',
         ],
         'refah' => [
-            'apiPurchaseUrl' => 'https://pna.shaparak.ir/refipg/api/purchase',
-            'apiPaymentUrl' => 'https://pna.shaparak.ir/refui',
-            'apiVerificationUrl' => 'https://pna.shaparak.ir/refipg/api/confirm-transaction',
+            'normalBaseUrl' => 'https://pna.shaparak.ir',
             'username' => '',
             'password' => '',
             'terminalNumber' => '',
