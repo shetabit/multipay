@@ -27,7 +27,7 @@ class PnaTest extends DriverTestCase
 
         $this->assertSame('token-1', $driver->amount(1000)->purchase());
         $this->assertSame('token-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiNormalSale']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Pna::PURCHASE_URL);
 
         $body = $this->requestJson();
 
@@ -113,7 +113,7 @@ class PnaTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('token-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'token-1', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Pna::PAYMENT_URL.'token-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -135,7 +135,7 @@ class PnaTest extends DriverTestCase
         $this->assertSame('pna', $receipt->getDriver());
         $this->assertSame('rrn-1', $receipt->getReferenceId());
         $this->assertSame('6037****1234', $receipt->getDetail('cardNumberMasked'));
-        $this->assertRequestedUrl($this->settings()['apiConfirmationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Pna::CONFIRMATION_URL);
 
         $body = $this->requestJson();
 

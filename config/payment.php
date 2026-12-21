@@ -265,9 +265,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'pna' => [
-            'apiNormalSale' => 'https://pna.shaparak.ir/mhipg/api/Payment/NormalSale',
-            'apiPaymentUrl' => 'https://pna.shaparak.ir/mhui/home/index/',
-            'apiConfirmationUrl' => 'https://pna.shaparak.ir/mhipg/api/Payment/confirm',
+            'normalBaseUrl' => 'https://pna.shaparak.ir',
             'CorporationPin' => '',
             'currency' => IranCurrency::RIAL,
             'callbackUrl' => 'http://yoursite.com/path/to',
