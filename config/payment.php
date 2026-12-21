@@ -374,15 +374,8 @@ return [
             'currency' => IranCurrency::RIAL,
         ],
         'shepa' => [
-            /* Normal api */
-            'apiPurchaseUrl' => 'https://merchant.shepa.com/api/v1/token',
-            'apiPaymentUrl' => 'https://merchant.shepa.com/v1/',
-            'apiVerificationUrl' => 'https://merchant.shepa.com/api/v1/verify',
-
-            /* Sandbox api */
-            'sandboxApiPurchaseUrl' => 'https://sandbox.shepa.com/api/v1/token',
-            'sandboxApiPaymentUrl' => 'https://sandbox.shepa.com/v1/',
-            'sandboxApiVerificationUrl' => 'https://sandbox.shepa.com/api/v1/verify',
+            'normalBaseUrl' => 'https://merchant.shepa.com',
+            'sandboxBaseUrl' => 'https://sandbox.shepa.com',
 
             'sandbox' => false, // Set it to true for test environments
             'merchantId' => '', // Set `sandbox` for test environments (sandbox)
