@@ -21,6 +21,11 @@ class Aqayepardakht extends Driver
      */
     protected Client $client;
 
+    public const string PURCHASE_URL = '/api/v2/create';
+    public const string PAYMENT_URL = '/startpay/';
+    public const string SANDBOX_PAYMENT_URL = '/startpay/sandbox/';
+    public const string VERIFICATION_URL = '/api/v2/verify';
+
     const PAYMENT_STATUS_FAILED = 'error';
     const PAYMENT_STATUS_OK = 'success';
 
@@ -50,7 +55,7 @@ class Aqayepardakht extends Driver
         $response = $this->client
             ->request(
                 'POST',
-                $this->settings->apiPurchaseUrl,
+                $this->buildUrl(self::PURCHASE_URL),
                 [
                     'json' => $data,
                     'headers' => [
@@ -73,8 +78,8 @@ class Aqayepardakht extends Driver
 
     public function pay(): RedirectionForm
     {
-        $url = $this->settings->mode === 'normal' ? $this->settings->apiPaymentUrl : $this->settings->apiPaymentUrlSandbox;
-        $url .= $this->invoice->getTransactionId();
+        $path = $this->settings->mode === 'normal' ? self::PAYMENT_URL : self::SANDBOX_PAYMENT_URL;
+        $url = $this->buildUrl($path) . $this->invoice->getTransactionId();
 
         return $this->redirectWithForm($url, [], 'GET');
     }
@@ -99,7 +104,7 @@ class Aqayepardakht extends Driver
         $response = $this->client
             ->request(
                 'POST',
-                $this->settings->apiVerificationUrl,
+                $this->buildUrl(self::VERIFICATION_URL),
                 [
                     'json' => $data,
                     'headers' => [
@@ -119,6 +124,14 @@ class Aqayepardakht extends Driver
             $this->notVerified($message ?? '', $responseBody['code']);
         }
         return $this->createReceipt($tracking_number);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**

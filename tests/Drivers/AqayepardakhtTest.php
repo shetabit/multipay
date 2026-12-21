@@ -27,7 +27,7 @@ class AqayepardakhtTest extends DriverTestCase
 
         $this->assertSame('transaction-1', $driver->amount(1000)->purchase());
         $this->assertSame('transaction-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Aqayepardakht::PURCHASE_URL);
         $this->assertSame('aqayepardakht-pin', $this->requestJson()['pin']);
     }
 
@@ -67,7 +67,10 @@ class AqayepardakhtTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('transaction-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'transaction-1', $form->getAction());
+        $this->assertSame(
+            $this->settings()['normalBaseUrl'].Aqayepardakht::PAYMENT_URL.'transaction-1',
+            $form->getAction()
+        );
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -76,7 +79,10 @@ class AqayepardakhtTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('transaction-1');
         $form = $this->driver(['mode' => 'sandbox'], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrlSandbox'].'transaction-1', $form->getAction());
+        $this->assertSame(
+            $this->settings()['normalBaseUrl'].Aqayepardakht::SANDBOX_PAYMENT_URL.'transaction-1',
+            $form->getAction()
+        );
     }
 
     public function testVerifyReturnsAReceiptWithTheTrackingNumber(): void
@@ -90,7 +96,7 @@ class AqayepardakhtTest extends DriverTestCase
 
         $this->assertSame('aqayepardakht', $receipt->getDriver());
         $this->assertSame('tracking-1', $receipt->getReferenceId());
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Aqayepardakht::VERIFICATION_URL);
 
         $body = $this->requestJson();
 
