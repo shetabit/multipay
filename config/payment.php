@@ -346,9 +346,7 @@ return [
             'currency' => IranCurrency::RIAL,
         ],
         'sizpay' => [
-            'apiPurchaseUrl' => 'https://rt.sizpay.ir/KimiaIPGRouteService.asmx?WSDL',
-            'apiPaymentUrl' => 'https://rt.sizpay.ir/Route/Payment',
-            'apiVerificationUrl' => 'https://rt.sizpay.ir/KimiaIPGRouteService.asmx?WSDL',
+            'normalBaseUrl' => 'https://rt.sizpay.ir',
             'merchantId' => '',
             'terminal' => '',
             'username' => '',

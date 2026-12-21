@@ -34,7 +34,7 @@ class SizpayTest extends DriverTestCase
 
         $form = $driver->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'], $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Sizpay::PAYMENT_URL, $form->getAction());
         $this->assertSame('POST', $form->getMethod());
         $this->assertSame(
             [
