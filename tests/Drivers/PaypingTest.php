@@ -38,7 +38,7 @@ class PaypingTest extends DriverTestCase
 
         $driver->purchase();
 
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Payping::PURCHASE_URL);
         $this->assertSame('bearer payping-token', $this->request()->getHeaderLine('Authorization'));
 
         $body = $this->requestJson();
@@ -164,7 +164,7 @@ class PaypingTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('payment-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'payment-1', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Payping::PAYMENT_URL.'payment-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -186,7 +186,7 @@ class PaypingTest extends DriverTestCase
         $this->assertSame('payping', $receipt->getDriver());
         $this->assertSame('1111004003', $receipt->getReferenceId());
         $this->assertSame('6037****1234', $receipt->getDetail('cardNumber'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Payping::VERIFICATION_URL);
         $this->assertSame('bearer payping-token', $this->request()->getHeaderLine('Authorization'));
         $this->assertSame(
             ['paymentRefId' => 1111004003, 'paymentCode' => 'payment-1', 'amount' => 1000],
