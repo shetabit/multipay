@@ -17,6 +17,10 @@ class Pna extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/mhipg/api/Payment/NormalSale';
+    public const string PAYMENT_URL = '/mhui/home/index/';
+    public const string CONFIRMATION_URL = '/mhipg/api/Payment/confirm';
+
     /**
      * Pna Client.
      */
@@ -61,7 +65,7 @@ class Pna extends Driver
         }
         $response = $this->client->request(
             'POST',
-            $this->settings->apiNormalSale,
+            $this->buildUrl(self::PURCHASE_URL),
             [
                 'json' => $data,
                 'headers' => [
@@ -88,9 +92,7 @@ class Pna extends Driver
     public function pay(): RedirectionForm
     {
         $transactionId = $this->invoice->getTransactionId();
-        $paymentUrl = $this->settings->apiPaymentUrl;
-
-        $payUrl = $paymentUrl . $transactionId;
+        $payUrl = $this->buildUrl(self::PAYMENT_URL) . $transactionId;
 
         return $this->redirectWithForm($payUrl, [], 'GET');
     }
@@ -111,7 +113,7 @@ class Pna extends Driver
         ];
         $response = $this->client->request(
             'POST',
-            $this->settings->apiConfirmationUrl,
+            $this->buildUrl(self::CONFIRMATION_URL),
             [
                 'json' => $data,
                 'headers' => [
@@ -134,5 +136,13 @@ class Pna extends Driver
             'token' => $result['token'],
         ]);
         return $receipt;
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 }
