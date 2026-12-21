@@ -82,9 +82,7 @@ return [
             'description' => 'payment using asanpardakht',
         ],
         'behpardakht' => [
-            'apiPurchaseUrl' => 'https://bpm.shaparak.ir/pgwchannel/services/pgw?wsdl',
-            'apiPaymentUrl' => 'https://bpm.shaparak.ir/pgwchannel/startpay.mellat',
-            'apiVerificationUrl' => 'https://bpm.shaparak.ir/pgwchannel/services/pgw?wsdl',
+            'normalBaseUrl' => 'https://bpm.shaparak.ir',
             'terminalId' => '',
             'username' => '',
             'password' => '',
