@@ -441,10 +441,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'daracard' => [
-            'apiPurchaseUrl' => 'https://ipg.daracard.co/api/v0/Request/PaymentRequest/',
-            'getAction' => 'https://ipg.daracard.co/#/purchase/',
-            'apiPaymentUrl' => 'https://ipg.daracard.co/#/purchase/',
-            'apiVerificationUrl' => 'https://ipg.daracard.co/api/v0/Advice/Verify/',
+            'normalBaseUrl' => 'https://ipg.daracard.co',
             'merchantId' => '',
             'terminalId' => '',
             'username' => '',
