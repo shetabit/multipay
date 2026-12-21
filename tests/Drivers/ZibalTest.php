@@ -31,7 +31,7 @@ class ZibalTest extends DriverTestCase
 
         $this->assertSame(1234567, $driver->purchase());
         $this->assertSame(1234567, $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Zibal::PURCHASE_URL);
     }
 
     public function testPurchaseSendsTheAmountInRial(): void
@@ -133,7 +133,7 @@ class ZibalTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('1234567');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'1234567', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Zibal::PAYMENT_URL.'1234567', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
         $this->assertSame([], $form->getInputs());
     }
@@ -143,7 +143,7 @@ class ZibalTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('1234567');
         $form = $this->driver(['mode' => 'direct'], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'1234567/direct', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Zibal::PAYMENT_URL.'1234567/direct', $form->getAction());
     }
 
     public function testVerifyReturnsAReceipt(): void
@@ -160,7 +160,7 @@ class ZibalTest extends DriverTestCase
         $this->assertSame('Zibal', $receipt->getDriver());
         $this->assertSame('ref-1', $receipt->getReferenceId());
         $this->assertSame('6037****1234', $receipt->getDetail('cardNumber'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Zibal::VERIFICATION_URL);
         $this->assertSame(1234567, $this->requestJson()['trackId']);
     }
 

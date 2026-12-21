@@ -345,10 +345,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'zibal' => [
-            /* normal api */
-            'apiPurchaseUrl' => 'https://gateway.zibal.ir/v1/request',
-            'apiPaymentUrl' => 'https://gateway.zibal.ir/start/',
-            'apiVerificationUrl' => 'https://gateway.zibal.ir/v1/verify',
+            'normalBaseUrl' => 'https://gateway.zibal.ir',
 
             'mode' => 'normal', // can be normal, direct
 
@@ -418,10 +415,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'aqayepardakht' => [
-            'apiPurchaseUrl' => 'https://panel.aqayepardakht.ir/api/v2/create',
-            'apiPaymentUrl' => 'https://panel.aqayepardakht.ir/startpay/',
-            'apiPaymentUrlSandbox' => 'https://panel.aqayepardakht.ir/startpay/sandbox/',
-            'apiVerificationUrl' => 'https://panel.aqayepardakht.ir/api/v2/verify',
+            'normalBaseUrl' => 'https://panel.aqayepardakht.ir',
             'mode' => 'normal', //normal | sandbox
             'callbackUrl' => '',
             'pin' => '',
