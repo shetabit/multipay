@@ -324,9 +324,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'yekpay' => [
-            'apiPurchaseUrl' => 'https://gate.yekpay.com/api/payment/server?wsdl',
-            'apiPaymentUrl' => 'https://gate.yekpay.com/api/payment/start/',
-            'apiVerificationUrl' => 'https://gate.yekpay.com/api/payment/server?wsdl',
+            'normalBaseUrl' => 'https://gate.yekpay.com',
             'fromCurrencyCode' => 978,
             'toCurrencyCode' => 364,
             'merchantId' => '',

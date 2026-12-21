@@ -14,6 +14,10 @@ use stdClass;
 
 class Yekpay extends Driver
 {
+    public const string PURCHASE_URL = '/api/payment/server?wsdl';
+    public const string PAYMENT_URL = '/api/payment/start/';
+    public const string VERIFICATION_URL = '/api/payment/server?wsdl';
+
     /**
      * Yekpay constructor.
      * Construct the class with the relevant settings.
@@ -46,7 +50,7 @@ class Yekpay extends Driver
      */
     public function purchase(): string|int|null
     {
-        $client = new SoapClient($this->settings->apiPurchaseUrl, ['trace' => true]);
+        $client = new SoapClient($this->buildUrl(self::PURCHASE_URL), ['trace' => true]);
 
         $data = new stdClass();
 
@@ -94,7 +98,7 @@ class Yekpay extends Driver
      */
     public function pay() : RedirectionForm
     {
-        $payUrl = $this->settings->apiPaymentUrl.$this->invoice->getTransactionId();
+        $payUrl = $this->buildUrl(self::PAYMENT_URL) . $this->invoice->getTransactionId();
 
         return $this->redirectWithForm($payUrl, [], 'GET');
     }
@@ -109,7 +113,7 @@ class Yekpay extends Driver
     public function verify() : ReceiptInterface
     {
         $options = ['trace' => true];
-        $client = new SoapClient($this->settings->apiVerificationUrl, $options);
+        $client = new SoapClient($this->buildUrl(self::VERIFICATION_URL), $options);
 
         $data = new stdClass();
 
@@ -124,6 +128,14 @@ class Yekpay extends Driver
 
         //"Success Payment with reference: $response->Reference and message: $response->message";
         return $this->createReceipt($response->Reference);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
