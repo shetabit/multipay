@@ -246,9 +246,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'paystar' => [
-            'apiPurchaseUrl' => 'https://core.paystar.ir/api/pardakht/create/',
-            'apiPaymentUrl' => 'https://core.paystar.ir/api/pardakht/payment/',
-            'apiVerificationUrl' => 'https://core.paystar.ir/api/pardakht/verify/',
+            'normalBaseUrl' => 'https://core.paystar.ir',
             'gatewayId' => '', // your gateway id
             'signKey' => '', // sign key of your gateway
             'callbackUrl' => 'http://yoursite.com/path/to',

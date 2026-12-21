@@ -29,7 +29,7 @@ class PaystarTest extends DriverTestCase
 
         $this->assertSame('ref-1', $driver->amount(1000)->purchase());
         $this->assertSame('ref-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Paystar::PURCHASE_URL);
         $this->assertSame('Bearer paystar-gateway', $this->request()->getHeaderLine('Authorization'));
     }
 
@@ -95,7 +95,7 @@ class PaystarTest extends DriverTestCase
 
         $form = $driver->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'], $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Paystar::PAYMENT_URL, $form->getAction());
         $this->assertSame('POST', $form->getMethod());
         $this->assertSame(['token' => 'token-1'], $form->getInputs());
     }
@@ -115,7 +115,7 @@ class PaystarTest extends DriverTestCase
 
         $this->assertSame('paystar', $receipt->getDriver());
         $this->assertSame('ref-1', $receipt->getReferenceId());
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Paystar::VERIFICATION_URL);
 
         $body = $this->requestJson();
 
