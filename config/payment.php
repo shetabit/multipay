@@ -164,9 +164,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'parsian' => [
-            'apiPurchaseUrl' => 'https://pec.shaparak.ir/NewIPGServices/Sale/SaleService.asmx?wsdl',
-            'apiPaymentUrl' => 'https://pec.shaparak.ir/NewIPG/',
-            'apiVerificationUrl' => 'https://pec.shaparak.ir/NewIPGServices/Confirm/ConfirmService.asmx?wsdl',
+            'normalBaseUrl' => 'https://pec.shaparak.ir',
             'merchantId' => '',
             'callbackUrl' => 'http://yoursite.com/path/to',
             'description' => 'payment using parsian',
