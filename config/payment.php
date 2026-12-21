@@ -455,9 +455,7 @@ return [
             'data' => ''
         ],
         'bitpay' => [
-            'apiPurchaseUrl' => 'https://bitpay.ir/payment/gateway-send',
-            'apiPaymentUrl' => 'https://bitpay.ir/payment/gateway-{id_get}-get',
-            'apiVerificationUrl' => 'https://bitpay.ir/payment/gateway-result-second',
+            'normalBaseUrl' => 'https://bitpay.ir',
             'callbackUrl' => '',
             'api_token' => '',
             'description' => 'payment using Bitpay',

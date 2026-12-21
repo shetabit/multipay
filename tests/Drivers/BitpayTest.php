@@ -37,8 +37,7 @@ class BitpayTest extends DriverTestCase
     protected function settings(array $overrides = []) : array
     {
         return parent::settings(array_merge([
-            'apiPurchaseUrl' => $this->server->url('purchase'),
-            'apiVerificationUrl' => $this->server->url('verify'),
+            'normalBaseUrl' => $this->server->url(''),
             'api_token' => 'the-api-token',
             'callbackUrl' => 'https://example.com/callback',
         ], $overrides));
@@ -52,7 +51,7 @@ class BitpayTest extends DriverTestCase
 
         $this->assertSame('123456', $driver->amount(1000)->purchase());
         $this->assertSame('123456', $driver->getInvoice()->getTransactionId());
-        $this->assertSame('/purchase', $this->server->requests()[0]['uri']);
+        $this->assertSame(Bitpay::PURCHASE_URL, $this->server->requests()[0]['uri']);
     }
 
     public function testPurchaseSendsTheInvoiceToTheGateway(): void
@@ -99,7 +98,7 @@ class BitpayTest extends DriverTestCase
         $form = $this->driver([], $invoice)->pay();
 
         $this->assertSame(
-            str_replace('{id_get}', '123456', $this->settings()['apiPaymentUrl']),
+            str_replace('{id_get}', '123456', rtrim($this->settings()['normalBaseUrl'], '/').Bitpay::PAYMENT_URL),
             $form->getAction()
         );
         $this->assertSame('GET', $form->getMethod());
@@ -131,7 +130,7 @@ class BitpayTest extends DriverTestCase
         $body = [];
         parse_str($this->server->requests()[0]['body'], $body);
 
-        $this->assertSame('/verify', $this->server->requests()[0]['uri']);
+        $this->assertSame(Bitpay::VERIFICATION_URL, $this->server->requests()[0]['uri']);
         $this->assertSame('the-api-token', $body['api']);
         $this->assertSame('123456', $body['id_get']);
         $this->assertSame('transaction-1', $body['trans_id']);
