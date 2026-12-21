@@ -28,7 +28,7 @@ class SEPTest extends DriverTestCase
 
         $this->assertSame('token-1', $driver->amount(1000)->purchase());
         $this->assertSame('token-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiGetToken']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].SEP::TOKEN_URL);
 
         $body = $this->requestJson();
 
@@ -106,7 +106,7 @@ class SEPTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('token-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'], $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].SEP::PAYMENT_URL, $form->getAction());
         $this->assertSame('POST', $form->getMethod());
         $this->assertSame(['Token' => 'token-1', 'GetMethod' => false], $form->getInputs());
     }
@@ -140,7 +140,7 @@ class SEPTest extends DriverTestCase
 
         $driver->amount(1000)->purchase();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'], $driver->pay()->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].SEP::PAYMENT_URL, $driver->pay()->getAction());
     }
 
     public static function unusablePaymentPages(): array
@@ -190,7 +190,7 @@ class SEPTest extends DriverTestCase
         $this->assertSame('reservation-1', $receipt->getDetail('transactionId'));
         $this->assertSame('6037****1234', $receipt->getDetail('cardNo'));
         $this->assertSame(10000, $receipt->getDetail('Amount'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].SEP::VERIFICATION_URL);
 
         $body = $this->requestJson();
 
