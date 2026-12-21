@@ -17,6 +17,10 @@ class Atipay extends Driver
 {
     use HasIranCurrency;
 
+    public const string TOKEN_URL = '/v1/get-token';
+    public const string PAYMENT_URL = '/v1/redirect-to-gateway';
+    public const string VERIFICATION_URL = '/v1/verify-payment';
+
     /**
      * Atipay Client.
      */
@@ -90,7 +94,7 @@ class Atipay extends Driver
     {
         //$token = $this->invoice->getTransactionId();
         $token = $this->tokenId;
-        $payUrl = $this->settings->atipayRedirectGatewayUrl;
+        $payUrl = $this->buildUrl(self::PAYMENT_URL);
         return $this->redirectWithForm($payUrl, ['token'=>$token], 'POST');
     }
 
@@ -128,6 +132,14 @@ class Atipay extends Driver
         }
         $error_message = $result['error'];
         throw new InvalidPaymentException($error_message, (int)$result['success']);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**

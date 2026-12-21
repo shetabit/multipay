@@ -42,7 +42,7 @@ class AtipayTest extends DriverTestCase
 
         $form = $driver->pay();
 
-        $this->assertSame($this->settings()['atipayRedirectGatewayUrl'], $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Atipay::PAYMENT_URL, $form->getAction());
         $this->assertSame('POST', $form->getMethod());
         $this->assertSame(['token' => 'token-1'], $form->getInputs());
     }
