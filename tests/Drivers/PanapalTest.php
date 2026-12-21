@@ -27,7 +27,7 @@ class PanapalTest extends DriverTestCase
 
         $this->assertSame('authority-1', $driver->amount(1000)->purchase());
         $this->assertSame('authority-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Panapal::PURCHASE_URL);
         $this->assertSame('panapal-merchant', $this->requestJson()['MerchantID']);
     }
 
@@ -90,7 +90,7 @@ class PanapalTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('authority-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'authority-1', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Panapal::PAYMENT_URL.'authority-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -124,7 +124,7 @@ class PanapalTest extends DriverTestCase
         $this->assertSame('order-1', $receipt->getDetail('InvoiceID1'));
         $this->assertSame('6037****1234', $receipt->getDetail('CardNumber'));
         $this->assertSame('127.0.0.1', $receipt->getDetail('PaymenterIP'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Panapal::VERIFICATION_URL);
     }
 
     public function testVerifyFailsWhenTheUserCanceledThePayment(): void
