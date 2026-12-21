@@ -16,6 +16,10 @@ class Poolam extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/invoice/request/';
+    public const string PAYMENT_URL = '/invoice/pay/';
+    public const string VERIFICATION_URL = '/invoice/check/';
+
     /**
      * Poolam Client.
      */
@@ -54,7 +58,7 @@ class Poolam extends Driver
 
         $response = $this->client->request(
             'POST',
-            $this->settings->apiPurchaseUrl,
+            $this->buildUrl(self::PURCHASE_URL),
             [
                 'form_params' => $data,
                 'http_errors' => false,
@@ -83,7 +87,7 @@ class Poolam extends Driver
      */
     public function pay() : RedirectionForm
     {
-        $payUrl = $this->settings->apiPaymentUrl.$this->invoice->getTransactionId();
+        $payUrl = $this->buildUrl(self::PAYMENT_URL) . $this->invoice->getTransactionId();
 
         return $this->redirectWithForm($payUrl, [], 'GET');
     }
@@ -102,7 +106,7 @@ class Poolam extends Driver
         ];
 
         $transactionId = $this->invoice->getTransactionId() ?? $this->getRequest()->input('invoice_key');
-        $url = $this->settings->apiVerificationUrl.$transactionId;
+        $url = $this->buildUrl(self::VERIFICATION_URL) . $transactionId;
 
         $response = $this->client->request(
             'POST',
@@ -118,6 +122,14 @@ class Poolam extends Driver
         }
 
         return $this->createReceipt($body['bank_code']);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**

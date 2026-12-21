@@ -226,9 +226,7 @@ return [
             'currency' => IranCurrency::RIAL,
         ],
         'poolam' => [
-            'apiPurchaseUrl' => 'https://poolam.ir/invoice/request/',
-            'apiPaymentUrl' => 'https://poolam.ir/invoice/pay/',
-            'apiVerificationUrl' => 'https://poolam.ir/invoice/check/',
+            'normalBaseUrl' => 'https://poolam.ir',
             'merchantId' => '',
             'callbackUrl' => 'http://yoursite.com/path/to',
             'description' => 'payment using poolam',

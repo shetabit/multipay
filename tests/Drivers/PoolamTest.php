@@ -28,7 +28,7 @@ class PoolamTest extends DriverTestCase
 
         $this->assertSame('invoice-1', $driver->amount(1000)->purchase());
         $this->assertSame('invoice-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Poolam::PURCHASE_URL);
     }
 
     public function testPurchaseSendsTheAmountInRial(): void
@@ -84,7 +84,7 @@ class PoolamTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('invoice-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'invoice-1', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Poolam::PAYMENT_URL.'invoice-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -98,7 +98,7 @@ class PoolamTest extends DriverTestCase
 
         $this->assertSame('poolam', $receipt->getDriver());
         $this->assertSame('bank-code-1', $receipt->getReferenceId());
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl'].'invoice-1');
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Poolam::VERIFICATION_URL.'invoice-1');
         $this->assertSame('poolam-key', $this->requestForm()['api_key']);
     }
 
@@ -111,7 +111,7 @@ class PoolamTest extends DriverTestCase
 
         $driver->verify();
 
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl'].'invoice-from-callback');
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Poolam::VERIFICATION_URL.'invoice-from-callback');
     }
 
     public function testVerifyFailsWithTheMessageOfTheGateway(): void
