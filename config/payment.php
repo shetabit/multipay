@@ -44,9 +44,7 @@ return [
             'cancelButton' => 'پرداخت ناموفق',
         ],
         'gooyapay' => [
-            'apiPurchaseUrl' => 'https://gooyapay.ir/webservice/rest/PaymentRequest',
-            'apiVerificationUrl' => 'https://gooyapay.ir/webservice/rest/PaymentVerification',
-            'apiPaymentUrl' => 'https://gooyapay.ir/startPay/',
+            'normalBaseUrl' => 'https://gooyapay.ir',
             'merchantId' => 'XXXX-XXXX-XXXX-XXXXXXXXXXXXXXXXXXXXX',
             'callbackUrl' => 'http://yoursite.com/path/to',
             'currency' => IranCurrency::TOMAN,
