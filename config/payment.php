@@ -114,15 +114,8 @@ return [
             'description' => 'payment using etebarino',
         ],
         'irandargah' => [
-            /* Normal api */
-            'apiPurchaseUrl' => 'https://dargaah.com/payment',
-            'apiPaymentUrl' => 'https://dargaah.com/ird/startpay/',
-            'apiVerificationUrl' => 'https://dargaah.com/verification',
-
-            /* Sandbox api */
-            'sandboxApiPurchaseUrl' => 'https://dargaah.com/sandbox/payment',
-            'sandboxApiPaymentUrl' => 'https://dargaah.com/sandbox/ird/startpay/',
-            'sandboxApiVerificationUrl' => 'https://dargaah.com/sandbox/verification',
+            'normalBaseUrl' => 'https://dargaah.com',
+            'sandboxBaseUrl' => 'https://dargaah.com/sandbox',
 
             'sandbox' => false, // Set it to true for test environments
             'merchantId' => '', // Set `TEST` for test environments (sandbox)

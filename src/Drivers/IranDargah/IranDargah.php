@@ -16,6 +16,10 @@ class IranDargah extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/payment';
+    public const string PAYMENT_URL = '/ird/startpay/';
+    public const string VERIFICATION_URL = '/verification';
+
     /**
      * HTTP Client.
      */
@@ -170,9 +174,7 @@ class IranDargah extends Driver
      */
     protected function getPurchaseUrl(): string
     {
-        return $this->isSandboxMode()
-            ? $this->settings->sandboxApiPurchaseUrl
-            : $this->settings->apiPurchaseUrl;
+        return $this->buildUrl(self::PURCHASE_URL);
     }
 
     /**
@@ -180,9 +182,7 @@ class IranDargah extends Driver
      */
     protected function getPaymentUrl(): string
     {
-        return $this->isSandboxMode()
-            ? $this->settings->sandboxApiPaymentUrl
-            : $this->settings->apiPaymentUrl;
+        return $this->buildUrl(self::PAYMENT_URL);
     }
 
     /**
@@ -190,9 +190,19 @@ class IranDargah extends Driver
      */
     protected function getVerificationUrl(): string
     {
-        return $this->isSandboxMode()
-            ? $this->settings->sandboxApiVerificationUrl
-            : $this->settings->apiVerificationUrl;
+        return $this->buildUrl(self::VERIFICATION_URL);
+    }
+
+    /**
+     * Combine the active base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        $baseUrl = $this->isSandboxMode()
+            ? $this->settings->sandboxBaseUrl
+            : $this->settings->normalBaseUrl;
+
+        return rtrim($baseUrl, '/') . $path;
     }
 
     /**

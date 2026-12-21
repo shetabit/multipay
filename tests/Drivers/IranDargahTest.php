@@ -27,7 +27,7 @@ class IranDargahTest extends DriverTestCase
 
         $this->assertSame('authority-1', $driver->amount(1000)->purchase());
         $this->assertSame('authority-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].IranDargah::PURCHASE_URL);
         $this->assertSame('irandargah-merchant', $this->requestForm()['merchantID']);
     }
 
@@ -71,7 +71,7 @@ class IranDargahTest extends DriverTestCase
 
         $driver->amount(1000)->purchase();
 
-        $this->assertRequestedUrl($this->settings()['sandboxApiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['sandboxBaseUrl'].IranDargah::PURCHASE_URL);
     }
 
     public function testPurchaseFailsWithTheTranslatedStatusOfTheGateway(): void
@@ -90,7 +90,7 @@ class IranDargahTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('authority-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'authority-1', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].IranDargah::PAYMENT_URL.'authority-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -99,7 +99,10 @@ class IranDargahTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('authority-1');
         $form = $this->driver(['sandbox' => true], $invoice)->pay();
 
-        $this->assertSame($this->settings()['sandboxApiPaymentUrl'].'authority-1', $form->getAction());
+        $this->assertSame(
+            $this->settings()['sandboxBaseUrl'].IranDargah::PAYMENT_URL.'authority-1',
+            $form->getAction()
+        );
     }
 
     public function testVerifyReturnsAReceipt(): void
@@ -123,7 +126,7 @@ class IranDargahTest extends DriverTestCase
         $this->assertSame('reference-1', $receipt->getReferenceId());
         $this->assertSame('order-1', $receipt->getDetail('orderId'));
         $this->assertSame('6037****1234', $receipt->getDetail('cardNumber'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].IranDargah::VERIFICATION_URL);
 
         $body = $this->requestJson();
 
