@@ -542,8 +542,7 @@ return [
             'currency' => IranCurrency::RIAL,
         ],
         'cryptomus' => [
-            'apiPurchaseUrl' => 'https://api.cryptomus.com/v1/payment',
-            'apiVerificationUrl' => 'https://api.cryptomus.com/v1/payment/info',
+            'normalBaseUrl' => 'https://api.cryptomus.com',
             'merchantId' => '', // The UUID of your merchant
             'apiKey' => '', // The payment API key of your merchant
             'currency' => 'USD', // Any currency the gateway takes: USD, EUR, USDT, ...
