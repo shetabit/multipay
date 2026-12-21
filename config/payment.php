@@ -356,9 +356,7 @@ return [
             'currency' => IranCurrency::RIAL,
         ],
         'vandar' => [
-            'apiPurchaseUrl' => 'https://ipg.vandar.io/api/v3/send',
-            'apiPaymentUrl' => 'https://ipg.vandar.io/v3/',
-            'apiVerificationUrl' => 'https://ipg.vandar.io/api/v3/verify',
+            'normalBaseUrl' => 'https://ipg.vandar.io',
             'callbackUrl' => '',
             'merchantId' => '',
             'description' => 'payment using Vandar',
