@@ -27,7 +27,7 @@ class NextpayTest extends DriverTestCase
 
         $this->assertSame('transaction-1', $driver->amount(1000)->purchase());
         $this->assertSame('transaction-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Nextpay::PURCHASE_URL);
     }
 
     public function testPurchaseSendsTheUuidOfTheInvoiceAsTheOrderId(): void
@@ -115,7 +115,7 @@ class NextpayTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('transaction-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'transaction-1', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Nextpay::PAYMENT_URL.'transaction-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -131,7 +131,7 @@ class NextpayTest extends DriverTestCase
 
         $this->assertSame('nextpay', $receipt->getDriver());
         $this->assertSame('shaparak-1', $receipt->getReferenceId());
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Nextpay::VERIFICATION_URL);
 
         $form = $this->requestForm();
 

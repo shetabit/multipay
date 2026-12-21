@@ -138,9 +138,7 @@ return [
             'currency' => IranCurrency::TOMAN, // Can be R, T (Rial, Toman)
         ],
         'nextpay' => [
-            'apiPurchaseUrl' => 'https://nextpay.org/nx/gateway/token',
-            'apiPaymentUrl' => 'https://nextpay.org/nx/gateway/payment/',
-            'apiVerificationUrl' => 'https://nextpay.org/nx/gateway/verify',
+            'normalBaseUrl' => 'https://nextpay.org',
             'merchantId' => '',
             'callbackUrl' => 'http://yoursite.com/path/to',
             'description' => 'payment using nextpay',

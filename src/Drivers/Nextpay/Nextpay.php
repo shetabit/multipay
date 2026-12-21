@@ -16,6 +16,10 @@ class Nextpay extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/nx/gateway/token';
+    public const string PAYMENT_URL = '/nx/gateway/payment/';
+    public const string VERIFICATION_URL = '/nx/gateway/verify';
+
     /**
      * Nextpay Client.
      */
@@ -79,7 +83,7 @@ class Nextpay extends Driver
             ->client
             ->request(
                 'POST',
-                $this->settings->apiPurchaseUrl,
+                $this->buildUrl(self::PURCHASE_URL),
                 [
                     'form_params' => $data,
                     'http_errors' => false,
@@ -104,7 +108,7 @@ class Nextpay extends Driver
      */
     public function pay(): RedirectionForm
     {
-        $payUrl = $this->settings->apiPaymentUrl . $this->invoice->getTransactionId();
+        $payUrl = $this->buildUrl(self::PAYMENT_URL) . $this->invoice->getTransactionId();
 
         return $this->redirectWithForm($payUrl, [], 'GET');
     }
@@ -131,7 +135,7 @@ class Nextpay extends Driver
             ->client
             ->request(
                 'POST',
-                $this->settings->apiVerificationUrl,
+                $this->buildUrl(self::VERIFICATION_URL),
                 [
                     'form_params' => $data,
                     'http_errors' => false,
@@ -146,6 +150,14 @@ class Nextpay extends Driver
         }
 
         return $this->createReceipt($body['Shaparak_Ref_Id']);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
