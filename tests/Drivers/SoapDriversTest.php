@@ -118,7 +118,7 @@ class SoapDriversTest extends TestCase
 
         $form = $driver->pay();
 
-        $this->assertSame($settings['apiPaymentUrl'].'authority-1', $form->getAction());
+        $this->assertSame($settings['normalBaseUrl'].Yekpay::PAYMENT_URL.'authority-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
         $this->assertSame([], $form->getInputs());
     }
