@@ -3,9 +3,10 @@
 namespace Shetabit\Multipay\Drivers\Zarinpal\Strategies;
 
 use Shetabit\Multipay\Abstracts\Driver;
+use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Drivers\Zarinpal\Zarinpal;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
-use Shetabit\Multipay\Contracts\ReceiptInterface;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
@@ -17,10 +18,7 @@ class Zaringate extends Driver
     use HasIranCurrency;
 
     /**
-     * Zarinpal constructor.
-     * Construct the class with the relevant settings.
-     *
-     * @param $settings
+     * Construct the strategy with the relevant settings.
      */
     public function __construct(Invoice $invoice, array|object $settings)
     {
@@ -31,93 +29,77 @@ class Zaringate extends Driver
     /**
      * Purchase Invoice.
      *
-     * @return string
-     *
      * @throws PurchaseFailedException
      * @throws \SoapFault
      */
     public function purchase(): string|int|null
     {
-        if (!empty($this->invoice->getDetails()['description'])) {
-            $description = $this->invoice->getDetails()['description'];
-        } else {
-            $description = $this->settings->description;
-        }
-
-        $mobile = empty($this->invoice->getDetails()['mobile']) ? '' : $this->invoice->getDetails()['mobile'];
-        $email = empty($this->invoice->getDetails()['email']) ? '' : $this->invoice->getDetails()['email'];
-        $amount = $this->convertAmountToRial($this->invoice->getAmount());
-
+        $details = $this->invoice->getDetails();
         $data = [
             'MerchantID' => $this->settings->merchantId,
-            'Amount' => $amount,
+            'Amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'CallbackURL' => $this->settings->callbackUrl,
-            'Description' => $description,
-            'Mobile' => $mobile,
-            'Email' => $email,
-            'AdditionalData' => $this->invoice->getDetails()
+            'Description' => !empty($details['description']) ? $details['description'] : $this->settings->description,
+            'Mobile' => $details['mobile'] ?? '',
+            'Email' => $details['email'] ?? '',
+            'AdditionalData' => $details,
         ];
 
         $client = new SoapClient($this->getPurchaseUrl(), ['encoding' => 'UTF-8']);
         $result = $client->PaymentRequest($data);
 
-        $bodyResponse = $result->Status;
-        if ($bodyResponse != 100 || empty($result->Authority)) {
-            throw new PurchaseFailedException($this->translateStatus($bodyResponse), $bodyResponse);
+        $status = $result->Status;
+        if ($status != 100 || empty($result->Authority)) {
+            throw new PurchaseFailedException(
+                Zarinpal::translateStatus($status, Zarinpal::UNKNOWN_PAYMENT_ERROR),
+                $status
+            );
         }
 
         $this->invoice->transactionId($result->Authority);
 
-        // return the transaction's id
         return $this->invoice->getTransactionId();
     }
 
     /**
-     * Pay the Invoice
+     * Pay the Invoice.
      */
-    public function pay() : RedirectionForm
+    public function pay(): RedirectionForm
     {
-        $transactionId = $this->invoice->getTransactionId();
-        $paymentUrl = $this->getPaymentUrl();
-
-        $payUrl = str_replace(':authority', $transactionId, $paymentUrl);
+        $payUrl = str_replace(':authority', $this->invoice->getTransactionId(), $this->getPaymentUrl());
 
         return $this->redirectWithForm($payUrl, [], 'GET');
     }
 
     /**
-     * Verify payment
-     *
+     * Verify payment.
      *
      * @throws InvalidPaymentException
      * @throws \SoapFault
      */
-    public function verify() : ReceiptInterface
+    public function verify(): ReceiptInterface
     {
-        $amount = $this->convertAmountToToman($this->invoice->getAmount());
         $authority = $this->invoice->getTransactionId() ?? $this->getRequest()->input('Authority');
-
-        $data = [
+        $client = new SoapClient($this->getVerificationUrl(), ['encoding' => 'UTF-8']);
+        $result = $client->PaymentVerification([
             'MerchantID' => $this->settings->merchantId,
             'Authority' => $authority,
-            'Amount' => $amount,
-        ];
+            'Amount' => $this->convertAmountToToman($this->invoice->getAmount()),
+        ]);
 
-        $client = new SoapClient($this->getVerificationUrl(), ['encoding' => 'UTF-8']);
-        $result = $client->PaymentVerification($data);
-
-        $bodyResponse = $result->Status;
-        if ($bodyResponse != 100) {
-            throw new InvalidPaymentException($this->translateStatus($bodyResponse), $bodyResponse);
+        $status = $result->Status;
+        if ($status != 100) {
+            throw new InvalidPaymentException(
+                Zarinpal::translateStatus($status, Zarinpal::UNKNOWN_PAYMENT_ERROR),
+                $status
+            );
         }
 
         return $this->createReceipt($result->RefID);
     }
 
     /**
-     * Generate the payment's receipt
-     *
-     * @param $referenceId
+     * Generate the payment's receipt.
      */
     protected function createReceipt(string|int $referenceId): Receipt
     {
@@ -125,61 +107,26 @@ class Zaringate extends Driver
     }
 
     /**
-     * Retrieve purchase url
+     * Retrieve purchase url.
      */
-    protected function getPurchaseUrl() : string
+    protected function getPurchaseUrl(): string
     {
-        return $this->settings->zaringateApiPurchaseUrl;
+        return Zarinpal::buildUrl($this->settings->zaringateBaseUrl, Zarinpal::ZARINGATE_WSDL_URL);
     }
 
     /**
-     * Retrieve Payment url
+     * Retrieve payment url.
      */
-    protected function getPaymentUrl() : string
+    protected function getPaymentUrl(): string
     {
-        return $this->settings->zaringateApiPaymentUrl;
+        return Zarinpal::buildUrl($this->settings->normalBaseUrl, Zarinpal::ZARINGATE_PAYMENT_URL);
     }
 
     /**
-     * Retrieve verification url
+     * Retrieve verification url.
      */
-    protected function getVerificationUrl() : string
+    protected function getVerificationUrl(): string
     {
-        return $this->settings->zaringateApiVerificationUrl;
-    }
-
-    /**
-     * Convert status to a readable message.
-     *
-     * @param $status
-     */
-    private function translateStatus(int|string|null $status): string
-    {
-        $translations = [
-            '100' => 'تراکنش با موفقیت انجام گردید',
-            '101' => 'عمليات پرداخت موفق بوده و قبلا عملیات وریفای تراكنش انجام شده است',
-            '-9' => 'خطای اعتبار سنجی',
-            '-10' => 'ای پی و يا مرچنت كد پذيرنده صحيح نمی باشد',
-            '-11' => 'مرچنت کد فعال نیست لطفا با تیم پشتیبانی ما تماس بگیرید',
-            '-12' => 'تلاش بیش از حد در یک بازه زمانی کوتاه',
-            '-15' => 'ترمینال شما به حالت تعلیق در آمده با تیم پشتیبانی تماس بگیرید',
-            '-16' => 'سطح تاييد پذيرنده پايين تر از سطح نقره ای می باشد',
-            '-30' => 'اجازه دسترسی به تسویه اشتراکی شناور ندارید',
-            '-31' => 'حساب بانکی تسویه را به پنل اضافه کنید مقادیر وارد شده برای تسهیم صحيح نمی باشد',
-            '-32' => 'مقادیر وارد شده برای تسهیم صحيح نمی باشد',
-            '-33' => 'درصد های وارد شده صحيح نمی باشد',
-            '-34' => 'مبلغ از کل تراکنش بیشتر است',
-            '-35' => 'تعداد افراد دریافت کننده تسهیم بیش از حد مجاز است',
-            '-40' => 'پارامترهای اضافی نامعتبر، expire_in معتبر نیست',
-            '-50' => 'مبلغ پرداخت شده با مقدار مبلغ در وریفای متفاوت است',
-            '-51' => 'پرداخت ناموفق',
-            '-52' => 'خطای غیر منتظره با پشتیبانی تماس بگیرید',
-            '-53' => 'اتوریتی برای این مرچنت کد نیست',
-            '-54' => 'اتوریتی نامعتبر است',
-        ];
-
-        $unknownError = 'خطای ناشناخته رخ داده است. در صورت کسر مبلغ از حساب حداکثر پس از 72 ساعت به حسابتان برمیگردد';
-
-        return array_key_exists($status, $translations) ? $translations[$status] : $unknownError;
+        return Zarinpal::buildUrl($this->settings->zaringateBaseUrl, Zarinpal::ZARINGATE_WSDL_URL);
     }
 }

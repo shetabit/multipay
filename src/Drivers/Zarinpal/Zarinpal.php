@@ -27,6 +27,54 @@ use Shetabit\Multipay\Request;
 
 class Zarinpal extends Driver implements Inquirable, Refundable
 {
+    public const string PURCHASE_URL = '/pg/v4/payment/request.json';
+    public const string PAYMENT_URL = '/pg/StartPay/';
+    public const string VERIFICATION_URL = '/pg/v4/payment/verify.json';
+    public const string INQUIRY_URL = '/pg/v4/payment/inquiry.json';
+    public const string REVERSE_URL = '/pg/v4/payment/reverse.json';
+    public const string ZARINGATE_WSDL_URL = '/pg/services/WebGate/wsdl';
+    public const string ZARINGATE_PAYMENT_URL = '/pg/StartPay/:authority/ZarinGate';
+
+    /**
+     * Default fallback message for unknown gateway errors.
+     */
+    public const string UNKNOWN_PAYMENT_ERROR = 'خطای ناشناخته رخ داده است. '
+        . 'در صورت کسر مبلغ از حساب حداکثر پس از 72 ساعت به حسابتان برمیگردد';
+
+    /**
+     * Gateway status code translations.
+     *
+     * @var array<int, string>
+     */
+    private const array STATUS_MESSAGES = [
+        '100' => 'تراکنش با موفقیت انجام گردید',
+        '101' => 'عمليات پرداخت موفق بوده و قبلا عملیات وریفای تراكنش انجام شده است',
+        '-9' => 'خطای اعتبار سنجی - مقادیر ورودی ها را کنترل کنید!',
+        '-10' => 'ای پی و يا مرچنت كد پذيرنده صحيح نمی باشد',
+        '-11' => 'مرچنت کد فعال نیست لطفا با تیم پشتیبانی ما تماس بگیرید',
+        '-12' => 'تلاش بیش از حد در یک بازه زمانی کوتاه',
+        '-15' => 'ترمینال شما به حالت تعلیق در آمده با تیم پشتیبانی تماس بگیرید',
+        '-16' => 'سطح تاييد پذيرنده پايين تر از سطح نقره ای می باشد',
+        '-18' => 'دامنه callback با دامنه ثبت شده یکسان نمی باشد',
+        '-30' => 'اجازه دسترسی به تسویه اشتراکی شناور ندارید',
+        '-31' => 'حساب بانکی تسویه را به پنل اضافه کنید مقادیر وارد شده برای تسهیم صحيح نمی باشد',
+        '-32' => 'مقادیر وارد شده برای تسهیم صحيح نمی باشد',
+        '-33' => 'درصد های وارد شده صحيح نمی باشد',
+        '-34' => 'مبلغ از کل تراکنش بیشتر است',
+        '-35' => 'تعداد افراد دریافت کننده تسهیم بیش از حد مجاز است',
+        '-39' => 'Wages خطا دارد',
+        '-40' => 'پارامترهای اضافی نامعتبر، expire_in معتبر نیست',
+        '-50' => 'مبلغ پرداخت شده با مقدار مبلغ در وریفای متفاوت است',
+        '-51' => 'پرداخت ناموفق',
+        '-52' => 'خطای غیر منتظره با پشتیبانی تماس بگیرید',
+        '-53' => 'اتوریتی برای این مرچنت کد نیست',
+        '-54' => 'اتوریتی نامعتبر است',
+        '-60' => 'امکان ریورس کردن تراکنش با بانک وجود ندارد',
+        '-61' => 'تراکنش موفق نیست یا قبلا ریورس شده است',
+        '-62' => 'آی پی سرور برای درگاه تنظیم نشده است',
+        '-63' => 'حداکثر زمان (30 دقیقه) برای ریورس کردن این تراکنش منقضی شده است',
+    ];
+
     /**
      * Strategies map.
      */
@@ -197,9 +245,7 @@ class Zarinpal extends Driver implements Inquirable, Refundable
      */
     protected function getInquiryUrl(): string
     {
-        return $this->getMode() === 'sandbox'
-            ? $this->settings->sandboxApiInquiryUrl
-            : $this->settings->apiInquiryUrl;
+        return self::buildUrl($this->getApiBaseUrl(), self::INQUIRY_URL);
     }
 
     /**
@@ -207,9 +253,25 @@ class Zarinpal extends Driver implements Inquirable, Refundable
      */
     protected function getReverseUrl(): string
     {
+        return self::buildUrl($this->getApiBaseUrl(), self::REVERSE_URL);
+    }
+
+    /**
+     * Retrieve the REST API base url for the current mode.
+     */
+    protected function getApiBaseUrl(): string
+    {
         return $this->getMode() === 'sandbox'
-            ? $this->settings->sandboxApiReverseUrl
-            : $this->settings->apiReverseUrl;
+            ? $this->settings->sandboxBaseUrl
+            : $this->settings->normalBaseUrl;
+    }
+
+    /**
+     * Combine a configured base url with a relative endpoint path.
+     */
+    public static function buildUrl(string $baseUrl, string $path): string
+    {
+        return rtrim($baseUrl, '/') . $path;
     }
 
     /**
@@ -242,7 +304,7 @@ class Zarinpal extends Driver implements Inquirable, Refundable
         if (!empty($answer['errors']) || ($answer['data']['code'] ?? null) !== 100) {
             $code = $this->errorCode($answer);
 
-            throw new $exception($this->translateStatus($code), $code);
+            throw new $exception(self::translateStatus($code), $code);
         }
 
         return $answer['data'];
@@ -272,37 +334,12 @@ class Zarinpal extends Driver implements Inquirable, Refundable
     }
 
     /**
-     * Convert the code of an error to a readable message.
+     * Convert a gateway status code to a readable message.
      */
-    private function translateStatus(int $code): string
-    {
-        $translations = [
-            '-9' => 'خطای اعتبار سنجی - مقادیر ورودی ها را کنترل کنید!',
-            '-10' => 'ای پی و يا مرچنت كد پذيرنده صحيح نمی باشد',
-            '-11' => 'مرچنت کد فعال نیست لطفا با تیم پشتیبانی ما تماس بگیرید',
-            '-12' => 'تلاش بیش از حد در یک بازه زمانی کوتاه',
-            '-15' => 'ترمینال شما به حالت تعلیق در آمده با تیم پشتیبانی تماس بگیرید',
-            '-16' => 'سطح تاييد پذيرنده پايين تر از سطح نقره ای می باشد',
-            '-18' => 'دامنه callback با دامنه ثبت شده یکسان نمی باشد',
-            '-30' => 'اجازه دسترسی به تسویه اشتراکی شناور ندارید',
-            '-31' => 'حساب بانکی تسویه را به پنل اضافه کنید مقادیر وارد شده برای تسهیم صحيح نمی باشد',
-            '-32' => 'مقادیر وارد شده برای تسهیم صحيح نمی باشد',
-            '-33' => 'درصد های وارد شده صحيح نمی باشد',
-            '-34' => 'مبلغ از کل تراکنش بیشتر است',
-            '-35' => 'تعداد افراد دریافت کننده تسهیم بیش از حد مجاز است',
-            '-39' => 'Wages خطا دارد',
-            '-40' => 'پارامترهای اضافی نامعتبر، expire_in معتبر نیست',
-            '-50' => 'مبلغ پرداخت شده با مقدار مبلغ در وریفای متفاوت است',
-            '-51' => 'پرداخت ناموفق',
-            '-52' => 'خطای غیر منتظره با پشتیبانی تماس بگیرید',
-            '-53' => 'اتوریتی برای این مرچنت کد نیست',
-            '-54' => 'اتوریتی نامعتبر است',
-            '-60' => 'امکان ریورس کردن تراکنش با بانک وجود ندارد',
-            '-61' => 'تراکنش موفق نیست یا قبلا ریورس شده است',
-            '-62' => 'آی پی سرور برای درگاه تنظیم نشده است',
-            '-63' => 'حداکثر زمان (30 دقیقه) برای ریورس کردن این تراکنش منقضی شده است',
-        ];
-
-        return $translations[$code] ?? 'خطای ناشناخته رخ داده است';
+    public static function translateStatus(
+        int|string|null $status,
+        string $default = 'خطای ناشناخته رخ داده است'
+    ): string {
+        return self::STATUS_MESSAGES[(int) $status] ?? $default;
     }
 }
