@@ -16,6 +16,10 @@ class Saman extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/Payments/InitPayment.asmx?WSDL';
+    public const string PAYMENT_URL = '/payment.aspx';
+    public const string VERIFICATION_URL = '/payments/referencepayment.asmx?WSDL';
+
     /**
      * Saman constructor.
      * Construct the class with the relevant settings.
@@ -50,7 +54,7 @@ class Saman extends Driver
             $data['CellNumber'] = $this->invoice->getDetails()['mobile'];
         }
 
-        $soap = $this->soapClient($this->settings->apiPurchaseUrl);
+        $soap = $this->soapClient($this->buildUrl(self::PURCHASE_URL));
 
         $response = $soap->RequestToken($data['MID'], $data['ResNum'], $data['Amount'], $data['CellNumber']);
 
@@ -75,7 +79,7 @@ class Saman extends Driver
      */
     public function pay(): RedirectionForm
     {
-        $payUrl = $this->settings->apiPaymentUrl;
+        $payUrl = $this->buildUrl(self::PAYMENT_URL);
 
         return $this->redirectWithForm(
             $payUrl,
@@ -113,7 +117,7 @@ class Saman extends Driver
             'password' => $this->settings->password,
         ];
 
-        $soap = $this->soapClient($this->settings->apiVerificationUrl);
+        $soap = $this->soapClient($this->buildUrl(self::VERIFICATION_URL));
         $status = (int)$soap->VerifyTransaction($data['RefNum'], $data['merchantId']);
 
         if ($status < 0) {
@@ -136,6 +140,14 @@ class Saman extends Driver
         ]);
 
         return $receipt;
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
