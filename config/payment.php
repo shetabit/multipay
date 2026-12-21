@@ -117,9 +117,7 @@ return [
             'currency' => IranCurrency::RIAL,
         ],
         'irankish' => [
-            'apiPurchaseUrl' => 'https://ikc.shaparak.ir/api/v3/tokenization/make',
-            'apiPaymentUrl' => 'https://ikc.shaparak.ir/iuiv3/IPG/Index/',
-            'apiVerificationUrl' => 'https://ikc.shaparak.ir/api/v3/confirmation/purchase',
+            'normalBaseUrl' => 'https://ikc.shaparak.ir',
             'callbackUrl' => 'http://yoursite.com/path/to',
             'description' => 'payment using irankish',
             'terminalId' => '',

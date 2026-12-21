@@ -45,8 +45,7 @@ class IrankishTest extends DriverTestCase
     protected function settings(array $overrides = []) : array
     {
         return parent::settings(array_merge([
-            'apiPurchaseUrl' => $this->server->url('purchase'),
-            'apiVerificationUrl' => $this->server->url('verify'),
+            'normalBaseUrl' => $this->server->url(''),
             // the terminal id and the password are read as hexadecimal
             'terminalId' => 'aabbccdd',
             'password' => '11223344',
@@ -65,7 +64,7 @@ class IrankishTest extends DriverTestCase
 
         $this->assertSame('token-1', $driver->amount(1000)->purchase());
         $this->assertSame('token-1', $driver->getInvoice()->getTransactionId());
-        $this->assertSame('/purchase', $this->server->requests()[0]['uri']);
+        $this->assertSame(Irankish::PURCHASE_URL, $this->server->requests()[0]['uri']);
     }
 
     public function testPurchaseSendsTheInvoiceToTheGateway(): void
@@ -107,7 +106,7 @@ class IrankishTest extends DriverTestCase
 
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'], $form->getAction());
+        $this->assertSame(rtrim($this->settings()['normalBaseUrl'], '/').Irankish::PAYMENT_URL, $form->getAction());
         $this->assertSame('POST', $form->getMethod());
         $this->assertSame(['tokenIdentity' => 'token-1'], $form->getInputs());
     }
@@ -131,7 +130,7 @@ class IrankishTest extends DriverTestCase
         $request = $this->server->requests()[0];
         $body = json_decode($request['body'], true);
 
-        $this->assertSame('/verify', $request['uri']);
+        $this->assertSame(Irankish::VERIFICATION_URL, $request['uri']);
         $this->assertSame('rrn-1', $body['retrievalReferenceNumber']);
         $this->assertSame('trace-1', $body['systemTraceAuditNumber']);
         $this->assertSame('token-1', $body['tokenIdentity']);
