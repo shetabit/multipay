@@ -27,7 +27,7 @@ class GooyapayTest extends DriverTestCase
 
         $this->assertSame('authority-1', $driver->amount(1000)->purchase());
         $this->assertSame('authority-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Gooyapay::PURCHASE_URL);
         $this->assertSame('gooyapay-merchant', $this->requestJson()['MerchantID']);
     }
 
@@ -100,7 +100,7 @@ class GooyapayTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('authority-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'authority-1', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Gooyapay::PAYMENT_URL.'authority-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -133,7 +133,7 @@ class GooyapayTest extends DriverTestCase
         $this->assertSame('authority-1', $receipt->getDetail('Authority'));
         $this->assertSame('6037****1234', $receipt->getDetail('CardNumber'));
         $this->assertSame('127.0.0.1', $receipt->getDetail('PaymenterIP'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Gooyapay::VERIFICATION_URL);
     }
 
     public function testVerifyFailsWhenTheUserCanceledThePayment(): void
