@@ -19,6 +19,9 @@ class Parspal extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/v1/payment/request';
+    public const string VERIFICATION_URL = '/v1/payment/verify';
+
     /**
      * HTTP Client.
      */
@@ -196,9 +199,7 @@ class Parspal extends Driver
      */
     protected function getPurchaseUrl(): string
     {
-        return $this->isSandboxMode()
-            ? $this->settings->sandboxApiPurchaseUrl
-            : $this->settings->apiPurchaseUrl;
+        return $this->buildUrl(self::PURCHASE_URL);
     }
 
     /**
@@ -206,9 +207,19 @@ class Parspal extends Driver
      */
     protected function getVerificationUrl(): string
     {
-        return $this->isSandboxMode()
-            ? $this->settings->sandboxApiVerificationUrl
-            : $this->settings->apiVerificationUrl;
+        return $this->buildUrl(self::VERIFICATION_URL);
+    }
+
+    /**
+     * Combine the active base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        $baseUrl = $this->isSandboxMode()
+            ? $this->settings->sandboxBaseUrl
+            : $this->settings->normalBaseUrl;
+
+        return rtrim($baseUrl, '/') . $path;
     }
 
     /**
