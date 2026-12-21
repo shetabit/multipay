@@ -4,6 +4,7 @@ namespace Shetabit\Multipay\Drivers\Zarinpal\Strategies;
 
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Drivers\Zarinpal\InteractsWithZarinpal;
 use Shetabit\Multipay\Drivers\Zarinpal\Zarinpal;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -16,6 +17,7 @@ use SoapClient;
 class Zaringate extends Driver
 {
     use HasIranCurrency;
+    use InteractsWithZarinpal;
 
     /**
      * Construct the strategy with the relevant settings.
@@ -51,7 +53,7 @@ class Zaringate extends Driver
         $status = $result->Status;
         if ($status != 100 || empty($result->Authority)) {
             throw new PurchaseFailedException(
-                Zarinpal::translateStatus($status, Zarinpal::UNKNOWN_PAYMENT_ERROR),
+                $this->translateStatus($status, self::UNKNOWN_PAYMENT_ERROR),
                 $status
             );
         }
@@ -90,7 +92,7 @@ class Zaringate extends Driver
         $status = $result->Status;
         if ($status != 100) {
             throw new InvalidPaymentException(
-                Zarinpal::translateStatus($status, Zarinpal::UNKNOWN_PAYMENT_ERROR),
+                $this->translateStatus($status, self::UNKNOWN_PAYMENT_ERROR),
                 $status
             );
         }
@@ -111,7 +113,7 @@ class Zaringate extends Driver
      */
     protected function getPurchaseUrl(): string
     {
-        return Zarinpal::buildUrl($this->settings->zaringateBaseUrl, Zarinpal::ZARINGATE_WSDL_URL);
+        return $this->buildUrl($this->settings->zaringateBaseUrl, Zarinpal::ZARINGATE_WSDL_URL);
     }
 
     /**
@@ -119,7 +121,7 @@ class Zaringate extends Driver
      */
     protected function getPaymentUrl(): string
     {
-        return Zarinpal::buildUrl($this->settings->normalBaseUrl, Zarinpal::ZARINGATE_PAYMENT_URL);
+        return $this->buildUrl($this->settings->normalBaseUrl, Zarinpal::ZARINGATE_PAYMENT_URL);
     }
 
     /**
@@ -127,6 +129,6 @@ class Zaringate extends Driver
      */
     protected function getVerificationUrl(): string
     {
-        return Zarinpal::buildUrl($this->settings->zaringateBaseUrl, Zarinpal::ZARINGATE_WSDL_URL);
+        return $this->buildUrl($this->settings->zaringateBaseUrl, Zarinpal::ZARINGATE_WSDL_URL);
     }
 }

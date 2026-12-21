@@ -5,6 +5,7 @@ namespace Shetabit\Multipay\Drivers\Zarinpal\Strategies;
 use GuzzleHttp\Client;
 use Shetabit\Multipay\Abstracts\Driver;
 use Shetabit\Multipay\Contracts\ReceiptInterface;
+use Shetabit\Multipay\Drivers\Zarinpal\InteractsWithZarinpal;
 use Shetabit\Multipay\Drivers\Zarinpal\Zarinpal;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -16,6 +17,7 @@ use Shetabit\Multipay\Traits\HasIranCurrency;
 class Normal extends Driver
 {
     use HasIranCurrency;
+    use InteractsWithZarinpal;
 
     /**
      * HTTP Client.
@@ -48,7 +50,7 @@ class Normal extends Driver
         if (!empty($result['errors']) || ($result['data']['code'] ?? null) != 100) {
             $code = $result['errors']['code'] ?? $result['data']['code'] ?? 0;
             throw new PurchaseFailedException(
-                Zarinpal::translateStatus($code, Zarinpal::UNKNOWN_PAYMENT_ERROR),
+                $this->translateStatus($code, self::UNKNOWN_PAYMENT_ERROR),
                 $code
             );
         }
@@ -88,7 +90,7 @@ class Normal extends Driver
         if (empty($data) || !isset($data['ref_id']) || ($code != 100 && $code != 101)) {
             $errorCode = $result['errors']['code'] ?? $code ?? 0;
             throw new InvalidPaymentException(
-                Zarinpal::translateStatus($errorCode, Zarinpal::UNKNOWN_PAYMENT_ERROR),
+                $this->translateStatus($errorCode, self::UNKNOWN_PAYMENT_ERROR),
                 $errorCode
             );
         }
@@ -157,7 +159,7 @@ class Normal extends Driver
      */
     protected function getPurchaseUrl(): string
     {
-        return Zarinpal::buildUrl($this->settings->normalBaseUrl, Zarinpal::PURCHASE_URL);
+        return $this->buildUrl($this->settings->normalBaseUrl, Zarinpal::PURCHASE_URL);
     }
 
     /**
@@ -165,7 +167,7 @@ class Normal extends Driver
      */
     protected function getPaymentUrl(): string
     {
-        return Zarinpal::buildUrl($this->settings->normalBaseUrl, Zarinpal::PAYMENT_URL);
+        return $this->buildUrl($this->settings->normalBaseUrl, Zarinpal::PAYMENT_URL);
     }
 
     /**
@@ -173,6 +175,6 @@ class Normal extends Driver
      */
     protected function getVerificationUrl(): string
     {
-        return Zarinpal::buildUrl($this->settings->normalBaseUrl, Zarinpal::VERIFICATION_URL);
+        return $this->buildUrl($this->settings->normalBaseUrl, Zarinpal::VERIFICATION_URL);
     }
 }

@@ -26,7 +26,7 @@ class Sandbox extends Normal
      */
     protected function getPurchaseUrl(): string
     {
-        return Zarinpal::buildUrl($this->settings->sandboxBaseUrl, Zarinpal::PURCHASE_URL);
+        return $this->buildUrl($this->settings->sandboxBaseUrl, Zarinpal::PURCHASE_URL);
     }
 
     /**
@@ -34,7 +34,7 @@ class Sandbox extends Normal
      */
     protected function getPaymentUrl(): string
     {
-        return Zarinpal::buildUrl($this->settings->sandboxBaseUrl, Zarinpal::PAYMENT_URL);
+        return $this->buildUrl($this->settings->sandboxBaseUrl, Zarinpal::PAYMENT_URL);
     }
 
     /**
@@ -42,6 +42,6 @@ class Sandbox extends Normal
      */
     protected function getVerificationUrl(): string
     {
-        return Zarinpal::buildUrl($this->settings->sandboxBaseUrl, Zarinpal::VERIFICATION_URL);
+        return $this->buildUrl($this->settings->sandboxBaseUrl, Zarinpal::VERIFICATION_URL);
     }
 }
