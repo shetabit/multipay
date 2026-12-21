@@ -17,6 +17,10 @@ class Sizpay extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/KimiaIPGRouteService.asmx?WSDL';
+    public const string PAYMENT_URL = '/Route/Payment';
+    public const string VERIFICATION_URL = '/KimiaIPGRouteService.asmx?WSDL';
+
     /**
      * Nextpay Client.
      */
@@ -45,7 +49,7 @@ class Sizpay extends Driver
      */
     public function purchase(): string|int|null
     {
-        $client = new SoapClient($this->settings->apiPurchaseUrl);
+        $client = new SoapClient($this->buildUrl(self::PURCHASE_URL));
         $response = $client->GetToken2([
             'MerchantID' => $this->settings->merchantId,
             'TerminalID' => $this->settings->terminal,
@@ -79,7 +83,7 @@ class Sizpay extends Driver
      */
     public function pay() : RedirectionForm
     {
-        $payUrl = $this->settings->apiPaymentUrl;
+        $payUrl = $this->buildUrl(self::PAYMENT_URL);
 
         return $this->redirectWithForm(
             $payUrl,
@@ -117,7 +121,7 @@ class Sizpay extends Driver
             'SignData'    => $this->settings->SignData
         ];
 
-        $client = new SoapClient($this->settings->apiVerificationUrl);
+        $client = new SoapClient($this->buildUrl(self::VERIFICATION_URL));
         $response = $client->Confirm2($data)->Confirm2Result;
         $result = json_decode($response);
 
@@ -127,6 +131,14 @@ class Sizpay extends Driver
         }
 
         return $this->createReceipt($result->RefNo);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
