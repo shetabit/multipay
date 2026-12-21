@@ -15,6 +15,11 @@ use Shetabit\Multipay\Traits\HasIranCurrency;
 class Shepa extends Driver
 {
     use HasIranCurrency;
+
+    public const string PURCHASE_URL = '/api/v1/token';
+    public const string PAYMENT_URL = '/v1/';
+    public const string VERIFICATION_URL = '/api/v1/verify';
+
     /**
      * HTTP Client.
      */
@@ -176,9 +181,7 @@ class Shepa extends Driver
      */
     protected function getPurchaseUrl(): string
     {
-        return $this->isSandboxMode()
-            ? $this->settings->sandboxApiPurchaseUrl
-            : $this->settings->apiPurchaseUrl;
+        return $this->buildUrl(self::PURCHASE_URL);
     }
 
     /**
@@ -186,9 +189,7 @@ class Shepa extends Driver
      */
     protected function getPaymentUrl(): string
     {
-        return $this->isSandboxMode()
-            ? $this->settings->sandboxApiPaymentUrl
-            : $this->settings->apiPaymentUrl;
+        return $this->buildUrl(self::PAYMENT_URL);
     }
 
     /**
@@ -196,9 +197,19 @@ class Shepa extends Driver
      */
     protected function getVerificationUrl(): string
     {
-        return $this->isSandboxMode()
-            ? $this->settings->sandboxApiVerificationUrl
-            : $this->settings->apiVerificationUrl;
+        return $this->buildUrl(self::VERIFICATION_URL);
+    }
+
+    /**
+     * Combine the active base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        $baseUrl = $this->isSandboxMode()
+            ? $this->settings->sandboxBaseUrl
+            : $this->settings->normalBaseUrl;
+
+        return rtrim($baseUrl, '/') . $path;
     }
 
     /**

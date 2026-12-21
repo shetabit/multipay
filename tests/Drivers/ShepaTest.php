@@ -27,7 +27,7 @@ class ShepaTest extends DriverTestCase
 
         $this->assertSame('token-1', $driver->amount(1000)->purchase());
         $this->assertSame('token-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Shepa::PURCHASE_URL);
         $this->assertSame('shepa-api-key', $this->requestForm()['api']);
     }
 
@@ -69,7 +69,7 @@ class ShepaTest extends DriverTestCase
 
         $driver->amount(1000)->purchase();
 
-        $this->assertRequestedUrl($this->settings()['sandboxApiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['sandboxBaseUrl'].Shepa::PURCHASE_URL);
     }
 
     public function testPurchaseFailsWithTheErrorsOfTheGateway(): void
@@ -88,7 +88,7 @@ class ShepaTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('token-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'token-1', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Shepa::PAYMENT_URL.'token-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -97,7 +97,7 @@ class ShepaTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('token-1');
         $form = $this->driver(['sandbox' => true], $invoice)->pay();
 
-        $this->assertSame($this->settings()['sandboxApiPaymentUrl'].'token-1', $form->getAction());
+        $this->assertSame($this->settings()['sandboxBaseUrl'].Shepa::PAYMENT_URL.'token-1', $form->getAction());
     }
 
     public function testVerifyReturnsAReceipt(): void
@@ -123,7 +123,7 @@ class ShepaTest extends DriverTestCase
         $this->assertSame('reference-1', $receipt->getReferenceId());
         $this->assertSame('reference-1', $receipt->getDetail('refid'));
         $this->assertSame('transaction-1', $receipt->getDetail('transaction_id'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Shepa::VERIFICATION_URL);
         $this->assertSame('token-1', $this->requestJson()['token']);
     }
 
