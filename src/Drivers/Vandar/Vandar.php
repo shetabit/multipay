@@ -20,6 +20,10 @@ class Vandar extends Driver
      */
     protected Client $client;
 
+    public const string PURCHASE_URL = '/api/v3/send';
+    public const string PAYMENT_URL = '/v3/';
+    public const string VERIFICATION_URL = '/api/v3/verify';
+
     const PAYMENT_STATUS_FAILED = 'FAILED';
     const PAYMENT_STATUS_OK = 'OK';
 
@@ -67,7 +71,7 @@ class Vandar extends Driver
         $response = $this->client
             ->request(
                 'POST',
-                $this->settings->apiPurchaseUrl,
+                $this->buildUrl(self::PURCHASE_URL),
                 [
                     'json' => $data,
                     'headers' => [
@@ -93,7 +97,7 @@ class Vandar extends Driver
 
     public function pay(): RedirectionForm
     {
-        $url = $this->settings->apiPaymentUrl . $this->invoice->getTransactionId();
+        $url = $this->buildUrl(self::PAYMENT_URL) . $this->invoice->getTransactionId();
 
         return $this->redirectWithForm($url, [], 'GET');
     }
@@ -119,7 +123,7 @@ class Vandar extends Driver
         $response = $this->client
             ->request(
                 'POST',
-                $this->settings->apiVerificationUrl,
+                $this->buildUrl(self::VERIFICATION_URL),
                 [
                     'json' => $data,
                     'headers' => [
@@ -154,6 +158,14 @@ class Vandar extends Driver
         ]);
 
         return $receipt;
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**

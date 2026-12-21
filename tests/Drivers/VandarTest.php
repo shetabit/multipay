@@ -27,7 +27,7 @@ class VandarTest extends DriverTestCase
 
         $this->assertSame('token-1', $driver->amount(1000)->purchase());
         $this->assertSame('token-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Vandar::PURCHASE_URL);
         $this->assertSame('vandar-api-key', $this->requestJson()['api_key']);
     }
 
@@ -90,7 +90,7 @@ class VandarTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('token-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'token-1', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Vandar::PAYMENT_URL.'token-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -117,7 +117,7 @@ class VandarTest extends DriverTestCase
         $this->assertSame(950, $receipt->getDetail('realAmount'));
         $this->assertSame(50, $receipt->getDetail('wage'));
         $this->assertSame('6037****1234', $receipt->getDetail('cardNumber'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Vandar::VERIFICATION_URL);
         $this->assertSame('token-1', $this->requestJson()['token']);
     }
 
