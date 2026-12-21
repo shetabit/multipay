@@ -16,6 +16,10 @@ class Paystar extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/api/pardakht/create/';
+    public const string PAYMENT_URL = '/api/pardakht/payment/';
+    public const string VERIFICATION_URL = '/api/pardakht/verify/';
+
     /**
      * Paystar Client.
      */
@@ -73,7 +77,7 @@ class Paystar extends Driver
             ->client
             ->request(
                 'POST',
-                $this->settings->apiPurchaseUrl,
+                $this->buildUrl(self::PURCHASE_URL),
                 [
                     'headers' => [
                         'Content-Type' => 'application/json',
@@ -104,7 +108,7 @@ class Paystar extends Driver
     public function pay() : RedirectionForm
     {
         return $this->redirectWithForm(
-            $this->settings->apiPaymentUrl,
+            $this->buildUrl(self::PAYMENT_URL),
             [
                 'token' => $this->token,
             ],
@@ -144,7 +148,7 @@ class Paystar extends Driver
 
         $response = $this->client->request(
             'POST',
-            $this->settings->apiVerificationUrl,
+            $this->buildUrl(self::VERIFICATION_URL),
             [
                 'headers' => [
                     'Content-Type' => 'application/json',
@@ -162,6 +166,14 @@ class Paystar extends Driver
         }
 
         return $this->createReceipt($refNum);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
