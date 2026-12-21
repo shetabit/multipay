@@ -10,6 +10,8 @@
 [![Static Analysis][ico-static-analysis]][link-static-analysis]
 [![Code Coverage][ico-coverage]][link-coverage]
 
+> **Do you use Go?** Then install [shetabit/gopay](https://github.com/shetabit/gopay).
+
 This is a PHP Package for Payment Gateway Integration. This package supports `PHP 8.4+`.
 
 [Donate me](https://yekpay.me/mahdikhanzadi) if you like this package :sunglasses: :bowtie:
