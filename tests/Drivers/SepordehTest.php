@@ -29,7 +29,7 @@ class SepordehTest extends DriverTestCase
 
         $this->assertSame('invoice-1', $driver->amount(1000)->purchase());
         $this->assertSame('invoice-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Sepordeh::PURCHASE_URL);
 
         $form = $this->requestForm();
 
@@ -111,7 +111,7 @@ class SepordehTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('invoice-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'invoice-1', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Sepordeh::PAYMENT_URL.'invoice-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -120,7 +120,10 @@ class SepordehTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('invoice-1');
         $form = $this->driver(['mode' => 'direct'], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiDirectPaymentUrl'].'invoice-1', $form->getAction());
+        $this->assertSame(
+            $this->settings()['normalBaseUrl'].Sepordeh::DIRECT_PAYMENT_URL.'invoice-1',
+            $form->getAction()
+        );
     }
 
     public function testVerifyReturnsAReceipt(): void
@@ -142,7 +145,7 @@ class SepordehTest extends DriverTestCase
         $this->assertSame('invoice-1', $receipt->getReferenceId());
         $this->assertSame('6037****1234', $receipt->getDetail('card'));
         $this->assertSame('order-1', $receipt->getDetail('orderId'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Sepordeh::VERIFICATION_URL);
         $this->assertSame('invoice-1', $this->requestForm()['authority']);
     }
 

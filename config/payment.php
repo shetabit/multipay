@@ -359,10 +359,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'sepordeh' => [
-            'apiPurchaseUrl' => 'https://sepordeh.com/merchant/invoices/add',
-            'apiPaymentUrl' => 'https://sepordeh.com/merchant/invoices/pay/id:',
-            'apiDirectPaymentUrl' => 'https://sepordeh.com/merchant/invoices/pay/automatic:true/id:',
-            'apiVerificationUrl' => 'https://sepordeh.com/merchant/invoices/verify',
+            'normalBaseUrl' => 'https://sepordeh.com',
             'mode' => 'normal', // can be normal, direct
             'merchantId' => '',
             'callbackUrl' => 'http://yoursite.com/path/to',
