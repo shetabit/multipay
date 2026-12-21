@@ -37,8 +37,7 @@ class DaracardTest extends DriverTestCase
     protected function settings(array $overrides = []) : array
     {
         return parent::settings(array_merge([
-            'apiPurchaseUrl' => $this->server->url('purchase'),
-            'apiVerificationUrl' => $this->server->url('verify'),
+            'normalBaseUrl' => $this->server->url(''),
             // the merchant id is used as a base64 encoded triple DES key
             'merchantId' => base64_encode('123456789012345678901234'),
             'terminalId' => 'terminal-1',
@@ -59,7 +58,7 @@ class DaracardTest extends DriverTestCase
         $request = $this->server->requests()[0];
         $body = json_decode($request['body'], true);
 
-        $this->assertSame('/purchase', $request['uri']);
+        $this->assertSame(Daracard::PURCHASE_URL, $request['uri']);
         $this->assertSame('terminal-1', $body['TerminalId']);
         $this->assertSame('order-1', $body['OrderId']);
         $this->assertSame(10000, $body['Amount']);
@@ -108,7 +107,7 @@ class DaracardTest extends DriverTestCase
 
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'], $form->getAction());
+        $this->assertSame(rtrim($this->settings()['normalBaseUrl'], '/').Daracard::PAYMENT_URL, $form->getAction());
         $this->assertSame('GET', $form->getMethod());
         $this->assertSame(['token' => 'token-1'], $form->getInputs());
     }
@@ -146,7 +145,7 @@ class DaracardTest extends DriverTestCase
 
         $request = $this->server->requests()[0];
 
-        $this->assertSame('/verify', $request['uri']);
+        $this->assertSame(Daracard::VERIFICATION_URL, $request['uri']);
         $this->assertSame(['Token' => 'token-1'], json_decode($request['body'], true));
     }
 

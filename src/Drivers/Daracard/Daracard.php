@@ -14,6 +14,10 @@ use Shetabit\Multipay\RedirectionForm;
 
 class Daracard extends Driver
 {
+    public const string PURCHASE_URL = '/api/v0/Request/PaymentRequest/';
+    public const string PAYMENT_URL = '/#/purchase/';
+    public const string VERIFICATION_URL = '/api/v0/Advice/Verify/';
+
     public function __construct(Invoice $invoice, array|object $settings)
     {
         $this->invoice($invoice);
@@ -37,7 +41,7 @@ class Daracard extends Driver
     {
         $result = json_decode($this->invoice->getTransactionId(), true);
 
-        return $this->redirectWithForm($this->settings->apiPaymentUrl, [
+        return $this->redirectWithForm($this->buildUrl(self::PAYMENT_URL), [
             'token' => $result['ResultData']['PurchaseToken']?? $this->invoice->getTransactionId()
         ], 'GET');
     }
@@ -91,7 +95,7 @@ class Daracard extends Driver
         $orderId = $this->settings->orderId;
 
         $signData = $this->generateSignData($orderId, $amount);
-        return $this->callApi('POST', $this->settings->apiPurchaseUrl, [
+        return $this->callApi('POST', $this->buildUrl(self::PURCHASE_URL), [
             'TerminalId'      => $this->settings->terminalId,
             'MerchantId'      => $this->settings->merchantId,
             'description'     => $this->invoice->getDetail('description'),
@@ -118,9 +122,17 @@ class Daracard extends Driver
 
     protected function verifyTransaction(): array
     {
-        return $this->callApi('POST', $this->settings->apiVerificationUrl, [
+        return $this->callApi('POST', $this->buildUrl(self::VERIFICATION_URL), [
             'Token' => $this->getRequest()->input('Token')
         ]);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     protected function purchaseFailed(string|null $message): never
