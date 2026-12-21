@@ -18,6 +18,9 @@ class Novinopay extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/payment/ipg/v2/request';
+    public const string VERIFICATION_URL = '/payment/ipg/v2/verification';
+
     protected Client $client;
 
     /**
@@ -64,7 +67,7 @@ class Novinopay extends Driver
 
         $data += array_filter($optional, fn ($value): bool => $value !== null);
 
-        $body = $this->send($this->settings->apiPurchaseUrl, $data);
+        $body = $this->send($this->buildUrl(self::PURCHASE_URL), $data);
 
         if ($this->status($body) !== '100') {
             throw new PurchaseFailedException($this->errorMessage($body), (int) $this->status($body));
@@ -111,7 +114,7 @@ class Novinopay extends Driver
             throw new InvalidPaymentException('پرداخت ناموفق بوده و یا توسط کاربر لغو شده است.');
         }
 
-        $body = $this->send($this->settings->apiVerificationUrl, [
+        $body = $this->send($this->buildUrl(self::VERIFICATION_URL), [
             'merchant_id' => $this->settings->merchantId,
             'amount' => (int) $this->convertAmountToRial($this->invoice->getAmount()),
             'authority' => (string) ($this->invoice->getTransactionId() ?? $this->getRequest()->input('Authority')),
@@ -132,6 +135,14 @@ class Novinopay extends Driver
         }
 
         return new Receipt('novinopay', $body['data']['ref_id'])->detail($body['data']);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**

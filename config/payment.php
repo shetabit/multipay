@@ -483,8 +483,7 @@ return [
             'webhookUrl' => null, // Optional: where the gateway posts the status of the payment
         ],
         'novinopay' => [
-            'apiPurchaseUrl' => 'https://api.novinopay.com/payment/ipg/v2/request',
-            'apiVerificationUrl' => 'https://api.novinopay.com/payment/ipg/v2/verification',
+            'normalBaseUrl' => 'https://api.novinopay.com',
             'merchantId' => '', // Set it to "test" to try the gateway out
             'callbackUrl' => 'http://yoursite.com/path/to',
             'description' => 'payment using novinopay',

@@ -29,7 +29,7 @@ class NovinopayTest extends DriverTestCase
 
         $this->assertSame('the-authority', $driver->amount(1000)->purchase());
         $this->assertSame('the-authority', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Novinopay::PURCHASE_URL);
         $this->assertSame('POST', $this->request()->getMethod());
     }
 
@@ -192,7 +192,7 @@ class NovinopayTest extends DriverTestCase
         $this->assertSame('novinopay', $receipt->getDriver());
         $this->assertSame('223003535268', $receipt->getReferenceId());
         $this->assertSame('504172******0613', $receipt->getDetail('card_pan'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Novinopay::VERIFICATION_URL);
         $this->assertSame(
             ['merchant_id' => 'the-merchant', 'amount' => 10000, 'authority' => 'the-authority'],
             $this->requestJson()
