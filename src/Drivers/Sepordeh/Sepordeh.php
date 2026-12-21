@@ -16,6 +16,11 @@ class Sepordeh extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/merchant/invoices/add';
+    public const string PAYMENT_URL = '/merchant/invoices/pay/id:';
+    public const string DIRECT_PAYMENT_URL = '/merchant/invoices/pay/automatic:true/id:';
+    public const string VERIFICATION_URL = '/merchant/invoices/verify';
+
     /**
      * Sepordeh Client.
      */
@@ -61,7 +66,7 @@ class Sepordeh extends Driver
             ->client
             ->request(
                 'POST',
-                $this->settings->apiPurchaseUrl,
+                $this->buildUrl(self::PURCHASE_URL),
                 [
                     'form_params' => $data,
                     'http_errors' => false,
@@ -121,9 +126,8 @@ class Sepordeh extends Driver
      */
     public function pay(): RedirectionForm
     {
-        $basePayUrl = $this->settings->mode == 'normal' ? $this->settings->apiPaymentUrl
-            : $this->settings->apiDirectPaymentUrl;
-        $payUrl =  $basePayUrl . $this->invoice->getTransactionId();
+        $path = $this->settings->mode == 'normal' ? self::PAYMENT_URL : self::DIRECT_PAYMENT_URL;
+        $payUrl = $this->buildUrl($path) . $this->invoice->getTransactionId();
 
         return $this->redirectWithForm($payUrl, [], 'GET');
     }
@@ -145,7 +149,7 @@ class Sepordeh extends Driver
 
         $response = $this->client->request(
             'POST',
-            $this->settings->apiVerificationUrl,
+            $this->buildUrl(self::VERIFICATION_URL),
             [
                 'form_params' => $data,
                 'http_errors' => false,
@@ -182,6 +186,14 @@ class Sepordeh extends Driver
     private function notVerified(string|null $message, int $status): never
     {
         throw new InvalidPaymentException($message, $status);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
