@@ -284,9 +284,7 @@ return [
             'description' => 'payment using sadad',
         ],
         'saman' => [
-            'apiPurchaseUrl' => 'https://sep.shaparak.ir/Payments/InitPayment.asmx?WSDL',
-            'apiPaymentUrl' => 'https://sep.shaparak.ir/payment.aspx',
-            'apiVerificationUrl' => 'https://sep.shaparak.ir/payments/referencepayment.asmx?WSDL',
+            'normalBaseUrl' => 'https://sep.shaparak.ir',
             'merchantId' => '',
             'password' => '',
             'callbackUrl' => '',
