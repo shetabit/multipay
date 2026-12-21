@@ -16,6 +16,10 @@ class SEP extends Driver
 {
     use HasIranCurrency;
 
+    public const string TOKEN_URL = '/onlinepg/onlinepg';
+    public const string PAYMENT_URL = '/OnlinePG/OnlinePG';
+    public const string VERIFICATION_URL = '/verifyTxnRandomSessionkey/ipg/VerifyTransaction';
+
     /**
      * SEP HTTP Client.
      */
@@ -67,7 +71,7 @@ class SEP extends Driver
         ];
 
         $response = $this->client->post(
-            $this->settings->apiGetToken,
+            $this->buildUrl(self::TOKEN_URL),
             [
                 'json' => $data,
             ]
@@ -99,7 +103,7 @@ class SEP extends Driver
      */
     public function pay(): RedirectionForm
     {
-        $payUrl = $this->paymentUrl ?? $this->settings->apiPaymentUrl;
+        $payUrl = $this->paymentUrl ?? $this->buildUrl(self::PAYMENT_URL);
 
         return $this->redirectWithForm(
             $payUrl,
@@ -134,7 +138,7 @@ class SEP extends Driver
         }
 
         $response = $this->client->post(
-            $this->settings->apiVerificationUrl,
+            $this->buildUrl(self::VERIFICATION_URL),
             [
                 'json' => $data,
             ]
@@ -179,6 +183,14 @@ class SEP extends Driver
         ]);
 
         return $receipt;
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
