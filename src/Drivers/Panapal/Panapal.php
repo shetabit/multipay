@@ -16,6 +16,10 @@ class Panapal extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/webservice/rest/PaymentRequest';
+    public const string PAYMENT_URL = '/startPay/';
+    public const string VERIFICATION_URL = '/webservice/rest/PaymentVerification';
+
     /**
      * Panapal Client.
      */
@@ -97,7 +101,11 @@ class Panapal extends Driver
             'CallbackURL'   => $this->settings->callbackUrl,
         ];
 
-        $response = $this->client->request('POST', $this->settings->apiPurchaseUrl, ['json' => $data, 'http_errors' => false]);
+        $response = $this->client->request(
+            'POST',
+            $this->buildUrl(self::PURCHASE_URL),
+            ['json' => $data, 'http_errors' => false]
+        );
 
         $body = json_decode($response->getBody()->getContents(), true);
 
@@ -117,7 +125,7 @@ class Panapal extends Driver
      */
     public function pay() : RedirectionForm
     {
-        $payUrl = $this->settings->apiPaymentUrl.$this->invoice->getTransactionId();
+        $payUrl = $this->buildUrl(self::PAYMENT_URL) . $this->invoice->getTransactionId();
 
         return $this->redirectWithForm($payUrl, [], 'GET');
     }
@@ -153,7 +161,11 @@ class Panapal extends Driver
             'Amount'        => $amount,
         ];
 
-        $response = $this->client->request('POST', $this->settings->apiVerificationUrl, ['json' => $data, 'http_errors' => false]);
+        $response = $this->client->request(
+            'POST',
+            $this->buildUrl(self::VERIFICATION_URL),
+            ['json' => $data, 'http_errors' => false]
+        );
 
         $body = json_decode($response->getBody()->getContents(), true);
 
@@ -176,6 +188,14 @@ class Panapal extends Driver
         ]);
 
         return $receipt;
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
 

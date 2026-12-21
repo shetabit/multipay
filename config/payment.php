@@ -210,9 +210,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'panapal' => [
-            'apiPurchaseUrl' => 'https://paanapardakht.com/webservice/rest/PaymentRequest',
-            'apiVerificationUrl' => 'https://paanapardakht.com/webservice/rest/PaymentVerification',
-            'apiPaymentUrl' => 'https://paanapardakht.com/startPay/',
+            'normalBaseUrl' => 'https://paanapardakht.com',
             'merchantId' => 'XXXX-XXXX-XXXX-XXXXXXXXXXXXXXXXXXXXX',
             'callbackUrl' => 'http://yoursite.com/path/to',
             'currency' => IranCurrency::TOMAN,
