@@ -63,9 +63,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'atipay' => [
-            'atipayTokenUrl' => 'https://mipg.atipay.net/v1/get-token',
-            'atipayRedirectGatewayUrl' => 'https://mipg.atipay.net/v1/redirect-to-gateway',
-            'atipayVerifyUrl' => 'https://mipg.atipay.net/v1/verify-payment',
+            'normalBaseUrl' => 'https://mipg.atipay.net',
             'apikey' => '',
             'currency' => IranCurrency::RIAL,
             'callbackUrl' => 'http://yoursite.com/path/to',
