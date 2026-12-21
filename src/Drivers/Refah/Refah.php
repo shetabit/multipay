@@ -17,6 +17,10 @@ class Refah extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/refipg/api/purchase';
+    public const string PAYMENT_URL = '/refui';
+    public const string VERIFICATION_URL = '/refipg/api/confirm-transaction';
+
     /**
      * Refah Client.
      */
@@ -68,7 +72,7 @@ class Refah extends Driver
             ->client
             ->request(
                 'POST',
-                $this->settings->apiPurchaseUrl,
+                $this->buildUrl(self::PURCHASE_URL),
                 [
                     'http_errors' => false,
                     'headers' => [
@@ -97,7 +101,7 @@ class Refah extends Driver
      */
     public function pay(): RedirectionForm
     {
-        return $this->redirectWithForm($this->settings->apiPaymentUrl, ['token' => $this->token], 'GET');
+        return $this->redirectWithForm($this->buildUrl(self::PAYMENT_URL), ['token' => $this->token], 'GET');
     }
 
     /**
@@ -126,7 +130,7 @@ class Refah extends Driver
 
         $response = $this->client->request(
             'POST',
-            $this->settings->apiVerificationUrl,
+            $this->buildUrl(self::VERIFICATION_URL),
             [
                 'http_errors' => false,
                 'headers' => [
@@ -144,6 +148,14 @@ class Refah extends Driver
         }
 
         return $this->createReceipt($body->data->rrn);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**

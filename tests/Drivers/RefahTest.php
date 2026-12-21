@@ -31,7 +31,7 @@ class RefahTest extends DriverTestCase
 
         $this->assertSame(12345, $driver->amount(1000)->purchase());
         $this->assertSame(12345, $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Refah::PURCHASE_URL);
 
         $body = $this->requestJson();
 
@@ -120,7 +120,7 @@ class RefahTest extends DriverTestCase
 
         $form = $driver->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'], $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Refah::PAYMENT_URL, $form->getAction());
         $this->assertSame('GET', $form->getMethod());
         $this->assertSame(['token' => 12345], $form->getInputs());
     }
@@ -136,7 +136,7 @@ class RefahTest extends DriverTestCase
 
         $this->assertSame('refah', $receipt->getDriver());
         $this->assertSame('rrn-1', $receipt->getReferenceId());
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Refah::VERIFICATION_URL);
 
         $body = $this->requestJson();
 
