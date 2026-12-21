@@ -15,6 +15,10 @@ class Bitpay extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/payment/gateway-send';
+    public const string PAYMENT_URL = '/payment/gateway-{id_get}-get';
+    public const string VERIFICATION_URL = '/payment/gateway-result-second';
+
     public function __construct(Invoice $invoice, array|object $settings)
     {
         $this->invoice($invoice);
@@ -47,7 +51,7 @@ class Bitpay extends Driver
         $redirect = $this->settings->callbackUrl;
 
         $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $this->settings->apiPurchaseUrl);
+        curl_setopt($ch, CURLOPT_URL, $this->buildUrl(self::PURCHASE_URL));
         curl_setopt($ch, CURLOPT_POSTFIELDS, "api={$api}&amount={$amount}&redirect={$redirect}&factorId={$factorId}&name={$name}&email={$email}&description={$description}");
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -64,7 +68,7 @@ class Bitpay extends Driver
 
     public function pay(): RedirectionForm
     {
-        $url = str_replace('{id_get}', $this->invoice->getTransactionId(), $this->settings->apiPaymentUrl);
+        $url = str_replace('{id_get}', $this->invoice->getTransactionId(), $this->buildUrl(self::PAYMENT_URL));
 
         return $this->redirectWithForm($url, [], 'GET');
     }
@@ -79,7 +83,7 @@ class Bitpay extends Driver
         $api = $this->settings->api_token;
 
         $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $this->settings->apiVerificationUrl);
+        curl_setopt($ch, CURLOPT_URL, $this->buildUrl(self::VERIFICATION_URL));
         curl_setopt($ch, CURLOPT_POSTFIELDS, "api=$api&id_get=$id_get&trans_id=$trans_id&json=1");
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -101,6 +105,14 @@ class Bitpay extends Driver
         ]);
 
         return $receipt;
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
