@@ -175,13 +175,8 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'parspal' => [
-            /* Normal api */
-            'apiPurchaseUrl' => 'https://api.parspal.com/v1/payment/request',
-            'apiVerificationUrl' => 'https://api.parspal.com/v1/payment/verify',
-
-            /* Sandbox api */
-            'sandboxApiPurchaseUrl' => 'https://sandbox.api.parspal.com/v1/payment/request',
-            'sandboxApiVerificationUrl' => 'https://sandbox.api.parspal.com/v1/payment/verify',
+            'normalBaseUrl' => 'https://api.parspal.com',
+            'sandboxBaseUrl' => 'https://sandbox.api.parspal.com',
 
             // You can change the cache path in Laravel like this
             // 'cachePath' => function_exists('storage_path') ? storage_path('parspal/') : 'parspal/'

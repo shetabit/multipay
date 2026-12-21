@@ -58,7 +58,7 @@ class ParspalTest extends DriverTestCase
 
         $this->assertSame('payment-1', $driver->amount(1000)->purchase());
         $this->assertSame('payment-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Parspal::PURCHASE_URL);
         $this->assertSame('parspal-api-key', $this->request()->getHeaderLine('ApiKey'));
     }
 
@@ -109,7 +109,7 @@ class ParspalTest extends DriverTestCase
 
         $driver->amount(1000)->purchase();
 
-        $this->assertRequestedUrl($this->settings()['sandboxApiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['sandboxBaseUrl'].Parspal::PURCHASE_URL);
     }
 
     public function testPurchaseFailsWithTheMessageOfTheGateway(): void
@@ -164,7 +164,7 @@ class ParspalTest extends DriverTestCase
         $this->assertSame('receipt-1', $receipt->getReferenceId());
         $this->assertSame('payment-1', $receipt->getDetail('id'));
         $this->assertSame(10000, $receipt->getDetail('paid_amount'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Parspal::VERIFICATION_URL);
 
         $body = $this->requestJson();
 
