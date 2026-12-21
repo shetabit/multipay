@@ -14,6 +14,9 @@ use Shetabit\Multipay\RedirectionForm;
 
 class Cryptomus extends Driver
 {
+    public const string PURCHASE_URL = '/v1/payment';
+    public const string VERIFICATION_URL = '/v1/payment/info';
+
     /**
      * The payment statuses of an invoice that has been paid: with the exact amount, or with more than that.
      *
@@ -60,7 +63,7 @@ class Cryptomus extends Driver
             $data['url_callback'] = $this->settings->webhookUrl;
         }
 
-        $result = $this->send($this->settings->apiPurchaseUrl, $data, PurchaseFailedException::class);
+        $result = $this->send($this->buildUrl(self::PURCHASE_URL), $data, PurchaseFailedException::class);
 
         $this->invoice->transactionId($result['uuid']);
         $this->paymentUrl = $result['url'];
@@ -101,7 +104,7 @@ class Cryptomus extends Driver
         }
 
         $result = $this->send(
-            $this->settings->apiVerificationUrl,
+            $this->buildUrl(self::VERIFICATION_URL),
             ['uuid' => (string) $uuid],
             InvalidPaymentException::class
         );
@@ -115,6 +118,14 @@ class Cryptomus extends Driver
         }
 
         return new Receipt('cryptomus', $result['uuid'])->detail($result);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**

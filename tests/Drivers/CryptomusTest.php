@@ -28,7 +28,7 @@ class CryptomusTest extends DriverTestCase
 
         $this->assertSame('invoice-uuid', $driver->amount(15)->purchase());
         $this->assertSame('invoice-uuid', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Cryptomus::PURCHASE_URL);
         $this->assertSame('POST', $this->request()->getMethod());
     }
 
@@ -194,7 +194,7 @@ class CryptomusTest extends DriverTestCase
         $this->assertSame('cryptomus', $receipt->getDriver());
         $this->assertSame('invoice-uuid', $receipt->getReferenceId());
         $this->assertSame('the-txid', $receipt->getDetail('txid'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Cryptomus::VERIFICATION_URL);
         $this->assertSame(['uuid' => 'invoice-uuid'], $this->requestJson());
     }
 
