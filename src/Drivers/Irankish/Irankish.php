@@ -15,6 +15,10 @@ class Irankish extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/api/v3/tokenization/make';
+    public const string PAYMENT_URL = '/iuiv3/IPG/Index/';
+    public const string VERIFICATION_URL = '/api/v3/confirmation/purchase';
+
     /**
      * Irankish constructor.
      * Construct the class with the relevant settings.
@@ -84,7 +88,7 @@ class Irankish extends Driver
         $data['authenticationEnvelope'] = $token;
         $dataString = json_encode($data);
 
-        $ch = curl_init($this->settings->apiPurchaseUrl);
+        $ch = curl_init($this->buildUrl(self::PURCHASE_URL));
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
         curl_setopt($ch, CURLOPT_POSTFIELDS, $dataString);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -115,7 +119,7 @@ class Irankish extends Driver
      */
     public function pay() : RedirectionForm
     {
-        $payUrl = $this->settings->apiPaymentUrl;
+        $payUrl = $this->buildUrl(self::PAYMENT_URL);
 
         return $this->redirectWithForm(
             $payUrl,
@@ -148,7 +152,7 @@ class Irankish extends Driver
 
         $dataString = json_encode($data);
 
-        $ch = curl_init($this->settings->apiVerificationUrl);
+        $ch = curl_init($this->buildUrl(self::VERIFICATION_URL));
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
         curl_setopt($ch, CURLOPT_POSTFIELDS, $dataString);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -173,6 +177,14 @@ class Irankish extends Driver
         }
 
         return $this->createReceipt($data['retrievalReferenceNumber']);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
