@@ -211,9 +211,7 @@ return [
             'currency' => 'USD', // See https://developer.paypal.com/api/rest/reference/currency-codes for a list of available currency codes
         ],
         'payping' => [
-            'apiPurchaseUrl' => 'https://api.payping.ir/v3/pay/',
-            'apiPaymentUrl' => 'https://api.payping.ir/v3/pay/start/',
-            'apiVerificationUrl' => 'https://api.payping.ir/v3/pay/verify/',
+            'normalBaseUrl' => 'https://api.payping.ir',
             'merchantId' => '',
             'callbackUrl' => 'http://yoursite.com/path/to',
             'description' => 'payment using payping',

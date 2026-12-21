@@ -19,6 +19,10 @@ class Payping extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/v3/pay/';
+    public const string PAYMENT_URL = '/v3/pay/start/';
+    public const string VERIFICATION_URL = '/v3/pay/verify/';
+
     /**
      * Payping Client.
      */
@@ -91,7 +95,7 @@ class Payping extends Driver
         try {
             $response = $this->client->request(
                 'POST',
-                $this->settings->apiPurchaseUrl,
+                $this->buildUrl(self::PURCHASE_URL),
                 [
                     'json' => $data,
                     'headers' => [
@@ -133,7 +137,7 @@ class Payping extends Driver
      */
     public function pay() : RedirectionForm
     {
-        $payUrl = $this->settings->apiPaymentUrl.$this->invoice->getTransactionId();
+        $payUrl = $this->buildUrl(self::PAYMENT_URL) . $this->invoice->getTransactionId();
 
         return $this->redirectWithForm($payUrl, [], 'GET');
     }
@@ -168,7 +172,7 @@ class Payping extends Driver
         try {
             $response = $this->client->request(
                 'POST',
-                $this->settings->apiVerificationUrl,
+                $this->buildUrl(self::VERIFICATION_URL),
                 [
                     'json' => $data,
                     'headers' => [
@@ -222,6 +226,14 @@ class Payping extends Driver
             : $this->getRequest()->input('refid');
 
         return is_string($refId) || is_int($refId) ? $refId : null;
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
