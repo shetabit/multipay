@@ -418,10 +418,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'aqayepardakht' => [
-            'apiPurchaseUrl' => 'https://panel.aqayepardakht.ir/api/v2/create',
-            'apiPaymentUrl' => 'https://panel.aqayepardakht.ir/startpay/',
-            'apiPaymentUrlSandbox' => 'https://panel.aqayepardakht.ir/startpay/sandbox/',
-            'apiVerificationUrl' => 'https://panel.aqayepardakht.ir/api/v2/verify',
+            'normalBaseUrl' => 'https://panel.aqayepardakht.ir',
             'mode' => 'normal', //normal | sandbox
             'callbackUrl' => '',
             'pin' => '',
