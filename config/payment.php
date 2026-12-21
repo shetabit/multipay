@@ -274,11 +274,7 @@ return [
             'description' => 'payment using pna',
         ],
         'sadad' => [
-            'apiPaymentByMultiIdentityUrl' => 'https://sadad.shaparak.ir/VPG/api/v0/PaymentByMultiIdentityRequest',
-            'apiPaymentByIdentityUrl' => 'https://sadad.shaparak.ir/api/v0/PaymentByIdentity/PaymentRequest',
-            'apiPaymentUrl' => 'https://sadad.shaparak.ir/api/v0/Request/PaymentRequest',
-            'apiPurchaseUrl' => 'https://sadad.shaparak.ir/Purchase',
-            'apiVerificationUrl' => 'https://sadad.shaparak.ir/VPG/api/v0/Advice/Verify',
+            'normalBaseUrl' => 'https://sadad.shaparak.ir',
             'key' => '',
             'merchantId' => '',
             'terminalId' => '',

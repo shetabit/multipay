@@ -18,6 +18,12 @@ class Sadad extends Driver
 {
     use HasIranCurrency;
 
+    public const string PAYMENT_BY_MULTI_IDENTITY_URL = '/VPG/api/v0/PaymentByMultiIdentityRequest';
+    public const string PAYMENT_BY_IDENTITY_URL = '/api/v0/PaymentByIdentity/PaymentRequest';
+    public const string PAYMENT_URL = '/api/v0/Request/PaymentRequest';
+    public const string PURCHASE_URL = '/Purchase';
+    public const string VERIFICATION_URL = '/VPG/api/v0/Advice/Verify';
+
     /**
      * Sadad Client.
      */
@@ -169,7 +175,7 @@ class Sadad extends Driver
             ->client
             ->request(
                 'POST',
-                $this->settings->apiVerificationUrl,
+                $this->buildUrl(self::VERIFICATION_URL),
                 [
                     'json' => $data,
                     'headers' => [
@@ -242,7 +248,7 @@ class Sadad extends Driver
      */
     protected function getPurchaseUrl() : string
     {
-        return $this->settings->apiPurchaseUrl;
+        return $this->buildUrl(self::PURCHASE_URL);
     }
 
     /**
@@ -250,14 +256,21 @@ class Sadad extends Driver
      */
     protected function getPaymentUrl() : string
     {
-        $mode = $this->getMode();
-
-        return match ($mode) {
-            'paymentbyidentity' => $this->settings->apiPaymentByIdentityUrl,
-            'paymentbymultiidentity' => $this->settings->apiPaymentByMultiIdentityUrl,
-            // default: normal
-            default => $this->settings->apiPaymentUrl,
+        $path = match ($this->getMode()) {
+            'paymentbyidentity' => self::PAYMENT_BY_IDENTITY_URL,
+            'paymentbymultiidentity' => self::PAYMENT_BY_MULTI_IDENTITY_URL,
+            default => self::PAYMENT_URL,
         };
+
+        return $this->buildUrl($path);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
