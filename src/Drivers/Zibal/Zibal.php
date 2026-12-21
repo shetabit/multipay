@@ -18,6 +18,10 @@ class Zibal extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/v1/request';
+    public const string PAYMENT_URL = '/start/';
+    public const string VERIFICATION_URL = '/v1/verify';
+
     public Client $client;
     /**
      * Zibal constructor.
@@ -81,7 +85,7 @@ class Zibal extends Driver
             ->client
             ->request(
                 'POST',
-                $this->settings->apiPurchaseUrl,
+                $this->buildUrl(self::PURCHASE_URL),
                 [
                     RequestOptions::BODY => json_encode($data),
                     RequestOptions::HEADERS => [
@@ -117,7 +121,7 @@ class Zibal extends Driver
      */
     public function pay(): RedirectionForm
     {
-        $payUrl = $this->settings->apiPaymentUrl.$this->invoice->getTransactionId();
+        $payUrl = $this->buildUrl(self::PAYMENT_URL) . $this->invoice->getTransactionId();
 
         if (strtolower($this->settings->mode) === 'direct') {
             $payUrl .= '/direct';
@@ -149,7 +153,7 @@ class Zibal extends Driver
 
         $response = $this->client->request(
             'POST',
-            $this->settings->apiVerificationUrl,
+            $this->buildUrl(self::VERIFICATION_URL),
             [
                 RequestOptions::BODY => json_encode($data),
                 RequestOptions::HEADERS => [
@@ -180,6 +184,14 @@ class Zibal extends Driver
         }
 
         return new Receipt('Zibal', $body['refNumber'])->detail($body);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     private function translateStatus(int|string|null $status): string

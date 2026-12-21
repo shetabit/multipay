@@ -333,10 +333,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'zibal' => [
-            /* normal api */
-            'apiPurchaseUrl' => 'https://gateway.zibal.ir/v1/request',
-            'apiPaymentUrl' => 'https://gateway.zibal.ir/start/',
-            'apiVerificationUrl' => 'https://gateway.zibal.ir/v1/verify',
+            'normalBaseUrl' => 'https://gateway.zibal.ir',
 
             'mode' => 'normal', // can be normal, direct
 
