@@ -17,6 +17,10 @@ class Behpardakht extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/pgwchannel/services/pgw?wsdl';
+    public const string PAYMENT_URL = '/pgwchannel/startpay.mellat';
+    public const string VERIFICATION_URL = '/pgwchannel/services/pgw?wsdl';
+
     /**
      * Behpardakht constructor.
      * Construct the class with the relevant settings.
@@ -40,7 +44,7 @@ class Behpardakht extends Driver
 
     public function purchase(): string|int|null
     {
-        $soap = new SoapClient($this->settings->apiPurchaseUrl);
+        $soap = new SoapClient($this->buildUrl(self::PURCHASE_URL));
 
         $purchaseData = $this->preparePurchaseData();
 
@@ -72,7 +76,7 @@ class Behpardakht extends Driver
      */
     public function pay(): RedirectionForm
     {
-        $payUrl = $this->settings->apiPaymentUrl;
+        $payUrl = $this->buildUrl(self::PAYMENT_URL);
 
         $data = [
             'RefId' => $this->invoice->getTransactionId()
@@ -101,7 +105,7 @@ class Behpardakht extends Driver
 
         $data = $this->prepareVerificationData();
 
-        $soap = new SoapClient($this->settings->apiVerificationUrl);
+        $soap = new SoapClient($this->buildUrl(self::VERIFICATION_URL));
 
         // step1: verify request
         $verifyResponse = (int)$soap->bpVerifyRequest($data)->return;
@@ -138,6 +142,14 @@ class Behpardakht extends Driver
         ]);
 
         return $receipt;
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**

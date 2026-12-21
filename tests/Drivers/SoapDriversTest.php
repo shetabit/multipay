@@ -44,7 +44,7 @@ class SoapDriversTest extends TestCase
 
         $form = $driver->pay();
 
-        $this->assertSame($settings['apiPaymentUrl'], $form->getAction());
+        $this->assertSame($settings['normalBaseUrl'].Behpardakht::PAYMENT_URL, $form->getAction());
         $this->assertSame('POST', $form->getMethod());
         $this->assertSame(['RefId' => 'reference-1'], $form->getInputs());
     }
