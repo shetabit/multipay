@@ -41,7 +41,7 @@ class SadadTest extends DriverTestCase
 
         $this->assertSame('token-1', $driver->amount(1000)->purchase());
         $this->assertSame('token-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPaymentUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Sadad::PAYMENT_URL);
 
         $body = $this->requestJson();
 
@@ -93,7 +93,7 @@ class SadadTest extends DriverTestCase
 
         $driver->detail('payment_identity', 'identity-1')->amount(1000)->purchase();
 
-        $this->assertRequestedUrl($this->settings()['apiPaymentByIdentityUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Sadad::PAYMENT_BY_IDENTITY_URL);
         $this->assertSame('identity-1', $this->requestJson()['PaymentIdentity']);
     }
 
@@ -106,7 +106,7 @@ class SadadTest extends DriverTestCase
 
         $driver->detail('multi_identity_rows', $rows)->amount(1000)->purchase();
 
-        $this->assertRequestedUrl($this->settings()['apiPaymentByMultiIdentityUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Sadad::PAYMENT_BY_MULTI_IDENTITY_URL);
         $this->assertSame(1000, $this->requestJson()['MultiIdentityData']['MultiIdentityRows'][0]['Amount']);
     }
 
@@ -137,7 +137,7 @@ class SadadTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('token-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPurchaseUrl'], $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Sadad::PURCHASE_URL, $form->getAction());
         $this->assertSame('GET', $form->getMethod());
         $this->assertSame(['Token' => 'token-1'], $form->getInputs());
     }
@@ -164,7 +164,7 @@ class SadadTest extends DriverTestCase
         $this->assertSame('trace-1', $receipt->getReferenceId());
         $this->assertSame('order-1', $receipt->getDetail('orderId'));
         $this->assertSame('reference-1', $receipt->getDetail('referenceNo'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Sadad::VERIFICATION_URL);
 
         $body = $this->requestJson();
 
