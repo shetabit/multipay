@@ -103,7 +103,7 @@ class SoapDriversTest extends TestCase
 
         $form = $driver->pay();
 
-        $this->assertSame($settings['apiPaymentUrl'], $form->getAction());
+        $this->assertSame($settings['normalBaseUrl'].Saman::PAYMENT_URL, $form->getAction());
         $this->assertSame('POST', $form->getMethod());
         $this->assertSame(
             ['Token' => 'token-1', 'RedirectUrl' => $settings['callbackUrl']],
