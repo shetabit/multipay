@@ -81,7 +81,7 @@ class ZarinpalTest extends DriverTestCase
 
         $this->assertSame('authority-1', $driver->amount(1000)->purchase());
         $this->assertSame('authority-1', $driver->getInvoice()->getTransactionId());
-        $this->assertRequestedUrl($this->settings()['apiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Zarinpal::PURCHASE_URL);
 
         $body = $this->requestJson();
 
@@ -136,7 +136,7 @@ class ZarinpalTest extends DriverTestCase
 
         $driver->amount(1000)->purchase();
 
-        $this->assertRequestedUrl($this->settings()['sandboxApiPurchaseUrl']);
+        $this->assertRequestedUrl($this->settings()['sandboxBaseUrl'].Zarinpal::PURCHASE_URL);
     }
 
     #[DataProvider('failedPurchaseResponses')]
@@ -177,7 +177,7 @@ class ZarinpalTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('authority-1');
         $form = $this->driver([], $invoice)->pay();
 
-        $this->assertSame($this->settings()['apiPaymentUrl'].'authority-1', $form->getAction());
+        $this->assertSame($this->settings()['normalBaseUrl'].Zarinpal::PAYMENT_URL.'authority-1', $form->getAction());
         $this->assertSame('GET', $form->getMethod());
     }
 
@@ -186,7 +186,7 @@ class ZarinpalTest extends DriverTestCase
         $invoice = (new Invoice)->transactionId('authority-1');
         $form = $this->driver(['mode' => 'sandbox'], $invoice)->pay();
 
-        $this->assertSame($this->settings()['sandboxApiPaymentUrl'].'authority-1', $form->getAction());
+        $this->assertSame($this->settings()['sandboxBaseUrl'].Zarinpal::PAYMENT_URL.'authority-1', $form->getAction());
     }
 
     public function testPayPutsTheAuthorityIntoTheZaringateUrl(): void
@@ -195,7 +195,11 @@ class ZarinpalTest extends DriverTestCase
         $form = $this->driver(['mode' => 'zaringate'], $invoice)->pay();
 
         $this->assertSame(
-            str_replace(':authority', 'authority-1', $this->settings()['zaringateApiPaymentUrl']),
+            str_replace(
+                ':authority',
+                'authority-1',
+                $this->settings()['normalBaseUrl'].Zarinpal::ZARINGATE_PAYMENT_URL
+            ),
             $form->getAction()
         );
     }
@@ -225,7 +229,7 @@ class ZarinpalTest extends DriverTestCase
         $this->assertSame('reference-1', $receipt->getReferenceId());
         $this->assertSame(100, $receipt->getDetail('code'));
         $this->assertSame('6037****1234', $receipt->getDetail('card_pan'));
-        $this->assertRequestedUrl($this->settings()['apiVerificationUrl']);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Zarinpal::VERIFICATION_URL);
 
         $body = $this->requestJson();
 
@@ -356,8 +360,8 @@ class ZarinpalTest extends DriverTestCase
         $driver->inquiry();
         $driver->refund();
 
-        $this->assertRequestedUrl($this->settings()['apiInquiryUrl']);
-        $this->assertRequestedUrl($this->settings()['apiReverseUrl'], 1);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Zarinpal::INQUIRY_URL);
+        $this->assertRequestedUrl($this->settings()['normalBaseUrl'].Zarinpal::REVERSE_URL, 1);
     }
 
     public function testInquiryFailsWithTheTranslatedValidationErrorOfTheGateway(): void
