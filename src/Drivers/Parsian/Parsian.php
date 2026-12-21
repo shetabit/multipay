@@ -16,6 +16,10 @@ class Parsian extends Driver
 {
     use HasIranCurrency;
 
+    public const string PURCHASE_URL = '/NewIPGServices/Sale/SaleService.asmx?wsdl';
+    public const string PAYMENT_URL = '/NewIPG/';
+    public const string VERIFICATION_URL = '/NewIPGServices/Confirm/ConfirmService.asmx?wsdl';
+
     /**
      * Parsian constructor.
      * Construct the class with the relevant settings.
@@ -38,7 +42,7 @@ class Parsian extends Driver
      */
     public function purchase(): string|int|null
     {
-        $soap = new SoapClient($this->settings->apiPurchaseUrl);
+        $soap = new SoapClient($this->buildUrl(self::PURCHASE_URL));
         $response = $soap->SalePaymentRequest(
             ['requestData' => $this->preparePurchaseData()]
         );
@@ -70,7 +74,7 @@ class Parsian extends Driver
     {
         $payUrl = sprintf(
             '%s?Token=%s',
-            $this->settings->apiPaymentUrl,
+            $this->buildUrl(self::PAYMENT_URL),
             $this->invoice->getTransactionId()
         );
 
@@ -98,7 +102,7 @@ class Parsian extends Driver
         }
 
         $data = $this->prepareVerificationData();
-        $soap = new SoapClient($this->settings->apiVerificationUrl);
+        $soap = new SoapClient($this->buildUrl(self::VERIFICATION_URL));
 
         $response = $soap->ConfirmPayment(['requestData' => $data]);
         if (empty($response->ConfirmPaymentResult)) {
@@ -115,6 +119,14 @@ class Parsian extends Driver
         }
 
         return $this->createReceipt($result->RRN);
+    }
+
+    /**
+     * Combine the configured base url with a relative endpoint path.
+     */
+    protected function buildUrl(string $path): string
+    {
+        return rtrim($this->settings->normalBaseUrl, '/') . $path;
     }
 
     /**
