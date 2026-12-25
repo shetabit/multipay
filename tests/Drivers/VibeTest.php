@@ -5,6 +5,7 @@ namespace Shetabit\Multipay\Tests\Drivers;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Shetabit\Multipay\Constants\IranCurrency;
 use Shetabit\Multipay\Drivers\Vibe\Vibe;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -14,6 +15,7 @@ class VibeTest extends DriverTestCase
 {
     private const ORDER = 'merchant-order-123';
     private const PAY_KEY = 'secret-vibe-key';
+    private const CART_AMOUNT = 101000;
 
     protected function driverName() : string
     {
@@ -33,7 +35,7 @@ class VibeTest extends DriverTestCase
         $this->fakeHttp($driver, [$this->jsonResponse(['payment_url' => 'https://pay.vibe.ir/checkout?token=abc'])]);
 
         $transactionId = $driver->detail(['order_id' => self::ORDER, 'data' => $this->cart()])
-            ->amount(100000)
+            ->amount(self::CART_AMOUNT)
             ->purchase();
 
         $this->assertSame($uuid, $invoice->getUuid());
@@ -84,6 +86,84 @@ class VibeTest extends DriverTestCase
         $this->assertSame('shop-1', $payload['store_code']);
     }
 
+    public function testPurchaseSendsTheAmountsInRial(): void
+    {
+        $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
+        $this->fakeHttp($driver, [$this->jsonResponse(['payment_url' => 'https://pay.vibe.ir/checkout'])]);
+
+        $cart = $this->cart();
+        $cart['items'][0]['discount'] = 500;
+
+        $driver->detail([
+            'order_id' => self::ORDER,
+            'data' => $cart,
+            'cart_amount_installment' => 120000,
+            'installments' => 2,
+        ])->purchase();
+
+        $payload = $this->requestJson();
+        $this->assertSame(1010000, $payload['cart_amount']);
+        $this->assertSame(1200000, $payload['cart_amount_installment']);
+        $this->assertSame(2, $payload['installments']);
+        $this->assertSame(1000000, $payload['data']['goods_amount']);
+        $this->assertSame(10000, $payload['data']['tax']);
+        $this->assertSame([
+            'id' => 'item-1',
+            'name' => 'Sample item',
+            'price' => 1000000,
+            'quantity' => 1,
+            'discount' => 5000,
+            'category' => 12,
+        ], $payload['data']['items'][0]);
+    }
+
+    #[DataProvider('amountsOfTheCart')]
+    public function testPurchaseAcceptsTheAmountInAnyNumericForm(int|float|string $amount): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, [$this->jsonResponse(['payment_url' => 'https://pay.vibe.ir/checkout'])]);
+
+        $driver->amount($amount)->detail(['order_id' => self::ORDER, 'data' => $this->cart()])->purchase();
+
+        $this->assertSame(self::CART_AMOUNT, $this->requestJson()['cart_amount']);
+    }
+
+    public static function amountsOfTheCart(): array
+    {
+        return [
+            'an integer' => [101000],
+            'a float' => [101000.0],
+            'a string' => ['101000'],
+            'a decimal string' => ['101000.00'],
+        ];
+    }
+
+    #[DataProvider('amountsOtherThanTheCart')]
+    public function testPurchaseRefusesACartThatIsNotTheAmountOfTheInvoice(int|float $amount): void
+    {
+        $driver = $this->driver();
+        $this->fakeHttp($driver, []);
+
+        try {
+            $driver->amount($amount)->detail(['order_id' => self::ORDER, 'data' => $this->cart()])->purchase();
+            $this->fail('A cart that is not the amount of the invoice was accepted.');
+        } catch (PurchaseFailedException $exception) {
+            $this->assertStringContainsString('مبلغ فاکتور', $exception->getMessage());
+            $this->assertSame(0, $this->requestCount());
+        }
+    }
+
+    public static function amountsOtherThanTheCart(): array
+    {
+        return [
+            'less than the cart' => [50000],
+            'the cart without its tax' => [100000],
+            'more than the cart' => [200000],
+            'a fraction more than the cart' => [101000.5],
+            'no amount' => [0],
+        ];
+    }
+
     public function testPurchaseNeedsAnOrderId(): void
     {
         $driver = $this->driver();
@@ -112,10 +192,11 @@ class VibeTest extends DriverTestCase
         $this->fakeHttp($driver, []);
 
         $this->expectException(PurchaseFailedException::class);
+        $this->expectExceptionMessage('data.items');
 
         $driver->detail([
             'order_id' => self::ORDER,
-            'data' => ['goods_amount' => 100, 'tax' => 0, 'items' => []],
+            'data' => ['items' => []] + $this->cart(),
         ])->purchase();
     }
 
@@ -221,7 +302,7 @@ class VibeTest extends DriverTestCase
 
     public function testVerifyReturnsAReceiptForThePaidOrder(): void
     {
-        $invoice = (new Invoice())->amount(100000)->transactionId('invoice-uuid')->detail('order_id', self::ORDER);
+        $invoice = (new Invoice())->transactionId('invoice-uuid')->detail('order_id', self::ORDER);
         $driver = $this->driver([], $invoice);
         $this->fakeHttp($driver, [$this->jsonResponse([
             'status' => 'OK',
@@ -388,6 +469,6 @@ class VibeTest extends DriverTestCase
             'apiUrl' => 'https://credit.vibe.ir/merchants',
             'apiKey' => self::PAY_KEY,
             'callbackUrl' => 'https://merchant.example/vibe/callback',
-        ], $settings), $invoice);
+        ], $settings), $invoice ?? (new Invoice())->amount(self::CART_AMOUNT));
     }
 }

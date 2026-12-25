@@ -23,15 +23,16 @@ $config['drivers']['vibe'] = [
 `/api/v1/orders/` and `/api/v1/orders/verify`. It must not contain a query
 string or a fragment. The API key goes in the `X-API-Key` header; set the
 optional `apiKeyHeader` setting if the gateway expects a different header.
-Keep the key out of version control.
+Keep the key out of version control. `currency` is the unit of your amounts,
+rial or toman; the driver sends them to the gateway in rial.
 
 ## Purchase and redirect
 
 The gateway takes the order id, the cart and the callback url. Give the order
-id and the cart as invoice details:
+id and the cart as invoice details, and the total of the cart as the amount:
 
 ```php
-$invoice = (new Invoice)->detail([
+$invoice = (new Invoice)->amount(100000)->detail([
     'order_id' => 'merchant-order-123',
     'data' => [
         'goods_amount' => 100000,
@@ -57,8 +58,9 @@ echo $payment->pay()->render();
 `data` is required and must contain `goods_amount`, `tax` and a non-empty
 `items` list. Each item needs `id`, `name`, `price`, `quantity` and `discount`;
 `quantity` must be positive and the amounts must be non-negative integers.
-`category` is optional. All amounts are in rial, and the driver sends
-`cart_amount` as `goods_amount + tax`.
+`category` is optional. Amounts are in the configured `currency`. The amount of
+the invoice has to equal `goods_amount + tax`, which the driver sends as
+`cart_amount`; the purchase fails when they differ.
 
 Optional invoice details are `cart_amount_installment`, `installments` and
 `store_code`; the camel-case names `cartAmountInstallment` and `storeCode` are

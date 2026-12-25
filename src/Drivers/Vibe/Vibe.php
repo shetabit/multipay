@@ -13,17 +13,20 @@ use Shetabit\Multipay\Exceptions\PurchaseFailedException;
 use Shetabit\Multipay\Invoice;
 use Shetabit\Multipay\Receipt;
 use Shetabit\Multipay\RedirectionForm;
+use Shetabit\Multipay\Traits\HasIranCurrency;
 
 /**
  * Vibe credit payment gateway (Merchants API v1).
  *
- * Settings: apiUrl, apiKey, callbackUrl and the optional apiKeyHeader.
+ * Settings: apiUrl, apiKey, callbackUrl, currency and the optional apiKeyHeader.
  * Invoice details: order_id (or orderId), data (goods_amount, tax, items),
  * and the optional cart_amount_installment, installments and store_code.
  * For verification, ref_id may be supplied as an invoice detail.
  */
 class Vibe extends Driver
 {
+    use HasIranCurrency;
+
     public const PURCHASE_PATH = '/api/v1/orders/';
     public const VERIFY_PATH = '/api/v1/orders/verify';
 
@@ -189,7 +192,8 @@ class Vibe extends Driver
     }
 
     /**
-     * Build the cart, keeping cart_amount equal to goods_amount + tax.
+     * Build the cart in rial, keeping cart_amount equal to goods_amount + tax
+     * and to the amount of the invoice.
      */
     private function cart(): array
     {
@@ -198,12 +202,16 @@ class Vibe extends Driver
             throw new RuntimeException('ارسال فیلد "data" به صورت آرایه برای وایب الزامی است.');
         }
 
-        $goodsAmount = $this->integer($data['goods_amount'] ?? null, 'data.goods_amount');
-        $tax = $this->integer($data['tax'] ?? null, 'data.tax');
+        $goodsAmount = $this->rial($data['goods_amount'] ?? null, 'data.goods_amount');
+        $tax = $this->rial($data['tax'] ?? null, 'data.tax');
         $items = $data['items'] ?? null;
 
         if (! is_array($items) || ! array_is_list($items) || $items === []) {
             throw new RuntimeException('ارسال حداقل یک آیتم در فیلد "data.items" برای وایب الزامی است.');
+        }
+
+        if ((float) $this->convertAmountToRial($this->invoice->getAmount()) !== (float) ($goodsAmount + $tax)) {
+            throw new RuntimeException('مبلغ فاکتور باید با مجموع "data.goods_amount" و "data.tax" برابر باشد.');
         }
 
         $basket = [];
@@ -235,9 +243,9 @@ class Vibe extends Driver
         $entry = [
             'id' => $this->identifier($item['id'] ?? null, $prefix.'id'),
             'name' => $this->text($item['name'] ?? null, $prefix.'name'),
-            'price' => $this->integer($item['price'] ?? null, $prefix.'price'),
+            'price' => $this->rial($item['price'] ?? null, $prefix.'price'),
             'quantity' => $quantity,
-            'discount' => $this->integer($item['discount'] ?? null, $prefix.'discount'),
+            'discount' => $this->rial($item['discount'] ?? null, $prefix.'discount'),
         ];
 
         if (array_key_exists('category', $item) && $item['category'] !== null) {
@@ -258,9 +266,11 @@ class Vibe extends Driver
                     continue;
                 }
 
-                $fields[$field] = $field === 'store_code'
-                    ? $this->text($value, $field)
-                    : $this->integer($value, $field);
+                $fields[$field] = match ($field) {
+                    'cart_amount_installment' => $this->rial($value, $field),
+                    'installments' => $this->integer($value, $field),
+                    'store_code' => $this->text($value, $field),
+                };
                 break;
             }
         }
@@ -354,6 +364,14 @@ class Vibe extends Driver
         }
 
         return $value;
+    }
+
+    /**
+     * An amount in the configured currency, as the rial that Vibe takes.
+     */
+    private function rial(mixed $value, string $field): int|float
+    {
+        return $this->convertAmountToRial($this->integer($value, $field));
     }
 
     private function integer(mixed $value, string $field): int
