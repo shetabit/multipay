@@ -47,6 +47,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   to your account, and `verify()` reads the send block from a Nano node you choose, with no API key, private key or
   seed. A read of the node gives up after `timeout` seconds (10 by default), and its connection after
   `connectTimeout` seconds (3). See `src/Drivers/Nano/README.md`.
+- **Vibe:** a driver for Vibe's credit payment gateway. Configuration uses plain defaults, so the shipped config can
+  be loaded outside Laravel; credentials belong in the application's own configuration. See `src/Drivers/Vibe/README.md`.
 - **Zarinpal:** `inquiry()` asks the gateway for the state of a payment, and `refund()` reverses a successful one, in
   every mode. New settings: `apiInquiryUrl`, `apiReverseUrl`, `sandboxApiInquiryUrl` and
   `sandboxApiReverseUrl`.
