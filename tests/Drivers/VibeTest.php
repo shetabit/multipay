@@ -229,16 +229,16 @@ class VibeTest extends DriverTestCase
             'ref_id' => 'gateway-ref',
             'amount' => 101000,
         ])]);
-        $this->fakeRequest(['result' => 'OK', 'ref_id' => 'gateway-ref']);
+        $this->fakeRequest(['result' => 'OK', 'ref_id' => 'callback-ref']);
 
         $receipt = $driver->verify();
 
         $this->assertSame('vibe', $receipt->getDriver());
-        $this->assertSame('invoice-uuid', $receipt->getReferenceId());
+        $this->assertSame('gateway-ref', $receipt->getReferenceId());
         $this->assertSame('gateway-ref', $receipt->getDetail('ref_id'));
         $this->assertSame(101000, $receipt->getDetail('amount'));
         $this->assertRequestedUrl('https://credit.vibe.ir/merchants/api/v1/orders/verify');
-        $this->assertSame(['order_id' => self::ORDER, 'ref_id' => 'gateway-ref'], $this->requestJson());
+        $this->assertSame(['order_id' => self::ORDER, 'ref_id' => 'callback-ref'], $this->requestJson());
     }
 
     public function testVerifyPrefersTheConfiguredReference(): void
@@ -249,19 +249,29 @@ class VibeTest extends DriverTestCase
         ]);
         $driver = $this->driver([], $invoice);
         $this->fakeHttp($driver, [$this->jsonResponse(['status' => 'OK', 'order_id' => self::ORDER])]);
-        $this->fakeRequest(['ref_id' => 'gateway-ref']);
+        $this->fakeRequest(['ref_id' => 'callback-ref']);
+
+        $driver->verify();
+
+        $this->assertSame(['order_id' => self::ORDER, 'ref_id' => 'configured-ref'], $this->requestJson());
+    }
+
+    public function testVerifyKeepsTheReferenceOfTheCallbackOffTheReceipt(): void
+    {
+        $driver = $this->driver([], (new Invoice())->detail('order_id', self::ORDER));
+        $this->fakeHttp($driver, [$this->jsonResponse(['status' => 'OK', 'order_id' => self::ORDER])]);
+        $this->fakeRequest(['ref_id' => 'callback-ref']);
 
         $receipt = $driver->verify();
 
-        $this->assertSame(['order_id' => self::ORDER, 'ref_id' => 'configured-ref'], $this->requestJson());
-        $this->assertSame('gateway-ref', $receipt->getDetail('ref_id'));
-        $this->assertSame('invoice-uuid', $receipt->getReferenceId());
+        $this->assertSame(self::ORDER, $receipt->getReferenceId());
+        $this->assertNull($receipt->getDetail('ref_id'));
     }
 
     #[DataProvider('callbacksWithoutAReference')]
     public function testVerifyFallsBackToTheOrderIdAsReference(array $callback): void
     {
-        $invoice = (new Invoice())->detail('order_id', self::ORDER);
+        $invoice = (new Invoice())->transactionId('invoice-uuid')->detail('order_id', self::ORDER);
         $driver = $this->driver([], $invoice);
         $this->fakeHttp($driver, [$this->jsonResponse(['status' => true, 'order_id' => self::ORDER])]);
         $this->fakeRequest($callback);

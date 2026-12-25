@@ -119,12 +119,11 @@ class Vibe extends Driver
             $this->assertCallbackSucceeded();
 
             $orderId = $this->orderId();
-            $gatewayRefId = $this->callbackRefId();
 
             // Both ids are sent because Vibe may key the order by its own reference.
             $result = $this->post(self::VERIFY_PATH, [
                 'order_id' => $orderId,
-                'ref_id' => $this->verifyRefId($orderId, $gatewayRefId),
+                'ref_id' => $this->verifyRefId($orderId),
             ]);
 
             if (! in_array($result['status'] ?? null, self::SUCCESS_STATUSES, true)) {
@@ -139,11 +138,7 @@ class Vibe extends Driver
                 throw new RuntimeException('پاسخ تأیید وایب با فاکتور مطابقت ندارد.');
             }
 
-            if ($gatewayRefId !== null) {
-                $result['ref_id'] = $gatewayRefId;
-            }
-
-            $referenceId = $this->invoice->getTransactionId() ?? $orderId;
+            $referenceId = $this->optionalId($result['ref_id'] ?? null) ?? $orderId;
 
             return (new Receipt('vibe', $referenceId))->detail($result);
         } catch (RuntimeException $exception) {
@@ -171,22 +166,18 @@ class Vibe extends Driver
     }
 
     /**
+     * The reference sent to the verify endpoint: an explicitly configured
+     * gateway reference wins, then the callback reference, then the order id.
+     *
      * Vibe sometimes returns its own reference as ref_id instead of echoing
      * the order id. The payer can change it, so it only tells Vibe what to look
      * up: the answer has to name the order of the invoice.
      */
-    private function callbackRefId(): ?string
+    private function verifyRefId(string $orderId): string
     {
-        return $this->optionalId($this->getRequest()->input('ref_id'));
-    }
-
-    /**
-     * The reference sent to the verify endpoint: an explicitly configured
-     * gateway reference wins, then the callback reference, then the order id.
-     */
-    private function verifyRefId(string $orderId, ?string $gatewayRefId): string
-    {
-        return $this->optionalId($this->invoice->getDetail('ref_id')) ?? $gatewayRefId ?? $orderId;
+        return $this->optionalId($this->invoice->getDetail('ref_id'))
+            ?? $this->optionalId($this->getRequest()->input('ref_id'))
+            ?? $orderId;
     }
 
     /**

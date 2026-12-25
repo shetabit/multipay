@@ -88,5 +88,5 @@ detail when present, otherwise the callback `ref_id`, otherwise the order id.
 Only a successful gateway status counts as a payment, and the answer has to
 carry the order id of the invoice. The payer can change the `ref_id` of the
 callback, so an answer for another order, or without an `order_id`, is refused.
-The receipt carries the invoice transaction id as its reference id and the
-gateway answer as its details.
+The receipt carries the `ref_id` of the answer as its reference id, or the order
+id when the answer has none, and the gateway answer as its details.
