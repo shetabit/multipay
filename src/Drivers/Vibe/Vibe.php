@@ -158,13 +158,9 @@ class Vibe extends Driver
      */
     private function orderId(): string
     {
-        foreach ([$this->invoice->getDetail('order_id'), $this->invoice->getDetail('orderId')] as $candidate) {
-            if ((is_string($candidate) && $candidate !== '') || is_int($candidate)) {
-                return (string) $candidate;
-            }
-        }
-
-        throw new RuntimeException('ارسال فیلد "order_id" برای وایب الزامی است.');
+        return $this->optionalId($this->invoice->getDetail('order_id'))
+            ?? $this->optionalId($this->invoice->getDetail('orderId'))
+            ?? throw new RuntimeException('ارسال فیلد "order_id" برای وایب الزامی است.');
     }
 
     private function assertCallbackSucceeded(): void
@@ -182,9 +178,7 @@ class Vibe extends Driver
      */
     private function callbackRefId(): ?string
     {
-        $refId = $this->getRequest()->input('ref_id');
-
-        return is_string($refId) || is_int($refId) ? (string) $refId : null;
+        return $this->optionalId($this->getRequest()->input('ref_id'));
     }
 
     /**
@@ -193,13 +187,15 @@ class Vibe extends Driver
      */
     private function verifyRefId(string $orderId, ?string $gatewayRefId): string
     {
-        $configured = $this->invoice->getDetail('ref_id');
+        return $this->optionalId($this->invoice->getDetail('ref_id')) ?? $gatewayRefId ?? $orderId;
+    }
 
-        if ((is_string($configured) && $configured !== '') || is_int($configured)) {
-            return (string) $configured;
-        }
-
-        return $gatewayRefId ?? $orderId;
+    /**
+     * An id as a string, or null when it is missing or empty.
+     */
+    private function optionalId(mixed $value): ?string
+    {
+        return is_int($value) || (is_string($value) && $value !== '') ? (string) $value : null;
     }
 
     /**

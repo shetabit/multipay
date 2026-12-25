@@ -4,6 +4,7 @@ namespace Shetabit\Multipay\Tests\Drivers;
 
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shetabit\Multipay\Drivers\Vibe\Vibe;
 use Shetabit\Multipay\Exceptions\InvalidPaymentException;
 use Shetabit\Multipay\Exceptions\PurchaseFailedException;
@@ -257,17 +258,26 @@ class VibeTest extends DriverTestCase
         $this->assertSame('invoice-uuid', $receipt->getReferenceId());
     }
 
-    public function testVerifyFallsBackToTheOrderIdAsReference(): void
+    #[DataProvider('callbacksWithoutAReference')]
+    public function testVerifyFallsBackToTheOrderIdAsReference(array $callback): void
     {
         $invoice = (new Invoice())->detail('order_id', self::ORDER);
         $driver = $this->driver([], $invoice);
         $this->fakeHttp($driver, [$this->jsonResponse(['status' => true, 'order_id' => self::ORDER])]);
-        $this->fakeRequest([]);
+        $this->fakeRequest($callback);
 
         $receipt = $driver->verify();
 
         $this->assertSame(['order_id' => self::ORDER, 'ref_id' => self::ORDER], $this->requestJson());
         $this->assertSame(self::ORDER, $receipt->getReferenceId());
+    }
+
+    public static function callbacksWithoutAReference(): array
+    {
+        return [
+            'no ref_id' => [[]],
+            'an empty ref_id' => [['ref_id' => '']],
+        ];
     }
 
     public function testVerifyRefusesAFailedCallbackBeforeCallingTheGateway(): void
