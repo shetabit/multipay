@@ -85,6 +85,8 @@ $receipt = (new Payment($config))->via('vibe')
 `verify()` refuses a callback whose `result` is `NOK`, then asks the gateway to
 verify the order. The reference sent to the gateway is the `ref_id` invoice
 detail when present, otherwise the callback `ref_id`, otherwise the order id.
-Only a successful gateway status counts as a payment, and the order id of the
-answer has to match the invoice. The receipt carries the invoice transaction id
-as its reference id and the gateway answer as its details.
+Only a successful gateway status counts as a payment, and the answer has to
+carry the order id of the invoice. The payer can change the `ref_id` of the
+callback, so an answer for another order, or without an `order_id`, is refused.
+The receipt carries the invoice transaction id as its reference id and the
+gateway answer as its details.

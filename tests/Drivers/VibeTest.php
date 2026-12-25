@@ -308,16 +308,38 @@ class VibeTest extends DriverTestCase
         $driver->verify();
     }
 
-    public function testVerifyRefusesAnAnswerForAnotherOrder(): void
+    #[DataProvider('answersThatDoNotNameTheOrder')]
+    public function testVerifyRefusesAnAnswerThatDoesNotNameTheOrder(array $answer, array $callback): void
     {
         $invoice = (new Invoice())->transactionId('invoice-uuid')->detail('order_id', self::ORDER);
         $driver = $this->driver([], $invoice);
-        $this->fakeHttp($driver, [$this->jsonResponse(['status' => 'OK', 'order_id' => 'another-order'])]);
-        $this->fakeRequest([]);
+        $this->fakeHttp($driver, [$this->jsonResponse(['status' => 'OK'] + $answer)]);
+        $this->fakeRequest($callback);
 
         $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('مطابقت ندارد');
 
         $driver->verify();
+    }
+
+    public static function answersThatDoNotNameTheOrder(): array
+    {
+        return [
+            'another order' => [['order_id' => 'another-order'], []],
+            'the paid order of the callback' => [['order_id' => 'another-order'], ['ref_id' => 'another-order']],
+            'only the reference of the callback' => [['ref_id' => 'another-order'], ['ref_id' => 'another-order']],
+            'no order at all' => [[], []],
+            'an empty order id' => [['order_id' => ''], []],
+        ];
+    }
+
+    public function testVerifyAcceptsANumericOrderId(): void
+    {
+        $driver = $this->driver([], (new Invoice())->detail('order_id', 123));
+        $this->fakeHttp($driver, [$this->jsonResponse(['status' => 'OK', 'order_id' => 123])]);
+        $this->fakeRequest([]);
+
+        $this->assertSame(123, $driver->verify()->getDetail('order_id'));
     }
 
     public function testVerifyFailsWhenTheGatewayIsUnreachable(): void

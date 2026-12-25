@@ -135,9 +135,7 @@ class Vibe extends Driver
                 );
             }
 
-            $verifiedOrderId = $result['order_id'] ?? $result['ref_id'] ?? null;
-            if ((is_string($verifiedOrderId) || is_int($verifiedOrderId))
-                && ! in_array((string) $verifiedOrderId, [$orderId, $gatewayRefId], true)) {
+            if ($this->optionalId($result['order_id'] ?? null) !== $orderId) {
                 throw new RuntimeException('پاسخ تأیید وایب با فاکتور مطابقت ندارد.');
             }
 
@@ -174,7 +172,8 @@ class Vibe extends Driver
 
     /**
      * Vibe sometimes returns its own reference as ref_id instead of echoing
-     * the order id. Keep it for follow-up, never as the authoritative id.
+     * the order id. The payer can change it, so it only tells Vibe what to look
+     * up: the answer has to name the order of the invoice.
      */
     private function callbackRefId(): ?string
     {
