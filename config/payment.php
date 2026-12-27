@@ -357,7 +357,7 @@ return [
             'currency' => IranCurrency::TOMAN,
         ],
         'vibe' => [
-            'apiUrl' => 'https://credit.vibe.ir/merchants',
+            'normalBaseUrl' => 'https://credit.vibe.ir/merchants',
             'apiKey' => '',
             'callbackUrl' => '',
             'currency' => IranCurrency::RIAL,

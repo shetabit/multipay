@@ -18,7 +18,7 @@ use Shetabit\Multipay\Traits\HasIranCurrency;
 /**
  * Vibe credit payment gateway (Merchants API v1).
  *
- * Settings: apiUrl, apiKey, callbackUrl, currency and the optional apiKeyHeader.
+ * Settings: normalBaseUrl, apiKey, callbackUrl, currency and the optional apiKeyHeader.
  * Invoice details: order_id (or orderId), data (goods_amount, tax, items),
  * and the optional cart_amount_installment, installments and store_code.
  * For verification, ref_id may be supplied as an invoice detail.
@@ -280,9 +280,9 @@ class Vibe extends Driver
 
     private function post(string $path, array $payload): array
     {
-        $baseUrl = $this->url($this->settings->apiUrl ?? null, 'apiUrl');
+        $baseUrl = $this->url($this->settings->normalBaseUrl ?? null, 'normalBaseUrl');
         if (parse_url($baseUrl, PHP_URL_QUERY) !== null || parse_url($baseUrl, PHP_URL_FRAGMENT) !== null) {
-            throw new RuntimeException('آدرس apiUrl در تنظیمات وایب نباید دارای کوئری یا بخش # باشد.');
+            throw new RuntimeException('آدرس normalBaseUrl در تنظیمات وایب نباید دارای کوئری یا بخش # باشد.');
         }
 
         $headers = [

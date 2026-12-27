@@ -466,7 +466,7 @@ class VibeTest extends DriverTestCase
     protected function driver(array $settings = [], Invoice|null $invoice = null) : Vibe
     {
         return parent::driver(array_merge([
-            'apiUrl' => 'https://credit.vibe.ir/merchants',
+            'normalBaseUrl' => 'https://credit.vibe.ir/merchants',
             'apiKey' => self::PAY_KEY,
             'callbackUrl' => 'https://merchant.example/vibe/callback',
         ], $settings), $invoice ?? (new Invoice())->amount(self::CART_AMOUNT));
