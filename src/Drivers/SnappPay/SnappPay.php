@@ -88,13 +88,13 @@ class SnappPay extends Driver implements
         // convert to format +98 901 XXX XXXX
         $phone = preg_replace('/^0/', '+98', $phone);
 
-        $orderId = $this->invoice->getDetail('order_id') ?? (string) $this->numericUuid();
+        $orderId = $this->invoice->getDetail('order_id') ?? $this->invoice->getUuid();
 
         $data = [
             'amount' => $this->convertAmountToRial($this->invoice->getAmount()),
             'mobile' => $phone,
             'paymentMethodTypeDto' => 'INSTALLMENT',
-            'transactionId' => $orderId,
+            'transactionId' => (string) $orderId,
             'returnURL' => $this->settings->callbackUrl,
         ];
 

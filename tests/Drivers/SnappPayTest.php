@@ -213,6 +213,54 @@ class SnappPayTest extends DriverTestCase
         $this->assertSame(1234, $driver->getInvoice()->getUuid());
     }
 
+    public function testPurchaseSendsTheDefaultInvoiceUuidAsItsTransactionId(): void
+    {
+        $invoice = new Invoice();
+        $uuid = $invoice->getUuid();
+        $driver = $this->driver([], $invoice);
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse([
+                'successful' => true,
+                'response' => ['paymentToken' => 'payment-token-1', 'paymentPageUrl' => 'https://snapppay.ir/pay'],
+            ]),
+        ]);
+
+        $driver
+            ->detail(['mobile' => '09120000000', 'cartList' => [['totalAmount' => 1000, 'cartItems' => []]]])
+            ->amount(1000)
+            ->purchase();
+
+        $this->assertSame($uuid, $driver->getInvoice()->getUuid());
+        $this->assertSame((string) $uuid, $this->requestJson(1)['transactionId']);
+    }
+
+    public function testPurchasePrefersTheOrderIdDetailAsItsTransactionId(): void
+    {
+        $invoice = new Invoice();
+        $uuid = $invoice->getUuid();
+        $driver = $this->driver([], $invoice);
+        $this->fakeHttp($driver, [
+            $this->authenticationResponse(),
+            $this->jsonResponse([
+                'successful' => true,
+                'response' => ['paymentToken' => 'payment-token-1', 'paymentPageUrl' => 'https://snapppay.ir/pay'],
+            ]),
+        ]);
+
+        $driver
+            ->detail([
+                'order_id' => 987654,
+                'mobile' => '09120000000',
+                'cartList' => [['totalAmount' => 1000, 'cartItems' => []]],
+            ])
+            ->amount(1000)
+            ->purchase();
+
+        $this->assertSame($uuid, $driver->getInvoice()->getUuid());
+        $this->assertSame('987654', $this->requestJson(1)['transactionId']);
+    }
+
     public function testPurchaseSendsTheOptionalAmountsOfTheInvoice(): void
     {
         $driver = $this->driver(['currency' => IranCurrency::TOMAN]);
