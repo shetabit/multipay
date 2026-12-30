@@ -213,9 +213,11 @@ class SnappPayTest extends DriverTestCase
         $this->assertSame(1234, $driver->getInvoice()->getUuid());
     }
 
-    public function testPurchaseSyncsTheInvoiceUuidWithTheGeneratedTransactionId(): void
+    public function testPurchaseSendsTheDefaultInvoiceUuidAsItsTransactionId(): void
     {
-        $driver = $this->driver();
+        $invoice = new Invoice();
+        $uuid = $invoice->getUuid();
+        $driver = $this->driver([], $invoice);
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
             $this->jsonResponse([
@@ -229,13 +231,15 @@ class SnappPayTest extends DriverTestCase
             ->amount(1000)
             ->purchase();
 
-        $this->assertIsInt($driver->getInvoice()->getUuid());
-        $this->assertSame((string) $driver->getInvoice()->getUuid(), $this->requestJson(1)['transactionId']);
+        $this->assertSame($uuid, $driver->getInvoice()->getUuid());
+        $this->assertSame((string) $uuid, $this->requestJson(1)['transactionId']);
     }
 
-    public function testPurchaseSyncsTheInvoiceUuidWithTheOrderIdDetail(): void
+    public function testPurchasePrefersTheOrderIdDetailAsItsTransactionId(): void
     {
-        $driver = $this->driver();
+        $invoice = new Invoice();
+        $uuid = $invoice->getUuid();
+        $driver = $this->driver([], $invoice);
         $this->fakeHttp($driver, [
             $this->authenticationResponse(),
             $this->jsonResponse([
@@ -253,8 +257,7 @@ class SnappPayTest extends DriverTestCase
             ->amount(1000)
             ->purchase();
 
-        $this->assertIsInt($driver->getInvoice()->getUuid());
-        $this->assertSame(987654, $driver->getInvoice()->getUuid());
+        $this->assertSame($uuid, $driver->getInvoice()->getUuid());
         $this->assertSame('987654', $this->requestJson(1)['transactionId']);
     }
 
